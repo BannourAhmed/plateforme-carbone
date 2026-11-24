@@ -1,0 +1,206 @@
+import type { ReactNode } from 'react';
+import { Box, Card, Chip, Stack, Typography } from '@mui/material';
+import { DeleteButton, Show, TabbedShowLayout, TabbedShowLayoutTabs, useLocaleState, useRecordContext, useTranslate } from 'react-admin';
+import { InlineEditSection } from '../common/InlineEditSection';
+import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
+import { NotesIcon, PartnersIcon, PracticesIcon, ProducersIcon, ProgramIcon, ProjectsIcon } from '../icons';
+import { formatCalendarDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
+import { ProjectPeople, ProjectStatusChip, usePeriodText, type ProjectRecord } from './ProjectCard';
+import { ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
+import { ProjectPartnersPanel, ProjectProducersPanel } from './ProjectMembers';
+import { ProjectPracticesPanel, useProjectFigures } from './ProjectPractices';
+import { tint, tokens } from '../theme';
+
+const ProjectTitle = () => {
+    const record = useRecordContext();
+    return <span>{record?.name ?? ''}</span>;
+};
+
+const Stat = ({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) => (
+    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.14)', minWidth: 120 }}>
+        <Typography variant="caption" sx={{ opacity: 0.85, fontWeight: 600 }} component="div">
+            {label}
+        </Typography>
+        <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25 }}>{value}</Typography>
+        {hint && (
+            <Typography variant="caption" sx={{ opacity: 0.8 }}>
+                {hint}
+            </Typography>
+        )}
+    </Box>
+);
+
+const ProjectHero = () => {
+    const project = useRecordContext<ProjectRecord>();
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const period = usePeriodText();
+    const { totals, incentives } = useProjectFigures(project);
+    if (!project) return null;
+    return (
+        <Card sx={{ mb: 2.5, overflow: 'hidden', border: 0 }}>
+            <Box
+                sx={{
+                    position: 'relative',
+                    color: '#fff',
+                    p: { xs: 2.5, md: 3 },
+                    background: 'linear-gradient(120deg, #4a1729 0%, #a63d62 55%, #d98aa5 100%)',
+                }}
+            >
+                <Box aria-hidden sx={{ position: 'absolute', right: 24, top: 8, opacity: 0.16 }}>
+                    <ProjectsIcon size={130} />
+                </Box>
+                <Stack direction={{ xs: 'column', md: 'row' }} gap={2} sx={{ position: 'relative' }} alignItems={{ md: 'flex-end' }}>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+                            {project.code && <Chip label={project.code} size="small" sx={{ bgcolor: tint(tokens.paper, 92), fontWeight: 800 }} />}
+                            <Box sx={{ '& .MuiChip-root': { bgcolor: tint(tokens.paper, 92) } }}>
+                                <ProjectStatusChip status={project.status} />
+                            </Box>
+                        </Stack>
+                        <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, textShadow: '0 2px 12px rgba(0,0,0,0.25)' }}>
+                            {project.name}
+                        </Typography>
+                        <Typography sx={{ opacity: 0.9, mt: 0.5 }}>
+                            {period(project.start_date, project.end_date)}
+                            {project.reference_year ? ` · ${translate('app.projects.reference_year', { year: project.reference_year })}` : ''}
+                        </Typography>
+                    </Box>
+                    <Stack direction="row" gap={1} flexWrap="wrap">
+                        <Stat label={translate('app.tabs.partners')} value={(project.partners ?? []).length} />
+                        <Stat label={translate('app.tabs.producers')} value={(project.producers ?? []).length} />
+                        <Stat
+                            label={translate('app.farm_practices.observed_total')}
+                            value={`${formatNumber(totals.observed, locale, 0)} t`}
+                            hint={
+                                totals.estimated > 0
+                                    ? `/ ${formatNumber(totals.estimated, locale, 0)} t · ${formatPercent(totals.observed / totals.estimated, locale)}`
+                                    : undefined
+                            }
+                        />
+                        <Stat
+                            label={translate('app.projects.incentives')}
+                            value={formatMoney(incentives.adoption + incentives.performance, locale)}
+                        />
+                    </Stack>
+                </Stack>
+            </Box>
+        </Card>
+    );
+};
+
+const GeneralView = () => {
+    const project = useRecordContext<ProjectRecord>();
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    if (!project) return null;
+    return (
+        <InfoGrid columns={3}>
+            <Info label="resources.projects.fields.name">{project.name}</Info>
+            <Info label="resources.projects.fields.code">{project.code}</Info>
+            <Info label="resources.projects.fields.status">{translate(`app.project_status.${project.status}`)}</Info>
+            <Info label="resources.projects.fields.start_date">{project.start_date ? formatCalendarDate(project.start_date, locale) : null}</Info>
+            <Info label="resources.projects.fields.end_date">{project.end_date ? formatCalendarDate(project.end_date, locale) : null}</Info>
+            <Info label="resources.projects.fields.reference_year">{project.reference_year}</Info>
+        </InfoGrid>
+    );
+};
+
+const IncentivesView = () => {
+    const project = useRecordContext<ProjectRecord>();
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    if (!project) return null;
+    return (
+        <InfoGrid>
+            <Info label="resources.projects.fields.adoption_incentive">
+                {project.adoption_incentive != null ? (
+                    <>
+                        <b>{`${formatMoney(Number(project.adoption_incentive), locale)} ${translate('app.projects.per_year')}`}</b>
+                        <Typography variant="caption" color="text.secondary" component="p">
+                            {translate('app.projects.adoption_hint')}
+                        </Typography>
+                    </>
+                ) : null}
+            </Info>
+            <Info label="resources.projects.fields.performance_incentive">
+                {project.performance_incentive != null ? (
+                    <>
+                        <b>{formatMoney(Number(project.performance_incentive), locale)}</b>
+                        <Typography variant="caption" color="text.secondary" component="p">
+                            {translate('app.projects.performance_hint')}
+                        </Typography>
+                    </>
+                ) : null}
+            </Info>
+        </InfoGrid>
+    );
+};
+
+const DescriptionView = () => {
+    const project = useRecordContext<ProjectRecord>();
+    if (!project) return null;
+    return (
+        <Stack gap={1.5}>
+            {[project.description, project.notes].map((text, index) =>
+                text ? (
+                    <Typography key={index} variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                        {text}
+                    </Typography>
+                ) : null,
+            )}
+            {!project.description && !project.notes && (
+                <Typography variant="body2" color="text.disabled">
+                    —
+                </Typography>
+            )}
+        </Stack>
+    );
+};
+
+const ProjectOverview = () => {
+    const project = useRecordContext<ProjectRecord>();
+    if (!project) return null;
+    return (
+        <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 380px' }, alignItems: 'start' }}>
+            <Stack gap={2.5}>
+                <InlineEditSection title="app.projects.general" icon={<ProjectsIcon />} view={<GeneralView />} form={<ProjectGeneralInputs />} />
+                <InlineEditSection title="app.projects.incentives" icon={<ProgramIcon />} view={<IncentivesView />} form={<ProjectIncentiveInputs />} />
+                <InlineEditSection title="resources.projects.fields.description" icon={<NotesIcon />} view={<DescriptionView />} form={<ProjectDescriptionInputs />} />
+            </Stack>
+            <Stack gap={2.5}>
+                <SectionCard title="app.projects.participants" icon={<PartnersIcon />}>
+                    <ProjectPeople project={project} size={36} />
+                </SectionCard>
+                <DeleteButton
+                    mutationMode="pessimistic"
+                    redirect="list"
+                    confirmTitle="app.projects.delete_title"
+                    confirmContent="app.projects.delete_body"
+                    label="app.projects.delete"
+                    sx={{ alignSelf: 'flex-start' }}
+                />
+            </Stack>
+        </Box>
+    );
+};
+
+export const ProjectShow = () => (
+    <Show title={<ProjectTitle />} actions={false} component="div">
+        <ProjectHero />
+        <TabbedShowLayout tabs={<TabbedShowLayoutTabs variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile />} sx={{ p: 0 }} spacing={0}>
+            <TabbedShowLayout.Tab label="app.tabs.overview" icon={<ProjectsIcon size={20} />} iconPosition="start">
+                <ProjectOverview />
+            </TabbedShowLayout.Tab>
+            <TabbedShowLayout.Tab label="app.tabs.partners" path="partners" icon={<PartnersIcon size={20} />} iconPosition="start">
+                <ProjectPartnersPanel />
+            </TabbedShowLayout.Tab>
+            <TabbedShowLayout.Tab label="app.tabs.producers" path="producers" icon={<ProducersIcon size={20} />} iconPosition="start">
+                <ProjectProducersPanel />
+            </TabbedShowLayout.Tab>
+            <TabbedShowLayout.Tab label="app.tabs.practices" path="practices" icon={<PracticesIcon size={20} />} iconPosition="start">
+                <ProjectPracticesPanel />
+            </TabbedShowLayout.Tab>
+        </TabbedShowLayout>
+    </Show>
+);

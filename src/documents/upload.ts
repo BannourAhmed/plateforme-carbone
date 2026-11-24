@@ -1,0 +1,167 @@
+import { MAX_UPLOAD_BYTES } from '../domain';
+import { imageSize, makeThumbnail, normalizeIfImage } from '../lib/images';
+import { supabase } from '../lib/supabase';
+import { DOCUMENTS_BUCKET, callRpc, removeStoredFiles } from '../providers/dataProvider';
+
+export type DocumentDetails = {
+    organizationId: string;
+    producerId: string;
+    farmId: string | null;
+    /** A practice of that farm the document is about (an invoice, a proof…). */
+    farmPracticeId?: string | null;
+    category: string;
+    description: string;
+    documentDate: string | null;
+};
+
+export type UploadStep = 'waiting' | 'preparing' | 'uploading' | 'saving' | 'done' | 'failed';
+
+export class UploadError extends Error {}
+
+/** Storage keys keep plain characters only; the original name stays in the row. */
+const storageName = (name: string) => {
+    const dot = name.lastIndexOf('.');
+    const base = (dot > 0 ? name.slice(0, dot) : name)
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/[^\w.-]+/g, '_')
+        .slice(0, 80) || 'fichier';
+    const extension = dot > 0 ? name.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) : '';
+    return extension ? `${base}.${extension}` : base;
+};
+
+export const titleFromFileName = (name: string) =>
+    name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, 200) || name.slice(0, 200);
+
+/** The day a file was last modified, in local time: a sensible default "date of the document". */
+export const fileDate = (file: File) => {
+    const date = new Date(file.lastModified);
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+};
+
+export const looksLikeImage = (file: File) =>
+    file.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?)$/i.test(file.name);
+
+/**
+ * Uploads one file and records it. Images are normalised and compressed in the
+ * browser first (with a thumbnail); other files go up as they are. The file is
+ * uploaded before the row exists: the database refuses a row whose file is
+ * missing, and if the row is refused the uploaded files are removed again.
+ */
+export async function uploadDocument(
+    file: File,
+    title: string,
+    details: DocumentDetails,
+    onStep: (step: UploadStep) => void,
+) {
+    onStep('preparing');
+    const { file: prepared, wasImage } = await normalizeIfImage(file);
+    if (prepared.size > MAX_UPLOAD_BYTES) throw new UploadError('app.documents.too_large');
+    const thumbnail = wasImage ? await makeThumbnail(prepared) : null;
+    const size = wasImage ? await imageSize(prepared) : null;
+
+    const id = crypto.randomUUID();
+    const folder = `${details.organizationId}/producers/${details.producerId}/${id}`;
+    const filePath = `${folder}/${storageName(prepared.name)}`;
+    const thumbnailPath = thumbnail ? `${folder}/thumbnail.${thumbnail.type === 'image/png' ? 'png' : 'jpg'}` : null;
+
+    const storage = supabase.storage.from(DOCUMENTS_BUCKET);
+    const uploaded: string[] = [];
+    try {
+        onStep('uploading');
+        const main = await storage.upload(filePath, prepared, { contentType: prepared.type, upsert: false });
+        if (main.error) throw main.error;
+        uploaded.push(filePath);
+
+        if (thumbnail && thumbnailPath) {
+            const small = await storage.upload(thumbnailPath, thumbnail, { contentType: thumbnail.type, upsert: false });
+            if (small.error) throw small.error;
+            uploaded.push(thumbnailPath);
+        }
+
+        onStep('saving');
+        const { error } = await supabase.from('documents').insert({
+            id,
+            producer_id: details.producerId,
+            farm_id: details.farmId,
+            farm_practice_id: details.farmPracticeId ?? null,
+            category: details.category,
+            title: title.trim() || titleFromFileName(file.name),
+            description: details.description.trim() || null,
+            document_date: details.documentDate,
+            file_path: filePath,
+            thumbnail_path: thumbnailPath,
+            file_name: prepared.name.slice(0, 255),
+            mime_type: prepared.type || null,
+            image_width: size?.width ?? null,
+            image_height: size?.height ?? null,
+        });
+        if (error) throw error;
+        onStep('done');
+    } catch (error) {
+        if (uploaded.length > 0) await storage.remove(uploaded);
+        onStep('failed');
+        throw error;
+    }
+}
+
+/** Compresses an image (with its thumbnail) or keeps any other file as it is. */
+const prepareFile = async (file: File) => {
+    const { file: prepared, wasImage } = await normalizeIfImage(file);
+    if (prepared.size > MAX_UPLOAD_BYTES) throw new UploadError('app.documents.too_large');
+    return {
+        prepared,
+        thumbnail: wasImage ? await makeThumbnail(prepared) : null,
+        size: wasImage ? await imageSize(prepared) : null,
+    };
+};
+
+type VersionTarget = { id: string | number; organization_id: string; producer_id: string };
+
+/**
+ * Uploads a new version of a document into the document's own folder, then
+ * makes it current (public.add_document_version). With keepPrevious false the
+ * database drops the previous version's row and the files are deleted here.
+ */
+export async function uploadVersion(document: VersionTarget, file: File, note: string, keepPrevious: boolean) {
+    const { prepared, thumbnail, size } = await prepareFile(file);
+    const folder = `${document.organization_id}/producers/${document.producer_id}/${document.id}/v-${crypto.randomUUID()}`;
+    const filePath = `${folder}/${storageName(prepared.name)}`;
+    const thumbnailPath = thumbnail ? `${folder}/thumbnail.${thumbnail.type === 'image/png' ? 'png' : 'jpg'}` : null;
+
+    const storage = supabase.storage.from(DOCUMENTS_BUCKET);
+    const uploaded: string[] = [];
+    try {
+        const main = await storage.upload(filePath, prepared, { contentType: prepared.type, upsert: false });
+        if (main.error) throw main.error;
+        uploaded.push(filePath);
+        if (thumbnail && thumbnailPath) {
+            const small = await storage.upload(thumbnailPath, thumbnail, { contentType: thumbnail.type, upsert: false });
+            if (small.error) throw small.error;
+            uploaded.push(thumbnailPath);
+        }
+        const result = await callRpc<{ version_number: number; removed_paths: string[] }>('add_document_version', {
+            p_document_id: document.id,
+            p_file_path: filePath,
+            p_thumbnail_path: thumbnailPath,
+            p_file_name: prepared.name.slice(0, 255),
+            p_image_width: size?.width ?? null,
+            p_image_height: size?.height ?? null,
+            p_note: note.trim() || null,
+            p_keep_previous: keepPrevious,
+        });
+        await removeStoredFiles(result.removed_paths ?? []);
+        return result;
+    } catch (error) {
+        if (uploaded.length > 0) await storage.remove(uploaded);
+        throw error;
+    }
+}
+
+/** Deletes an old version: its row first (the database refuses the current one), then its files. */
+export async function deleteVersion(versionId: string | number) {
+    const paths = await callRpc<string[]>('delete_document_version', { p_version_id: versionId });
+    await removeStoredFiles(paths ?? []);
+}

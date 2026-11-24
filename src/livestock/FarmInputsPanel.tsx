@@ -1,0 +1,235 @@
+import { useState } from 'react';
+import {
+    Box,
+    Button,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    IconButton,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableRow,
+    Tooltip,
+    Typography,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import { useFormState } from 'react-hook-form';
+import {
+    Form,
+    TextInput,
+    maxLength,
+    maxValue,
+    minValue,
+    required,
+    useCanAccess,
+    useCreate,
+    useDelete,
+    useGetList,
+    useLocaleState,
+    useNotify,
+    useRecordContext,
+    useRefresh,
+    useTranslate,
+    useUpdate,
+    type RaRecord,
+} from 'react-admin';
+import { DecimalInput } from '../common/DecimalInput';
+import { FormGrid, SectionCard } from '../common/SectionCard';
+import { FARM_INPUT_FIELDS } from '../domain';
+import { InputsIcon } from '../icons';
+import { formatNumber } from '../lib/format';
+import { useSuggestedYears } from './suggestedYear';
+
+type InputsRow = RaRecord & { farm_id: string; year: number; notes: string | null } & Record<string, number | null>;
+
+const GROUPS = [
+    { key: 'nitrogen', emoji: '🌱', fields: ['synthetic_n_kg', 'organic_n_kg'] },
+    { key: 'amendments', emoji: '🪨', fields: ['urea_t', 'limestone_t', 'dolomite_t'] },
+    { key: 'fuels', emoji: '⛽', fields: ['diesel_l', 'gasoline_l', 'propane_l'] },
+] as const;
+
+const unitOf = (source: string) => FARM_INPUT_FIELDS.find((field) => field.source === source)?.unit ?? '';
+
+const SaveActions = ({ onClose }: { onClose: () => void }) => {
+    const translate = useTranslate();
+    const { isSubmitting } = useFormState();
+    return (
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button onClick={onClose} color="inherit">
+                {translate('ra.action.cancel')}
+            </Button>
+            <Button type="submit" variant="contained" disabled={isSubmitting}>
+                {translate('ra.action.save')}
+            </Button>
+        </DialogActions>
+    );
+};
+
+const InputsDialog = ({ farmId, row, defaultYear, onClose }: { farmId: string; row: InputsRow | null; defaultYear: number; onClose: () => void }) => {
+    const translate = useTranslate();
+    const notify = useNotify();
+    const refresh = useRefresh();
+    const [create] = useCreate();
+    const [update] = useUpdate();
+
+    const handleSubmit = (values: Record<string, unknown>) =>
+        new Promise<void>((resolve) => {
+            // An emptied quantity is zero: the column does not take null.
+            const cleaned = Object.fromEntries(
+                Object.entries(values).map(([key, value]) =>
+                    FARM_INPUT_FIELDS.some((field) => field.source === key) && (value === null || value === '') ? [key, 0] : [key, value],
+                ),
+            );
+            const done = {
+                onSuccess: () => {
+                    notify('ra.notification.updated', { type: 'success', messageArgs: { smart_count: 1 } });
+                    refresh();
+                    onClose();
+                    resolve();
+                },
+                onError: (error: unknown) => {
+                    notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
+                    resolve();
+                },
+            };
+            if (row) update('farm_inputs', { id: row.id, data: cleaned, previousData: row }, { mutationMode: 'pessimistic', ...done });
+            else create('farm_inputs', { data: { ...cleaned, farm_id: farmId } }, done);
+        });
+
+    return (
+        <Dialog open onClose={onClose} fullWidth maxWidth="md">
+            <Form record={row ?? { year: defaultYear }} onSubmit={handleSubmit} resource="farm_inputs">
+                <DialogTitle>{translate(row ? 'app.inputs.edit' : 'app.inputs.add')}</DialogTitle>
+                <DialogContent>
+                    <FormGrid columns={3}>
+                        <DecimalInput source="year" integer validate={[required(), minValue(1990), maxValue(2100)]} />
+                    </FormGrid>
+                    {GROUPS.map((group) => (
+                        <Box key={group.key} sx={{ mt: 1 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                                <span aria-hidden>{group.emoji}</span> {translate(`app.inputs.group.${group.key}`)}
+                            </Typography>
+                            <FormGrid columns={3}>
+                                {group.fields.map((source) => (
+                                    <DecimalInput key={source} source={source} unit={unitOf(source)} validate={minValue(0)} />
+                                ))}
+                            </FormGrid>
+                        </Box>
+                    ))}
+                    <TextInput source="notes" multiline minRows={2} validate={maxLength(2000)} />
+                    <Typography variant="caption" color="text.secondary">
+                        {translate('app.inputs.hint')}
+                    </Typography>
+                </DialogContent>
+                <SaveActions onClose={onClose} />
+            </Form>
+        </Dialog>
+    );
+};
+
+/** Fertilisers, amendments and fuels, per year: the N2O and CO2 side of the farm. */
+export const FarmInputsPanel = () => {
+    const farm = useRecordContext();
+    const translate = useTranslate();
+    const notify = useNotify();
+    const refresh = useRefresh();
+    const [locale] = useLocaleState();
+    const [editing, setEditing] = useState<InputsRow | null | undefined>(undefined);
+    const [remove] = useDelete();
+    const { canAccess } = useCanAccess({ resource: 'farm_inputs', action: 'create' });
+    const { data: rows = [] } = useGetList<InputsRow>(
+        'farm_inputs',
+        { filter: { farm_id: farm?.id }, pagination: { page: 1, perPage: 100 }, sort: { field: 'year', order: 'DESC' } },
+        { enabled: Boolean(farm) },
+    );
+    const suggestedYears = useSuggestedYears(farm?.id);
+    if (!farm) return null;
+
+    const handleDelete = (row: InputsRow) => {
+        if (!window.confirm(translate('app.inputs.confirm_delete', { year: row.year }))) return;
+        remove('farm_inputs', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: () => refresh(), onError: () => notify('app.errors.not_allowed', { type: 'error' }) });
+    };
+
+    return (
+        <SectionCard
+            title="app.tabs.inputs"
+            icon={<InputsIcon />}
+            subtitle={translate('app.inputs.subtitle')}
+            action={
+                canAccess && (
+                    <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing(null)}>
+                        {translate('app.inputs.add')}
+                    </Button>
+                )
+            }
+        >
+            {rows.length === 0 ? (
+                <Box sx={{ py: 5, textAlign: 'center' }}>
+                    <Typography sx={{ fontSize: 32, lineHeight: 1 }} aria-hidden>
+                        🌱 🪨 ⛽
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                        {translate('app.inputs.empty')}
+                    </Typography>
+                </Box>
+            ) : (
+                <Box sx={{ overflowX: 'auto' }}>
+                    <Table size="small">
+                        <TableHead>
+                            <TableRow>
+                                <TableCell>{translate('resources.farm_inputs.fields.year')}</TableCell>
+                                {FARM_INPUT_FIELDS.map((field) => (
+                                    <TableCell key={field.source} align="right">
+                                        {translate(`app.inputs.short.${field.source}`)} ({field.unit})
+                                    </TableCell>
+                                ))}
+                                <TableCell />
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {rows.map((row) => (
+                                <TableRow key={row.id} hover>
+                                    <TableCell sx={{ fontWeight: 800 }}>{row.year}</TableCell>
+                                    {FARM_INPUT_FIELDS.map((field) => (
+                                        <TableCell key={field.source} align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: Number(row[field.source]) ? 'text.primary' : 'text.disabled' }}>
+                                            {Number(row[field.source]) ? formatNumber(Number(row[field.source]), locale, 2) : '—'}
+                                        </TableCell>
+                                    ))}
+                                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                        {canAccess && (
+                                            <>
+                                                <Tooltip title={translate('ra.action.edit')}>
+                                                    <IconButton size="small" onClick={() => setEditing(row)}>
+                                                        <EditOutlinedIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                                <Tooltip title={translate('ra.action.delete')}>
+                                                    <IconButton size="small" color="error" onClick={() => handleDelete(row)}>
+                                                        <DeleteOutlineIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </>
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </Box>
+            )}
+            {editing !== undefined && (
+                <InputsDialog
+                    farmId={String(farm.id)}
+                    row={editing}
+                    defaultYear={suggestedYears.inputs}
+                    onClose={() => setEditing(undefined)}
+                />
+            )}
+        </SectionCard>
+    );
+};

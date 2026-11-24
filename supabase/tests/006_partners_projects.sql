@@ -1,0 +1,429 @@
+-- Partners and projects: who manages them, who sees them, and the rule that a
+-- project keeps at least one partner and one producer. Throwaway fixtures in
+-- one transaction that rolls back at the end.
+begin;
+
+create schema test;
+grant usage on schema test to authenticated, anon;
+
+create function test.id(p_name text) returns uuid
+language sql immutable as $$
+    select case p_name
+        when 'admin'    then 'a0000000-0000-4000-8000-000000000001'
+        when 'manager'  then 'a0000000-0000-4000-8000-000000000002'
+        when 'advisor'  then 'a0000000-0000-4000-8000-000000000003'
+        when 'viewer'   then 'a0000000-0000-4000-8000-000000000004'
+        when 'outsider' then 'a0000000-0000-4000-8000-000000000005'
+        when 'org_a'    then 'b0000000-0000-4000-8000-000000000001'
+        when 'org_b'    then 'b0000000-0000-4000-8000-000000000002'
+        when 'p1'       then 'c0000000-0000-4000-8000-000000000001'
+        when 'p2'       then 'c0000000-0000-4000-8000-000000000002'
+        when 'p3'       then 'c0000000-0000-4000-8000-000000000003'
+        when 'pb'       then 'c0000000-0000-4000-8000-000000000009'
+        when 'partner1' then 'e1000000-0000-4000-8000-000000000001'
+        when 'partner2' then 'e1000000-0000-4000-8000-000000000002'
+        when 'partnerb' then 'e1000000-0000-4000-8000-000000000009'
+    end::uuid
+$$;
+
+create function test.become(p_name text) returns void
+language plpgsql as $$
+begin
+    perform set_config(
+        'request.jwt.claims',
+        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com')::text,
+        true
+    );
+end
+$$;
+
+-- Whether the history recorded a change, read with owner rights: organization-level
+-- history (partners, projects) is for admins only.
+create function test.audited(p_table text, p_record uuid, p_action text, p_fields text[]) returns boolean
+language sql stable security definer as $$
+    select exists (
+        select 1 from public.audit_log
+        where table_name = p_table and record_id = p_record and action = p_action and changed_fields = p_fields
+    )
+$$;
+
+grant execute on all functions in schema test to authenticated, anon;
+
+insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select test.id(u.name), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+       u.name || '@example.com', now(), '{}', '{}', now(), now()
+from unnest(array['admin', 'manager', 'advisor', 'viewer', 'outsider']) as u (name);
+
+insert into public.organizations (id, name) values
+    (test.id('org_a'), 'Test org A'),
+    (test.id('org_b'), 'Test org B');
+
+insert into public.memberships (organization_id, user_id, role) values
+    (test.id('org_a'), test.id('admin'), 'admin'),
+    (test.id('org_a'), test.id('manager'), 'manager'),
+    (test.id('org_a'), test.id('advisor'), 'advisor'),
+    (test.id('org_a'), test.id('viewer'), 'viewer'),
+    (test.id('org_b'), test.id('outsider'), 'admin');
+
+insert into public.producers (id, organization_id, kind, first_name, last_name) values
+    (test.id('p1'), test.id('org_a'), 'individual', 'Jeanne', 'Tremblay'),
+    (test.id('p2'), test.id('org_a'), 'individual', 'Luc', 'Roy'),
+    (test.id('p3'), test.id('org_a'), 'individual', 'Ana', 'Côté'),
+    (test.id('pb'), test.id('org_b'), 'individual', 'Paul', 'Autre');
+insert into public.producer_assignments (producer_id, user_id) values (test.id('p1'), test.id('advisor'));
+
+insert into public.partners (id, organization_id, name, partner_types) values
+    (test.id('partner1'), test.id('org_a'), 'Laiterie du Nord', array['funder', 'processor']),
+    (test.id('partner2'), test.id('org_a'), 'Vérif Carbone', array['auditor']),
+    (test.id('partnerb'), test.id('org_b'), 'Partenaire B', '{}');
+
+-- Partners: managers create, everyone reads -------------------------------------------
+
+do $$ begin perform test.become('manager'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_partner public.partners;
+begin
+    insert into public.partners (organization_id, name, partner_types, website, contact_name)
+    values (test.id('org_a'), 'Coop Avantis', array['cooperative'], 'avantis.example', 'Marie Côté')
+    returning * into v_partner;
+    assert v_partner.created_by = test.id('manager'), 'the creator is recorded';
+    assert v_partner.status = 'active', 'a new partner is active';
+
+    begin
+        insert into public.partners (organization_id, name, partner_types)
+        values (test.id('org_a'), 'Mauvais type', array['bank']);
+        raise exception 'an unknown partner type was accepted';
+    exception when check_violation then null;
+    end;
+
+    begin
+        insert into public.partners (organization_id, name) values (test.id('org_b'), 'Ailleurs');
+        raise exception 'a manager created a partner in another organization';
+    exception when insufficient_privilege then null;
+    end;
+
+    update public.partners set description = 'Transformateur laitier régional' where id = test.id('partner1');
+    assert test.audited('partners', test.id('partner1'), 'update', array['description']), 'partner changes are in the history';
+    assert (select count(*) from public.audit_log where table_name = 'partners') = 0,
+        'a manager does not read organization-level history';
+
+    raise notice 'ok: managers create and edit partners';
+end
+$$;
+reset role;
+
+do $$ begin perform test.become('advisor'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_rows integer;
+begin
+    assert (select count(*) from public.partners) = 3, 'an advisor sees the organization''s partners';
+    begin
+        insert into public.partners (organization_id, name) values (test.id('org_a'), 'Non permis');
+        raise exception 'an advisor created a partner';
+    exception when insufficient_privilege then null;
+    end;
+    update public.partners set name = 'Renommé' where id = test.id('partner1');
+    get diagnostics v_rows = row_count;
+    assert v_rows = 0, 'an advisor cannot edit a partner';
+    raise notice 'ok: advisors read partners, cannot change them';
+end
+$$;
+reset role;
+
+-- Projects: created with partners and producers -----------------------------------------
+
+do $$ begin perform test.become('manager'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_project_id uuid;
+begin
+    begin
+        perform public.create_project(
+            jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Sans partenaire'),
+            '[]'::jsonb,
+            jsonb_build_array(jsonb_build_object('producer_id', test.id('p1'))));
+        raise exception 'a project without a partner was created';
+    exception when check_violation then null;
+    end;
+
+    begin
+        perform public.create_project(
+            jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Sans producteur'),
+            jsonb_build_array(jsonb_build_object('partner_id', test.id('partner1'))),
+            '[]'::jsonb);
+        raise exception 'a project without a producer was created';
+    exception when check_violation then null;
+    end;
+
+    begin
+        perform public.create_project(
+            jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Partenaire étranger'),
+            jsonb_build_array(jsonb_build_object('partner_id', test.id('partnerb'))),
+            jsonb_build_array(jsonb_build_object('producer_id', test.id('p1'))));
+        raise exception 'a partner of another organization joined a project';
+    exception when check_violation then null;
+    end;
+
+    -- Straight into the table, without lists: refused once the transaction ends.
+    begin
+        insert into public.projects (organization_id, name) values (test.id('org_a'), 'Vide');
+        set constraints public.projects_need_members immediate;
+        raise exception 'a project without partners or producers was accepted';
+    exception when check_violation then null;
+    end;
+    set constraints public.projects_need_members deferred;
+
+    v_project_id := public.create_project(
+        jsonb_build_object(
+            'organization_id', test.id('org_a'), 'name', 'Lait carboneutre 2027-2031', 'code', 'LC-2027',
+            'status', 'active', 'start_date', '2027-01-01', 'end_date', '2031-12-31', 'reference_year', 2026,
+            'adoption_incentive', 1500, 'performance_incentive', 8500,
+            -- Never taken from the client:
+            'id', gen_random_uuid(), 'created_by', test.id('admin')),
+        jsonb_build_array(
+            jsonb_build_object('partner_id', test.id('partner1'), 'roles', jsonb_build_array('funder', 'processor')),
+            jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('auditor')),
+            jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('auditor'))),
+        jsonb_build_array(
+            jsonb_build_object('producer_id', test.id('p1'), 'enrolled_on', '2026-11-01'),
+            jsonb_build_object('producer_id', test.id('p2'))));
+    set constraints public.projects_need_members immediate;  -- the end-of-transaction check passes
+    set constraints public.projects_need_members deferred;
+
+    perform set_config('test.project', v_project_id::text, true);
+    assert (select created_by from public.projects where id = v_project_id) = test.id('manager'), 'the caller is the author';
+    assert (select status from public.projects where id = v_project_id) = 'active', 'fields come from the JSON';
+    assert (select count(*) from public.project_partners where project_id = v_project_id) = 2, 'duplicates are dropped';
+    assert (select roles from public.project_partners where project_id = v_project_id and partner_id = test.id('partner1'))
+        = array['funder', 'processor'], 'a partner comes with all its roles';
+    assert (select count(*) from public.project_producers where project_id = v_project_id) = 2, 'both producers are enrolled';
+    assert (select organization_id from public.project_producers where project_id = v_project_id limit 1) = test.id('org_a'),
+        'enrollments take the project''s organization';
+
+    raise notice 'ok: projects are created with partners and producers';
+end
+$$;
+reset role;
+
+-- Roles: several per partner, among the partner types' codes ------------------------------
+
+do $$ begin perform test.become('manager'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_project_id uuid := current_setting('test.project')::uuid;
+    v_row uuid;
+begin
+    select id into v_row from public.project_partners where project_id = v_project_id and partner_id = test.id('partner2');
+    update public.project_partners set roles = array['auditor', 'advisory'] where id = v_row;
+    assert (select roles from public.project_partners where id = v_row) = array['auditor', 'advisory'],
+        'a manager changes a partner''s roles';
+    assert test.audited('project_partners', v_row, 'update', array['roles']), 'role changes are in the history';
+
+    update public.project_partners set roles = '{}' where id = v_row;
+    assert (select cardinality(roles) from public.project_partners where id = v_row) = 0, 'no specific role is an empty list';
+
+    begin
+        update public.project_partners set roles = array['funder', 'bank'] where id = v_row;
+        raise exception 'an unknown role was accepted';
+    exception when check_violation then null;
+    end;
+
+    begin
+        update public.project_partners set roles = null where id = v_row;
+        raise exception 'a missing list of roles was accepted';
+    exception when not_null_violation then null;
+    end;
+
+    raise notice 'ok: a partner holds several roles in a project';
+end
+$$;
+reset role;
+
+-- At least one of each, afterwards --------------------------------------------------------
+
+do $$ begin perform test.become('manager'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_project_id uuid := current_setting('test.project')::uuid;
+    v_rows integer;
+begin
+    delete from public.project_partners where project_id = v_project_id and partner_id = test.id('partner2');
+    get diagnostics v_rows = row_count;
+    assert v_rows = 1, 'one of two partners can be removed';
+
+    begin
+        delete from public.project_partners where project_id = v_project_id;
+        raise exception 'the last partner was removed';
+    exception when check_violation then null;
+    end;
+
+    delete from public.project_producers where project_id = v_project_id and producer_id = test.id('p2');
+    begin
+        delete from public.project_producers where project_id = v_project_id;
+        raise exception 'the last producer was removed';
+    exception when check_violation then null;
+    end;
+
+    begin
+        delete from public.partners where id = test.id('partner1');
+        raise exception 'a partner taking part in a project was deleted';
+    exception when foreign_key_violation then null;
+    end;
+
+    insert into public.project_producers (project_id, producer_id) values (v_project_id, test.id('p3'));
+    update public.project_producers set status = 'withdrawn' where project_id = v_project_id and producer_id = test.id('p3');
+    assert exists (
+        select 1 from public.audit_log
+        where table_name = 'project_producers' and producer_id = test.id('p3') and action = 'update'
+    ), 'enrollments are in the producer''s history';
+
+    begin
+        insert into public.project_producers (project_id, producer_id) values (v_project_id, test.id('pb'));
+        raise exception 'a producer of another organization was enrolled';
+    exception when check_violation then null;
+    end;
+
+    raise notice 'ok: a project keeps one partner and one producer';
+end
+$$;
+reset role;
+
+-- Who sees the enrollments -------------------------------------------------------------------
+
+do $$ begin perform test.become('advisor'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_project_id uuid := current_setting('test.project')::uuid;
+    v_rows integer;
+begin
+    assert (select count(*) from public.projects) = 1, 'an advisor sees the projects';
+    assert (select count(*) from public.project_partners) = 1, 'and their partners';
+    assert (select count(*) from public.project_producers) = 1, 'but only the enrollments of their producers';
+    assert (select producer_id from public.project_producers) = test.id('p1'), 'the assigned producer';
+
+    update public.projects set name = 'Renommé' where id = v_project_id;
+    get diagnostics v_rows = row_count;
+    assert v_rows = 0, 'an advisor cannot edit a project';
+    update public.project_partners set roles = array['research'] where project_id = v_project_id;
+    get diagnostics v_rows = row_count;
+    assert v_rows = 0, 'nor a partner''s roles';
+    begin
+        insert into public.project_producers (project_id, producer_id) values (v_project_id, test.id('p2'));
+        raise exception 'an advisor enrolled a producer';
+    exception when insufficient_privilege then null;
+    end;
+    raise notice 'ok: advisors see projects and the enrollments of their producers';
+end
+$$;
+reset role;
+
+do $$ begin perform test.become('outsider'); end $$;
+set local role authenticated;
+do $$
+begin
+    assert (select count(*) from public.projects) = 0, 'another organization sees no project';
+    assert (select count(*) from public.partners) = 1, 'only its own partner';
+    assert (select count(*) from public.project_producers) = 0, 'no enrollment';
+    raise notice 'ok: partners and projects are isolated by organization';
+end
+$$;
+reset role;
+
+-- Logos ---------------------------------------------------------------------------------------
+
+insert into storage.objects (bucket_id, name, metadata) values
+    ('private', test.id('org_a')::text || '/partners/' || test.id('partner1')::text || '/logo/logo.png',
+     '{"size": 4000, "mimetype": "image/png"}');
+
+do $$ begin perform test.become('manager'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_folder text := test.id('org_a')::text || '/partners/' || test.id('partner1')::text || '/logo/';
+begin
+    assert authz.can_access_partner_object(v_folder || 'new.png', true), 'a manager may upload a logo';
+    update public.partners set logo_path = v_folder || 'logo.png' where id = test.id('partner1');
+    begin
+        update public.partners set logo_path = v_folder || 'missing.png' where id = test.id('partner1');
+        raise exception 'a logo that was never uploaded was accepted';
+    exception when foreign_key_violation then null;
+    end;
+    begin
+        update public.partners set logo_path = test.id('org_a')::text || '/producers/x/logo/logo.png' where id = test.id('partner1');
+        raise exception 'a logo outside the partner''s folder was accepted';
+    exception when check_violation then null;
+    end;
+    raise notice 'ok: logos live in the partner''s folder';
+end
+$$;
+reset role;
+
+do $$ begin perform test.become('viewer'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_folder text := test.id('org_a')::text || '/partners/' || test.id('partner1')::text || '/logo/';
+begin
+    assert authz.can_access_partner_object(v_folder || 'logo.png', false), 'a viewer sees a logo';
+    assert not authz.can_access_partner_object(v_folder || 'logo.png', true), 'a viewer cannot change it';
+    assert not authz.can_access_partner_object(
+        test.id('org_b')::text || '/partners/' || test.id('partner1')::text || '/logo/logo.png', false
+    ), 'a path naming another organization is refused';
+    assert not authz.can_access_partner_object(v_folder || 'deeper/logo.png', false), 'only the logo folder';
+    raise notice 'ok: logos follow the partner rules';
+end
+$$;
+reset role;
+
+do $$ begin perform test.become('outsider'); end $$;
+set local role authenticated;
+do $$
+begin
+    assert not authz.can_access_partner_object(
+        test.id('org_a')::text || '/partners/' || test.id('partner1')::text || '/logo/logo.png', false
+    ), 'another organization cannot see the logo';
+    raise notice 'ok: logos are isolated';
+end
+$$;
+reset role;
+
+-- Deleting: the project, or a producer, takes its lists along ----------------------------------
+
+do $$ begin perform test.become('admin'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_project_id uuid := current_setting('test.project')::uuid;
+    v_other uuid;
+begin
+    -- A second project whose only producer is p2: deleting p2 is not blocked by it.
+    v_other := public.create_project(
+        jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Projet de Luc'),
+        jsonb_build_array(jsonb_build_object('partner_id', test.id('partner2'))),
+        jsonb_build_array(jsonb_build_object('producer_id', test.id('p2'))));
+    assert (select roles from public.project_partners where project_id = v_other) = '{}', 'roles may be left out';
+    delete from public.producers where id = test.id('p2');
+    assert not exists (select 1 from public.project_producers where producer_id = test.id('p2')), 'the enrollment went with the producer';
+
+    delete from public.projects where id = v_project_id;
+    assert not exists (select 1 from public.project_partners where project_id = v_project_id), 'partners lists go with the project';
+    assert not exists (select 1 from public.project_producers where project_id = v_project_id), 'and enrollments too';
+    delete from public.projects where id = v_other;
+
+    delete from public.partners where id = test.id('partner1');
+    assert not exists (select 1 from public.partners where id = test.id('partner1')), 'a partner without projects can be deleted';
+    raise notice 'ok: deleting a project or a producer takes its lists along';
+end
+$$;
+reset role;
+
+rollback;

@@ -1,0 +1,81 @@
+import { useMemo, useState } from 'react';
+import { Box, Typography } from '@mui/material';
+import { List, Pagination, useGetMany, useListContext, useTranslate, type RaRecord } from 'react-admin';
+import { SectionCard } from '../common/SectionCard';
+import { DocumentFilterBar } from '../documents/DocumentFilterBar';
+import type { DocumentRecord } from '../documents/fields';
+import { Lightbox } from '../documents/Lightbox';
+import { PhotoTile } from '../documents/PhotoCarousel';
+import { PhotosIcon } from '../icons';
+
+const Gallery = () => {
+    const translate = useTranslate();
+    const { data = [], isPending } = useListContext<DocumentRecord>();
+    const [open, setOpen] = useState<number | null>(null);
+    const producerIds = useMemo(() => [...new Set(data.map((photo) => photo.producer_id))], [data]);
+    const farmIds = useMemo(() => [...new Set(data.map((photo) => photo.farm_id).filter((id): id is string => Boolean(id)))], [data]);
+    const { data: producers = [] } = useGetMany<RaRecord>('producers', { ids: producerIds }, { enabled: producerIds.length > 0 });
+    const { data: farms = [] } = useGetMany<RaRecord>('farms', { ids: farmIds }, { enabled: farmIds.length > 0 });
+
+    const captionOf = (photo: DocumentRecord) =>
+        [
+            producers.find((producer) => producer.id === photo.producer_id)?.display_name,
+            farms.find((farm) => farm.id === photo.farm_id)?.name,
+        ]
+            .filter(Boolean)
+            .join(' · ') || null;
+
+    if (!isPending && data.length === 0) {
+        return (
+            <Box sx={{ py: 6, textAlign: 'center' }}>
+                <Typography sx={{ fontSize: 36, lineHeight: 1 }} aria-hidden>
+                    📷
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {translate('app.photos.none_found')}
+                </Typography>
+            </Box>
+        );
+    }
+
+    return (
+        <>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))', gap: 1.75 }}>
+                {data.map((photo, index) => (
+                    <Box key={photo.id}>
+                        <PhotoTile document={photo} onClick={() => setOpen(index)} height={180} />
+                        <Typography variant="caption" color="text.secondary" component="p" noWrap sx={{ mt: 0.5, px: 0.5 }}>
+                            {captionOf(photo)}
+                        </Typography>
+                    </Box>
+                ))}
+            </Box>
+            {open !== null && <Lightbox items={data} index={open} onIndexChange={setOpen} onClose={() => setOpen(null)} caption={captionOf} />}
+        </>
+    );
+};
+
+/** Every photo the user can see (farms, buildings, animals…), with the producer it belongs to. */
+export const PhotosPage = () => {
+    const translate = useTranslate();
+    return (
+        <List
+            resource="documents"
+            filter={{ file_kind: 'image' }}
+            storeKey="photos"
+            disableSyncWithLocation
+            sort={{ field: 'created_at', order: 'DESC' }}
+            perPage={48}
+            actions={false}
+            component="div"
+            pagination={false}
+            title="app.menu.photos"
+        >
+            <SectionCard title="app.photos.gallery" icon={<PhotosIcon />} subtitle={translate('app.photos.gallery_hint')}>
+                <DocumentFilterBar showProducer variant="photos" />
+                <Gallery />
+                <Pagination rowsPerPageOptions={[48, 96]} />
+            </SectionCard>
+        </List>
+    );
+};

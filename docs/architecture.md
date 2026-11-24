@@ -1,0 +1,477 @@
+# Plateforme Carbone: how it fits together
+
+Plateforme Carbone is the internal tool of Sollio AG's decarbonization service (Service de décarbonation) for farm advisors. It keeps each producer's file (their farms, animals, yearly inputs and documents) and turns one farm's year into a greenhouse-gas estimate (CH₄, N₂O, CO₂, then one CO₂e total) using the IPCC 2006 Tier 1 method.
+
+In short:
+
+- A producer runs one or more farms. Everything belongs to one organization (the advisory team).
+- Each farm is recorded year by year: its animals, and what was spread on the fields or burned in machines.
+- The engine turns a farm's year into kilograms of three gases, then one CO₂e number. Estimates are never edited; a new one replaces the old.
+- The program's own follow-up sits beside it: each farm's carbon assessments (from the GHG reports) and its reduction practices, tracked year by year.
+- Projects bring partners (funders, auditors, coops…) and producers together over a few years, with an adoption and a performance incentive.
+- People see only what their role allows, and every change is kept in the history. Partner users only read their partner's projects.
+
+## 1. The big picture
+
+```mermaid
+flowchart TD
+    ORG["Organization<br/>the advisory team"]
+    TEAM["Team member<br/>4 roles, admin to viewer"]
+    PRO["Producer<br/>a person or a company"]
+    CAL["Calendar event<br/>meetings and farm visits"]
+    FARM["Farm<br/>one site, with its climate"]
+    DOC["Document<br/>contracts, analyses, photos"]
+    LIV["Livestock<br/>head count, manure system"]
+    INP["Yearly inputs<br/>nitrogen, lime, urea, fuel"]
+    EST["Emission estimate<br/>CH₄ · N₂O · CO₂ → CO₂e"]
+    VER["Versions<br/>every file ever uploaded"]
+    PART["Partner<br/>funds, audits, advises"]
+    PROJ["Project<br/>years, incentives"]
+    CAT["Practice catalogue<br/>A1 … V6, per organization"]
+    FPR["Farm practice<br/>progress, years, notes"]
+    ASS["Carbon assessment<br/>reference, then yearly"]
+
+    ORG -->|owns| TEAM
+    ORG -->|owns| PRO
+    ORG -->|owns| CAL
+    TEAM -.->|assigned to| PRO
+    CAL -.->|about a producer or farm| PRO
+    PRO -->|"runs 1 → many"| FARM
+    PRO -->|"has 1 → many"| DOC
+    DOC -.->|may concern one farm| FARM
+    DOC -->|"keeps 1 → many"| VER
+    FARM -->|"per year × animal"| LIV
+    FARM -->|one per year| INP
+    FARM -->|per year| EST
+    ORG -->|owns| PART
+    ORG -->|owns| PROJ
+    ORG -->|owns| CAT
+    PROJ -->|"≥ 1"| PART
+    PROJ -->|"≥ 1 enrolled"| PRO
+    FARM -->|"adopts"| FPR
+    CAT -.->|which practice| FPR
+    FPR -.->|under a project| PROJ
+    DOC -.->|may concern one practice| FPR
+    FARM -->|"reference + per year"| ASS
+
+    classDef org fill:#e3f3e6,stroke:#2f8f4e,color:#1d5530
+    classDef pro fill:#e6effa,stroke:#336eac,color:#1d4775
+    classDef farm fill:#f8eadf,stroke:#b8652a,color:#76390f
+    classDef doc fill:#eeebfb,stroke:#6a55c8,color:#43338c
+    classDef est fill:#fbe8df,stroke:#c25c36,color:#7f2d12
+    classDef cal fill:#e0f3f2,stroke:#2f8f83,color:#0b5a59
+    classDef team fill:#e7eef6,stroke:#3f6183,color:#2d4660
+    class ORG org
+    class PRO pro
+    class FARM,LIV,INP farm
+    class DOC,VER doc
+    class EST est
+    class CAL cal
+    class TEAM team
+    classDef proj fill:#f7e6ec,stroke:#a63d62,color:#6b1f3a
+    classDef part fill:#e0f0f5,stroke:#1c7c99,color:#0f4a5c
+    classDef prac fill:#eef3e0,stroke:#5f7a1d,color:#3b4d10
+    class PROJ proj
+    class PART part
+    class CAT,FPR,ASS prac
+```
+
+Solid arrows: one record holds others. Dashed arrows: an optional link between two records. Livestock, inputs and estimates are kept per farm and per year, so 2024 and 2025 sit side by side. Not drawn: the **history** (`audit_log`), which logs every create, change and delete of these records.
+
+## 2. What each record holds
+
+The app is in French by default; the name it uses is given next to each record.
+
+### Producer (`producers`, *Producteur*)
+
+The client file: one person farming in their own name, or one company (incorporated farm, partnership, co-op).
+
+| Group | Field | Column | Notes |
+|---|---|---|---|
+| Identity | Kind | `kind` | individual or company |
+| | First and last name | `first_name`, `last_name` | for an individual |
+| | Legal and trade name | `legal_name`, `trade_name` | for a company |
+| | Business number | `business_number` | for a company |
+| | Contact person | `contact_name` | for a company |
+| | Display name | `display_name` | built from the names above |
+| | Profile picture | `avatar_path` | shrunk to 512 px |
+| Program | Status | `status` | prospect → onboarding → active → paused → former |
+| | Reference | `reference` | a unique code, e.g. DEMO-01 |
+| | Member since | `joined_on` | date |
+| Contact and address | Email, phone | `email`, `phone` | |
+| | Street address | `address_line1`, `address_line2` | |
+| | City, region, postal code | `city`, `region`, `postal_code` | |
+| | Country | `country_code` | Canada by default, United States, France |
+| Follow-up | Followed by | `producer_assignments` | the advisors assigned to them |
+| | Notes | `notes` | up to 5,000 characters |
+| | Extra fields | `details` | room for fields added later; not shown in the app yet |
+| | Who and when | `created_by`, `created_at`, `updated_at` | filled in automatically |
+
+### Farm (`farms`, *Ferme*)
+
+One physical operation. A company with three sites has three farms, and estimates are made farm by farm.
+
+| Group | Field | Column | Notes |
+|---|---|---|---|
+| General | Name | `name` | required |
+| | Production types | `production_types` | any of: dairy, beef, swine, poultry, sheep & goats, field crops, horticulture, mixed, other |
+| | Total area | `total_area_ha` | hectares |
+| Location | Address | `address_line1`, `city`, `region`, `postal_code`, `country_code` | |
+| | GPS position | `latitude`, `longitude` | |
+| Climate (read by the engine) | Average temperature | `average_temperature_c` | °C a year; picks the manure methane factor |
+| | Humid climate | `wet_climate` | yes by default; counts nitrogen washed out by rain |
+| Other | Producer | `producer_id` | who runs it |
+| | Notes | `notes` | |
+
+### Partner (`partners`, *Partenaire*)
+
+An organization that works with the producers in the projects: it co-funds the incentives, audits or verifies, advises, buys.
+
+| Group | Field | Column | Notes |
+|---|---|---|---|
+| Identity | Name, legal name | `name`, `legal_name` | |
+| | Types | `partner_types` | any of: funder, audit and verification, advisory, cooperative, processor / buyer, public body, research, other |
+| | Status, reference, business number | `status`, `reference`, `business_number` | active or inactive |
+| | Logo | `logo_path` | shown whole on white |
+| Contact person | Name, title, email, phone | `contact_name`, `contact_title`, `contact_email`, `contact_phone` | |
+| Contact details | Website, email, phone, address | `website`, `email`, `phone`, `address_line1` … | |
+| About | Description, notes | `description`, `notes` | |
+
+### Project (`projects`, *Projet*)
+
+Partners and producers together over a few years. Created with at least one of each, and keeps them.
+
+| Field | Column | Notes |
+|---|---|---|
+| Name, code, status | `name`, `code`, `status` | planned, active, completed, cancelled |
+| Period | `start_date`, `end_date` | the follow-up years come from it |
+| Reference year | `reference_year` | of the farms' reference carbon assessment |
+| Adoption incentive | `adoption_incentive` | per year in which at least one practice of the farm is eligible (1 500 $) |
+| Performance incentive | `performance_incentive` | at the end, × observed ÷ estimated reduction (8 500 $) |
+| Partners | `project_partners` | each with its roles in the project (`roles`: one or more partner types, or none) |
+| Producers | `project_producers` | enrolled, withdrawn or completed, since a date |
+
+### Reduction practice (`practices`, *Pratique de réduction*)
+
+The organization's catalogue: code (A1), name, description and colour, in an order. Starts with the program's guide (A1 … V6); archived practices stay on the farms that use them.
+
+### Farm practice (`farm_practices`, *Pratique de la ferme*)
+
+A practice planned or adopted on a farm: the columns of the program's sheet.
+
+| Field | Column | Notes |
+|---|---|---|
+| Practice, project | `practice_id`, `project_id` | the project must be one the producer is enrolled in |
+| Progress | `status` | planned → in progress → implemented → verified, or abandoned |
+| Years | `planned_year`, `implemented_year`, `duration_years` | |
+| Fields, area | `fields`, `area_ha` | |
+| Estimated reduction | `estimated_reduction_t`, `estimated_reduction_pct` | t CO₂e a year, and % |
+| Estimated total | `estimated_total_t` | yearly × duration, computed |
+| Follow-up, cost, subsidy | `follow_up`, `cost_level`, `subsidy` | yes / no / pending; low, medium, high |
+| Performance incentive | `performance_eligible` | yes / no / pending |
+| Year by year | `farm_practice_years` | observed reduction (t, %), proof received, advisor verification, adoption-incentive eligibility (yes / no / pending / NA) |
+| Notes, documents | `farm_practice_notes`, `documents.farm_practice_id` | a thread of notes; documents with their versions |
+
+### Farm programme and carbon assessments (*Programme*, *Bilans carbone*)
+
+On the farm: coop, client type (100 % client, Lactascan only, PAEF only), expert advisors (agronomy, crops, dairy), decarbonization plan and reduction practices (yes / no / pending). The assessments (`farm_carbon_assessments`): the reference, then one per year, each with its collection year, t CO₂e, kg CO₂e per kg of milk and GHG report status.
+
+### Livestock (`livestock_inventories`, *Cheptel*)
+
+One row per farm, year and animal category.
+
+| Field | Column | Notes |
+|---|---|---|
+| Year | `year` | e.g. 2025 |
+| Animal category | `category_code` | dairy cows, other cattle, buffalo, sheep, goats, market swine, breeding swine, horses, mules & asses, camels, deer, alpacas, meat poultry, laying hens |
+| Head count | `head_count` | the average present over the year, so 12.5 is fine |
+| Manure system | `manure_system` | pasture, daily spread, solid storage, dry lot, slurry with or without a crust, anaerobic lagoon, pit storage, anaerobic digester, deep bedding (mixed or not), composting (static pile or windrow), poultry with or without litter |
+| Notes | `notes` | |
+
+### Yearly inputs (`farm_inputs`, *Intrants*)
+
+One row per farm and year.
+
+| Field | Column | Unit |
+|---|---|---|
+| Synthetic nitrogen | `synthetic_n_kg` | kg of N |
+| Organic nitrogen | `organic_n_kg` | kg of N |
+| Urea | `urea_t` | tonnes |
+| Limestone | `limestone_t` | tonnes |
+| Dolomite | `dolomite_t` | tonnes |
+| Diesel | `diesel_l` | litres |
+| Gasoline | `gasoline_l` | litres |
+| Propane | `propane_l` | litres |
+| Notes | `notes` | |
+
+### Document (`documents` and `document_versions`, *Document*)
+
+A file about a producer, and optionally about one of their farms. A file is never overwritten: a new upload becomes a new version.
+
+| Field | Column | Notes |
+|---|---|---|
+| Title | `title` | required |
+| Description | `description` | |
+| Category | `category` | contract, invoice, certificate, lab analysis, fertilization plan, report, photo, other |
+| Document date | `document_date` | when it was issued or taken, not the upload date |
+| Farm | `farm_id` | optional |
+| File | `file_name`, `file_kind`, `size_bytes` | type is image, PDF, spreadsheet or other |
+| Photo extras | `thumbnail_path`, `image_width`, `image_height` | thumbnail and pixel size |
+| Current version | `version_number` | 1, 2, 3… |
+| All versions | `document_versions` | every uploaded file, each with a note; the current one cannot be deleted |
+
+Files sit in the private Storage bucket under `<organization>/producers/<producer>/<document>/`. The browser only gets links that expire within the hour. Accepted: PDF, Office, CSV, text and images, up to 20 MB. Photos are compressed in the browser first (1920 px, about 0.5 MB).
+
+### Emission estimate (`emission_estimates`, *Estimation*)
+
+The result for one farm and one year. Only the engine creates one, and nobody edits it: recalculating adds a new estimate that replaces the previous one.
+
+| Field | Column | Notes |
+|---|---|---|
+| Farm and year | `farm_id`, `year` | |
+| Method | `method_code`, `method_version` | whole farm, IPCC 2006 Tier 1, version 2 |
+| Factor book | `factor_set_id` | which set of factors was used |
+| Warming factors | `gwp_set_code` | AR6 (default) or AR5 |
+| What went in | `inputs` | a copy of the climate, livestock and inputs it read |
+| Every line | `results` | each formula with its numbers, shown on hover (ƒx) |
+| Totals | `ch4_kg`, `n2o_kg`, `co2_kg`, `co2e_kg` | kg of each gas, and kg of CO₂e |
+| Warnings | `warnings` | e.g. no IPCC digestion factor for poultry |
+| Replaces | `supersedes_id` | the previous estimate for that farm and year |
+| Notes, who and when | `notes`, `created_by`, `created_at` | |
+
+### Around the producers
+
+| Record | Main fields |
+|---|---|
+| Calendar event (`calendar_events`) | title; type (producer or client meeting, farm visit, data input, review, training, internal, out of office, other); status (scheduled, confirmed, done, cancelled); start, end, all day; optional producer and farm; place; description; participants (`calendar_event_members`) |
+| Team member (`profiles` + `memberships`) | name, email, language (French or English), role (admin, manager, advisor, viewer), status (active or disabled), temporary password until the first sign-in |
+| History (`audit_log`) | which record, action (created, changed, deleted), fields changed, full row before and after, who and when |
+
+### For developers: the tables and their keys
+
+```mermaid
+erDiagram
+    organizations ||--o{ memberships : "has members"
+    profiles ||--o{ memberships : "belongs through"
+    organizations ||--o{ producers : owns
+    producers ||--o{ producer_assignments : "followed by"
+    profiles ||--o{ producer_assignments : follows
+    producers ||--o{ farms : runs
+    producers ||--o{ documents : has
+    farms |o--o{ documents : "may concern"
+    documents ||--|{ document_versions : keeps
+    farms ||--o{ livestock_inventories : "per year and category"
+    livestock_categories ||--o{ livestock_inventories : "category of"
+    farms ||--o{ farm_inputs : "per year"
+    farms ||--o{ emission_estimates : "per year"
+    emission_factor_sets ||--o{ emission_estimates : "factors from"
+    gwp_sets ||--o{ emission_estimates : "CO2e with"
+    organizations ||--o{ calendar_events : "shared calendar"
+    calendar_events ||--o{ calendar_event_members : participants
+    producers |o--o{ calendar_events : about
+    farms |o--o{ calendar_events : about
+    profiles ||--o{ notifications : receives
+    organizations ||--o{ partners : owns
+    organizations ||--o{ projects : owns
+    projects ||--|{ project_partners : "at least one"
+    partners ||--o{ project_partners : "takes part"
+    projects ||--|{ project_producers : "at least one"
+    producers ||--o{ project_producers : enrolled
+    organizations ||--o{ practices : "catalogue"
+    farms ||--o{ farm_practices : adopts
+    practices ||--o{ farm_practices : "which practice"
+    project_producers |o--o{ farm_practices : "under the project"
+    farm_practices ||--o{ farm_practice_years : "year by year"
+    farm_practices ||--o{ farm_practice_notes : notes
+    farm_practices |o--o{ documents : "documents of"
+    farms ||--o{ farm_carbon_assessments : "reference, then yearly"
+    partners |o--o{ memberships : "partner users"
+```
+
+Every child table also carries `organization_id` (and `producer_id` below the producer), copied from its parent by a trigger, so a record can never be filed under another organization.
+
+## 3. How an estimate is made
+
+An advisor opens a farm, picks a year and presses Calculate. The database copies that year's records, runs them through the engine and stores the result.
+
+```mermaid
+flowchart LR
+    subgraph YEAR["A farm's year"]
+        direction TB
+        CLI["Climate<br/>°C, humid or not"]
+        LIV["Livestock<br/>heads + manure system"]
+        INP["Yearly inputs<br/>N, lime, urea, fuel"]
+    end
+    CALC["Quick calculator<br/>typed values"]
+    FB[("Factor book<br/>IPCC tables, versioned")]
+    GWP[("Warming factors<br/>AR6: CH₄ × 27, N₂O × 273")]
+    ENG["Engine<br/>IPCC 2006 Tier 1, 16 formulas<br/>runs inside the database"]
+    RES["Result<br/>kg of CH₄, N₂O, CO₂ per line<br/>→ one CO₂e total"]
+    EST["Saved estimate<br/>one farm, one year, never edited"]
+    PREV["Previous estimate<br/>same farm and year"]
+
+    YEAR -->|snapshot| ENG
+    CALC -.->|"preview, saves nothing"| ENG
+    FB -->|factors| ENG
+    ENG -->|line by line| RES
+    GWP -->|"× warming factor"| RES
+    RES -->|save| EST
+    EST -.->|replaces| PREV
+
+    classDef farm fill:#f8eadf,stroke:#b8652a,color:#76390f
+    classDef est fill:#fbe8df,stroke:#c25c36,color:#7f2d12
+    classDef org fill:#e3f3e6,stroke:#2f8f4e,color:#1d5530
+    classDef ref fill:#eff1f2,stroke:#868d96,color:#3f464d
+    class CLI,LIV,INP farm
+    class CALC,RES,EST est
+    class ENG org
+    class FB,GWP,PREV ref
+```
+
+- **One engine, two ways in.** Calculate on a farm saves an estimate (`public.create_emission_estimate`); the quick calculator previews one and saves nothing (`public.preview_emission_estimate`). Both call `private.compute_farm_emissions`, so they always agree.
+- **Factors are data, not code.** They live in a versioned factor book (`emission_factor_sets.factors`), and each estimate records which book and which warming factors it used.
+- **Every line shows its working.** Each line keeps its numbers, so the app shows the formula with the farm's own values (ƒx).
+- **Gaps become warnings.** When IPCC has no factor (poultry digestion, for example), the line is skipped and the estimate says so.
+
+## 4. The formulas
+
+Every formula has the same shape: **amount × factor = kg of gas**. For example, 10 dairy cows × 128 kg of methane per cow per year = 1,280 kg CH₄. All factors are IPCC 2006 Tier 1 defaults (North American values where IPCC gives one).
+
+### Methane (CH₄), from the animals
+
+| Line | Formula | In words | Values |
+|---|---|---|---|
+| Digestion (enteric fermentation, eq. 10.19–10.20) | `CH₄ = N × EF` | animals × kg of methane per animal per year | dairy cow 128, other cattle 53, horse 18, sheep 8, goat 5, pig 1.5; poultry has no factor, so the estimate shows a warning |
+| Manure (eq. 10.22) | `CH₄ = N × EF(T)` | the factor rises with the farm's average temperature | dairy cow 48 kg at 10 °C or colder, 78 at 20 °C, 112 at 28 °C or warmer; below 10 °C, or with no temperature entered, the 10 °C value applies |
+
+### Nitrous oxide (N₂O), from nitrogen
+
+**Step 1: nitrogen an animal leaves** (eq. 10.30)
+
+```text
+Nex = N rate × mass ÷ 1000 × 365
+dairy cow: 0.44 × 604 ÷ 1000 × 365 = 97 kg N a year (other cattle: 44 kg N)
+```
+
+**Step 2: where that nitrogen turns into N₂O:** `N₂O = kg N × share × 44/28`
+
+| Nitrogen from | Direct | Escapes as ammonia, then lands | Washes out (humid climate only) |
+|---|---|---|---|
+| Manure in storage | 0–7 %, by manure system | 7–55 % × 1 % | not counted |
+| Dung and urine on pasture | 2 % (cattle, pigs, poultry), 1 % (sheep and others) | 20 % × 1 % | 30 % × 0.75 % |
+| Synthetic fertiliser | 1 % | 10 % × 1 % | 30 % × 0.75 % |
+| Organic fertiliser | 1 % | 20 % × 1 % | 30 % × 0.75 % |
+
+Read "20 % × 1 %" as: 20 % of the nitrogen escapes as ammonia, and 1 % of that becomes N₂O where it lands.
+
+### Carbon dioxide (CO₂), from lime, urea and fuel
+
+| Line | Formula | Example |
+|---|---|---|
+| Lime (eq. 11.12) | `CO₂ = (limestone t × 0.12 + dolomite t × 0.13) × 44/12` | 10 t of limestone → 4,400 kg |
+| Urea (eq. 11.13) | `CO₂ = urea t × 0.20 × 44/12` | 2 t of urea → 1,467 kg |
+| Fuel (IPCC vol. 2) | `CO₂ = litres × EF` | diesel 2.676, gasoline 2.272, propane 1.522 kg per litre |
+
+### Adding them up
+
+```text
+CO₂e = CH₄ × 27 + N₂O × 273 + CO₂
+```
+
+Over 100 years, 1 kg of methane warms the planet as much as 27 kg of CO₂, and 1 kg of N₂O as much as 273 kg (IPCC AR6, the default). An estimate can use the older AR5 values instead (28 and 265), and it records which set it used.
+
+**Why 44/28 and 44/12?** The factors count only the nitrogen (N) or carbon (C) atoms. A molecule of N₂O weighs 44 for 28 of nitrogen, and a molecule of CO₂ weighs 44 for 12 of carbon, so these ratios convert one into the other.
+
+## 5. Worked example: 93 t CO₂e
+
+The test `supabase/tests/003_farm_engine_versions_calendar.sql` runs this farm through the engine and fails if the result drifts from this hand calculation.
+
+The farm: 20 °C average, humid · 10 dairy cows on slurry with a crust · 10 other cattle on pasture · 1,000 kg N of synthetic fertiliser · 2 t of urea · 10 t of limestone · 1,000 L of diesel.
+
+| Line | Calculation | kg |
+|---|---|---:|
+| **Methane (CH₄)** | | |
+| Digestion, dairy cows | 10 × 128 | 1,280 |
+| Digestion, other cattle | 10 × 53 | 530 |
+| Manure, dairy cows at 20 °C | 10 × 78 | 780 |
+| Manure, other cattle at 20 °C | 10 × 2 | 20 |
+| **CH₄ total** | | **2,610** |
+| **Nitrous oxide (N₂O)** | | |
+| Nitrogen left by the dairy cows | 10 × 0.44 × 604 ÷ 1000 × 365 | *970.0 kg N* |
+| · in storage, direct | 970.0 × 0.005 × 44/28 | 7.62 |
+| · escapes as ammonia | 970.0 × 0.40 × 0.01 × 44/28 | 6.10 |
+| Nitrogen left on pasture by the other cattle | 10 × 0.31 × 389 ÷ 1000 × 365 | *440.2 kg N* |
+| · direct | 440.2 × 0.02 × 44/28 | 13.83 |
+| · escapes as ammonia | 440.2 × 0.20 × 0.01 × 44/28 | 1.38 |
+| · washes out | 440.2 × 0.30 × 0.0075 × 44/28 | 1.56 |
+| Fertiliser nitrogen | | *1,000 kg N* |
+| · direct | 1,000 × 0.01 × 44/28 | 15.71 |
+| · escapes as ammonia | 1,000 × 0.10 × 0.01 × 44/28 | 1.57 |
+| · washes out | 1,000 × 0.30 × 0.0075 × 44/28 | 3.54 |
+| **N₂O total** | | **51.31** |
+| **Carbon dioxide (CO₂)** | | |
+| Limestone | 10 t × 0.12 × 44/12 × 1000 | 4,400 |
+| Urea | 2 t × 0.20 × 44/12 × 1000 | 1,466.7 |
+| Diesel | 1,000 L × 2.676 | 2,676 |
+| **CO₂ total** | | **8,542.7** |
+
+```text
+CO₂e = 2,610 × 27 + 51.31 × 273 + 8,542.7 ≈ 93,021 kg ≈ 93.0 t
+```
+
+| Gas | t CO₂e | Share |
+|---|---:|---:|
+| CH₄ | 70.5 | 76 % |
+| N₂O | 14.0 | 15 % |
+| CO₂ | 8.5 | 9 % |
+
+Methane is three quarters of this farm's total. The cattle's digestion alone (1,810 kg of CH₄, so 48.9 t CO₂e) is more than half.
+
+## 6. Who sees what
+
+The database checks roles on every request (row-level security), so a role change applies at the next click. The screens only hide what a role cannot use.
+
+| | Admin | Manager | Advisor | Viewer | Partner |
+|---|---|---|---|---|---|
+| Producers | all, read and write | all, read and write | only those assigned to them, and those they create | all, read only | those enrolled in their partner's projects, read only |
+| Farms, livestock, inputs, documents, estimates | write | write | write, for their producers | read only | farms, their practices under those projects (years, documents) and carbon assessments; nothing else |
+| Partners and projects | manage | manage | read | read | their projects and co-partners |
+| Practice catalogue | edit | read | read | read | read |
+| Delete a producer | yes | no | no | no | no |
+| Add users, change roles | yes | no | no | no | no |
+| Calendar | sees all, edits any event | sees all, edits any event | sees all, edits the events they created or take part in | sees all, read only | none |
+| History | everything, team changes included | producers' history | their producers' history | producers' history | none |
+
+## 7. How it runs
+
+```mermaid
+flowchart LR
+    APP["Web app<br/>react-admin, French and English<br/>static files, no server code"]
+    subgraph SB["Supabase"]
+        direction TB
+        AUTH["Auth<br/>sign-in, passwords, sessions"]
+        DB[("Database<br/>records, an access rule on every row,<br/>the engine, the history")]
+        ST[("Storage<br/>one private bucket for documents and photos")]
+    end
+    APP -->|sign in| AUTH
+    APP <-->|read and write| DB
+    APP <-->|signed links| ST
+```
+
+There is no server of our own, so the database's rules are what keeps the data safe:
+
+- **Every row knows its organization.** A farm, an animal row or a document takes its organization and producer from its parent.
+- **Estimates come only from the engine.** Nobody can type, edit or delete one; a new calculation replaces the old one and keeps it.
+- **Files are never overwritten.** A new upload becomes a new version, and the database checks that the file really sits in that document's folder.
+- **Every change is logged** in the history, with the old and new values and who made the change.
+
+## Where things live in the code
+
+| What | Where |
+|---|---|
+| Tables, access rules, triggers | [supabase/migrations](../supabase/migrations) |
+| The engine and the factor book | [20261123200100_emissions_v2.sql](../supabase/migrations/20261123200100_emissions_v2.sql) (`private.compute_farm_emissions`) |
+| Formulas as the app shows them (ƒx) | [src/estimates/formulas.ts](../src/estimates/formulas.ts) |
+| Codes: categories, manure systems, statuses | [src/domain.ts](../src/domain.ts) |
+| Hand-checked engine test | [003_farm_engine_versions_calendar.sql](../supabase/tests/003_farm_engine_versions_calendar.sql) |
+| Running, deploying, access rules in detail | [README.md](../README.md) |

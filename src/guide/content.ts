@@ -1,0 +1,421 @@
+// The program guide: the workbook's columns explained, where each lives in
+// the platform, why it is there, and the rules the platform applies. French
+// is the reference; the English text mirrors it.
+
+export type GuideColumn = {
+    /** The column as the workbook names it. */
+    column: string;
+    /** Where it is in the platform. */
+    where: string;
+    /** What it says. */
+    means: string;
+    /** Why the program needs it. */
+    why: string;
+    /** Its choices, when the workbook gives a list. */
+    options?: string[];
+    /** Filled by the platform. */
+    computed?: boolean;
+};
+
+export type GuideContent = {
+    title: string;
+    intro: string;
+    toc: { journey: string; smart: string; dashboard: string; practices: string; incentives: string; legend: string; catalogue: string };
+    labels: { where: string; means: string; why: string; options: string; computed: string; open: string };
+    journey: { title: string; body: string }[];
+    smart: string[];
+    dashboard: { intro: string; groups: { title: string; columns: GuideColumn[] }[] };
+    practices: { intro: string; groups: { title: string; columns: GuideColumn[] }[] };
+    incentives: {
+        adoption: { title: string; rule: string; example: string[] };
+        performance: { title: string; rule: string; example: string[] };
+    };
+    legend: { value: 'yes' | 'no' | 'pending' | 'na'; meaning: string }[];
+    catalogue: string;
+};
+
+const fr: GuideContent = {
+    title: 'Guide du programme',
+    intro:
+        'Le fichier du programme (Guide et légende, Tableau de bord, Pratiques de réduction) vit maintenant dans la plateforme. Chaque colonne a sa place, et la plateforme remplit ou déduit ce qu’elle peut. Voici ce que dit chaque colonne, où la trouver et pourquoi elle est là.',
+    toc: {
+        journey: 'Le parcours d’une ferme',
+        smart: 'Ce que la plateforme fait pour vous',
+        dashboard: 'Onglet « Tableau de bord »',
+        practices: 'Onglet « Pratiques de réduction »',
+        incentives: 'Les incitatifs',
+        legend: 'Légende',
+        catalogue: 'Le catalogue des pratiques',
+    },
+    labels: { where: 'Où', means: 'Ce que ça dit', why: 'Pourquoi', options: 'Choix', computed: 'Calculé', open: 'Ouvrir' },
+    journey: [
+        { title: 'Inscription', body: 'Le producteur est inscrit à un projet, avec ses partenaires (Projets → Producteurs).' },
+        { title: 'Bilan de référence', body: 'Le bilan carbone de l’année de référence : t CO₂e, kg CO₂e/kg de lait, rapport GES (Ferme → Programme).' },
+        { title: 'Plan de décarbonation', body: 'La ferme a-t-elle un plan ? On y joint le document.' },
+        { title: 'Pratiques de réduction ?', body: 'Oui ou en attente : on choisit les pratiques, et l’onglet Pratiques apparaît. Non : rien à suivre.' },
+        { title: 'Mise en œuvre', body: 'Pour chaque pratique : année prévue, année réelle, durée, réduction estimée, suivi, coût, subvention.' },
+        { title: 'Suivi annuel', body: 'Chaque année du projet : réduction observée, preuve reçue, vérification par un conseiller → incitatif d’adoption.' },
+        { title: 'Bilans du projet', body: 'Un bilan carbone par année du projet, comparé à la référence.' },
+        { title: 'Fin du projet', body: 'L’incitatif de performance : selon la réduction réelle par rapport à l’estimée.' },
+    ],
+    smart: [
+        'Répondre « Oui » à « Pratiques de réduction » ouvre le choix des pratiques ; l’onglet Pratiques n’apparaît que dans ce cas (ou « En attente »).',
+        'Les années du projet (ex. 2027 à 2031) sont prêtes d’avance : un bilan « À saisir » par année, et une ligne par année dans le suivi de chaque pratique.',
+        'Avant l’année réelle de mise en œuvre, une année vaut « NA » : la pratique n’était pas encore en place.',
+        'L’admissibilité à l’incitatif d’adoption se calcule seule : « Oui » quand la preuve est reçue et vérifiée par un conseiller.',
+        'Saisir l’année réelle fait passer la pratique à « Mise en œuvre » ; une vérification la fait passer à « Vérifiée ».',
+        'La durée va par défaut jusqu’à la fin du projet ; le total estimé (réduction annuelle × durée) et le total réel (somme des années) sont calculés.',
+        'Joindre une preuve pour une année la marque « reçue » ; joindre le rapport GES d’une année le marque « remis ».',
+        '« Champs » et « Superficie » ne s’affichent que pour les pratiques au champ ; ailleurs ils valent « NA ».',
+        'Chaque bilan affiche son écart avec la référence, et les incitatifs se calculent par ferme et par projet.',
+        '« Suivi du programme » montre les deux onglets par ferme, sans défiler de côté : chaque année du projet est une petite case (survolez-la pour le détail). La « Vue Excel » garde le tableau colonne par colonne.',
+        '« Exporter pour Excel » recrée le fichier du programme : les trois onglets, les mêmes colonnes, les mêmes couleurs et les mêmes listes déroulantes.',
+    ],
+    dashboard: {
+        intro: 'Une ligne par ferme. Dans la plateforme : la fiche de la ferme, onglet Programme ; vue d’ensemble dans « Suivi du programme ».',
+        groups: [
+            {
+                title: 'La ferme',
+                columns: [
+                    { column: 'Ferme', where: 'Fiche de la ferme', means: 'Le nom du site de production.', why: 'Le programme suit chaque ferme séparément : une entreprise peut en avoir plusieurs.' },
+                    { column: 'Producteur', where: 'Fiche du producteur', means: 'La personne ou l’entreprise qui exploite la ferme.', why: 'C’est elle qui s’engage dans le projet et reçoit les incitatifs.' },
+                    { column: 'Adresse', where: 'Ferme → Profil → Emplacement', means: 'L’adresse du site.', why: 'Identifier la ferme et planifier les visites de vérification.' },
+                    { column: 'Type d’activité', where: 'Ferme → Profil → Productions', means: 'La production de la ferme (ex. ferme laitière).', why: 'Les pratiques proposées et l’intensité par kg de lait dépendent de la production.' },
+                    { column: 'Coop', where: 'Ferme → Programme → Coopérative et client', means: 'La coopérative du réseau dont la ferme est membre (ex. Avantis).', why: 'Savoir quelle coopérative accompagne la ferme et à qui rendre compte.' },
+                    {
+                        column: 'Type de client',
+                        where: 'Ferme → Programme → Coopérative et client',
+                        means: 'La relation avec la coopérative : client de tous ses services, ou d’un seul.',
+                        why: 'Savoir quelles données la coop a déjà sur la ferme, et ce qu’il faudra recueillir.',
+                        options: ['100 % client', 'Lactascan uniquement', 'PAEF uniquement'],
+                    },
+                ],
+            },
+            {
+                title: 'Experts-conseils',
+                columns: [
+                    { column: 'Agro', where: 'Ferme → Programme → Experts-conseils', means: 'L’expert-conseil en agronomie et agroenvironnement qui suit la ferme.', why: 'Savoir qui contacter et qui accompagne la mise en œuvre.' },
+                    { column: 'Végétal', where: 'Ferme → Programme → Experts-conseils', means: 'L’expert-conseil en production végétale.', why: 'Les pratiques au champ passent par lui.' },
+                    { column: 'Laitier', where: 'Ferme → Programme → Experts-conseils', means: 'L’expert-conseil en production laitière.', why: 'Les pratiques sur le troupeau (ration, santé, traite) passent par lui.' },
+                ],
+            },
+            {
+                title: 'Bilan carbone - Réf',
+                columns: [
+                    { column: 'Année de Ref', where: 'Ferme → Programme → Bilans carbone (ligne Référence)', means: 'L’année que décrit le bilan de départ.', why: 'Toutes les réductions se mesurent par rapport à cette année-là.' },
+                    { column: 'Année de collecte', where: 'Bilans carbone', means: 'L’année où les données du bilan ont été recueillies.', why: 'Savoir de quand datent les chiffres.' },
+                    { column: 't CO2 eq', where: 'Bilans carbone', means: 'Les émissions totales de la ferme pour l’année, tous gaz convertis en équivalent CO₂.', why: 'Le point de départ chiffré du projet.' },
+                    { column: 'kg CO2eq/kg lait', where: 'Bilans carbone', means: 'L’intensité : les émissions divisées par le lait produit.', why: 'Une ferme qui grandit peut émettre plus au total en s’améliorant par litre : l’intensité le montre.' },
+                    { column: 'Rapport GES', where: 'Bilans carbone (avec le fichier joint)', means: 'Le rapport de gaz à effet de serre a-t-il été remis ?', why: 'C’est la pièce officielle du bilan.', options: ['oui', 'non', 'en attente'] },
+                ],
+            },
+            {
+                title: 'Démarche',
+                columns: [
+                    { column: 'Plan de décarbonation', where: 'Ferme → Programme → Démarche', means: 'La ferme a-t-elle un plan qui liste les pratiques retenues ?', why: 'Le plan précède les pratiques ; on y joint le document.', options: ['oui', 'non', 'en attente'] },
+                    {
+                        column: 'Pratiques de réduction',
+                        where: 'Ferme → Programme → Démarche',
+                        means: 'La ferme adopte-t-elle des pratiques de réduction ?',
+                        why: 'C’est l’interrupteur : à « Oui » ou « En attente », on choisit les pratiques et l’onglet Pratiques apparaît ; à « Non », il n’y a rien à suivre.',
+                        options: ['oui', 'non', 'en attente'],
+                    },
+                ],
+            },
+            {
+                title: 'Bilans carbone - Projet (une série par année : 2027 … 2031)',
+                columns: [
+                    { column: 'Année de collecte AAAA', where: 'Bilans carbone (une ligne par année du projet)', means: 'L’année où les données de cette année du projet ont été recueillies.', why: 'Suivre la collecte, année par année.' },
+                    { column: 't CO2 eq - année AAAA', where: 'Bilans carbone', means: 'Les émissions de la ferme cette année-là.', why: 'Mesurer la baisse : la plateforme affiche l’écart en % avec la référence.' },
+                    { column: 'kg CO2eq/kg - année AAAA', where: 'Bilans carbone', means: 'L’intensité cette année-là.', why: 'Voir l’amélioration par litre de lait.' },
+                    { column: 'Rapport GES - année AAAA', where: 'Bilans carbone (avec le fichier joint)', means: 'Le rapport de cette année a-t-il été remis ?', why: 'La preuve du bilan annuel.', options: ['oui', 'non', 'en attente'] },
+                ],
+            },
+            {
+                title: 'Autres',
+                columns: [{ column: 'Commentaires', where: 'Ferme → Programme → Commentaires', means: 'Ce qui ne rentre pas dans une case.', why: 'Garder le contexte (report, rénovation, relève…).' }],
+            },
+        ],
+    },
+    practices: {
+        intro: 'Une ligne par pratique d’une ferme. Dans la plateforme : la fiche de la ferme, onglet Pratiques (une fiche par pratique, avec son suivi, ses notes et ses documents).',
+        groups: [
+            {
+                title: 'La pratique',
+                columns: [
+                    { column: 'Ferme, Producteur', where: 'La ferme de la pratique', means: 'Où la pratique est adoptée.', why: 'Les incitatifs se calculent par ferme.' },
+                    { column: 'Pratiques de réduction', where: 'Choisir les pratiques (catalogue des Paramètres)', means: 'Le geste qui réduit les émissions, choisi dans la liste du guide (A1 … V6).', why: 'Chaque pratique a sa réduction estimée et son suivi.' },
+                    { column: 'Date prévue de mise en œuvre', where: 'Pratique → Modifier', means: 'L’année où la ferme prévoit de commencer.', why: 'Planifier ; par défaut, le début du projet.' },
+                    { column: 'Date réelle de mise en œuvre', where: 'Pratique → Modifier', means: 'L’année où la pratique a vraiment commencé.', why: 'Avant cette année, la pratique ne compte pas (NA) ; la saisir la fait passer à « Mise en œuvre ».' },
+                    { column: 'Durée', where: 'Pratique → Modifier', means: 'Le nombre d’années comptées dans le projet.', why: 'Total estimé = réduction annuelle × durée. Par défaut jusqu’à la fin du projet (A1 : 2027 → 2031 = 5 ans).' },
+                    { column: 'Champs, Superficie (ha)', where: 'Pratique → Modifier (pratiques au champ)', means: 'Les champs concernés et leur surface.', why: 'La réduction d’une pratique au champ dépend de la surface ; « NA » pour le troupeau ou le lisier.' },
+                ],
+            },
+            {
+                title: 'Réduction annuelle estimée',
+                columns: [
+                    { column: 't CO2 eq', where: 'Pratique → Modifier', means: 'Ce que la pratique devrait éviter chaque année.', why: 'L’objectif : il sert à l’incitatif de performance.' },
+                    { column: '%', where: 'Pratique → Modifier', means: 'La même réduction en pourcentage.', why: 'Comparer des fermes de tailles différentes.' },
+                    { column: 'Suivi et accompagnement', where: 'Pratique → Modifier', means: 'Un conseiller accompagne-t-il la ferme pour cette pratique ?', why: 'Planifier l’accompagnement.', options: ['oui', 'non', 'en attente'] },
+                    { column: 'Coût', where: 'Pratique → Modifier', means: 'L’ordre de grandeur du coût pour la ferme.', why: 'Prioriser, et voir où une aide est nécessaire.', options: ['faible', 'moyen', 'élevé'] },
+                    { column: 'Subvention', where: 'Pratique → Modifier', means: 'Une aide financière couvre-t-elle une partie du coût ?', why: 'Une pratique chère sans aide risque d’être abandonnée.', options: ['oui', 'non', 'en attente'] },
+                ],
+            },
+            {
+                title: 'Réduction réelle observée - années 2027 … 2031 (une série par année)',
+                columns: [
+                    { column: 't CO2 eq, % - année AAAA', where: 'Pratique → Suivi annuel', means: 'La réduction réellement mesurée cette année-là.', why: 'Comparer au prévu ; leur somme est le total réel.' },
+                    { column: 'Preuve reçue - année AAAA', where: 'Pratique → Suivi annuel (et « Joindre une preuve »)', means: 'La pièce qui prouve l’adoption cette année est-elle arrivée (facture, registre, rapport) ?', why: 'Sans preuve, pas d’incitatif d’adoption.', options: ['oui', 'non', 'en attente'] },
+                    { column: 'Vérification par un conseiller - année AAAA', where: 'Pratique → Suivi annuel', means: 'Un conseiller a-t-il vérifié l’adoption ?', why: 'Le guide paie l’incitatif d’adoption quand l’adoption est vérifiée.', options: ['oui', 'non', 'en attente'] },
+                    {
+                        column: 'Admissibilité à l’incitatif d’adoption - année AAAA',
+                        where: 'Pratique → Suivi annuel',
+                        means: 'Cette année compte-t-elle pour l’incitatif d’adoption ?',
+                        why: 'Calculée : oui = preuve reçue + vérifiée ; non si l’une est refusée ; NA avant la mise en œuvre.',
+                        options: ['oui', 'non', 'en attente', 'NA'],
+                        computed: true,
+                    },
+                ],
+            },
+            {
+                title: 'Totaux et performance',
+                columns: [
+                    { column: 't CO2 eq - total réel', where: 'Pratique, et total de la ferme', means: 'La somme des réductions observées.', why: 'Ce qui a vraiment été évité.', computed: true },
+                    { column: 't CO2 eq - total estimé', where: 'Pratique, et total de la ferme', means: 'Réduction annuelle × durée.', why: 'L’objectif sur la durée.', computed: true },
+                    { column: 'Admissibilité à l’incitatif de performance', where: 'Pratique → Modifier', means: 'La pratique compte-t-elle pour l’incitatif de fin de projet ?', why: 'Seules les pratiques admissibles entrent dans le calcul.', options: ['oui', 'non', 'en attente'] },
+                    { column: 'Total - incitatif de performance ($)', where: 'Total de la ferme, par projet', means: 'Le montant de fin de projet pour la ferme.', why: 'Montant × total réel ÷ total estimé (pratiques admissibles), plafonné au montant.', computed: true },
+                ],
+            },
+            {
+                title: 'Ajouté par la plateforme',
+                columns: [
+                    { column: 'Avancement', where: 'Pratique (étapes cliquables)', means: 'Prévue → En cours → Mise en œuvre → Vérifiée, ou Abandonnée.', why: 'Voir d’un coup d’œil où en est chaque pratique.' },
+                    { column: 'Notes, documents', where: 'Pratique', means: 'Le fil des notes de l’équipe, et les preuves, factures et rapports (avec leurs versions).', why: 'Tout ce qui concerne la pratique au même endroit.' },
+                ],
+            },
+        ],
+    },
+    incentives: {
+        adoption: {
+            title: 'Incitatif à l’adoption (1 500 $ par année)',
+            rule: 'Versé chaque année dès que l’adoption d’au moins une des pratiques prévues a été vérifiée, sans calcul au prorata du nombre de pratiques adoptées.',
+            example: [
+                'Ferme Test, 2027 : A1 vérifiée (A3 pas encore en place) → 1 500 $',
+                '2028 : A1 vérifiée → 1 500 $',
+                '2029, 2030, 2031 : A1 et A3 vérifiées → 1 500 $ par année (pas 3 000 $)',
+                'Total : 5 années × 1 500 $ = 7 500 $',
+            ],
+        },
+        performance: {
+            title: 'Incitatif de performance (8 500 $ à la fin)',
+            rule: 'Versé à la fin du projet, proportionnellement au niveau d’atteinte des objectifs : réduction réelle ÷ réduction estimée.',
+            example: [
+                'A1 : réel 250 t, estimé 250 t (50 t/an × 5 ans)',
+                'A3 : réel 75 t, estimé 100 t (25 t/an × 4 ans)',
+                'Ferme : 325 t ÷ 350 t = 93 %',
+                '8 500 $ × 325 ÷ 350 = 7 893 $',
+            ],
+        },
+    },
+    legend: [
+        { value: 'yes', meaning: 'C’est fait, reçu ou confirmé.' },
+        { value: 'no', meaning: 'Ce n’est pas fait, ou c’est refusé.' },
+        { value: 'pending', meaning: 'Prévu ou en cours : on attend une pièce ou une réponse.' },
+        { value: 'na', meaning: 'Ne s’applique pas (ex. une année avant la mise en œuvre).' },
+    ],
+    catalogue: 'Les pratiques que les fermes peuvent choisir, avec ce qu’elles changent. Les administrateurs les gèrent dans Paramètres.',
+};
+
+const en: GuideContent = {
+    title: 'Program guide',
+    intro:
+        'The program’s workbook (Guide et légende, Tableau de bord, Pratiques de réduction) now lives in the platform. Each column has its place, and the platform fills in or deduces what it can. Here is what each column says, where to find it and why it is there.',
+    toc: {
+        journey: 'A farm’s journey',
+        smart: 'What the platform does for you',
+        dashboard: 'The “Tableau de bord” sheet',
+        practices: 'The “Pratiques de réduction” sheet',
+        incentives: 'The incentives',
+        legend: 'Legend',
+        catalogue: 'The practice catalogue',
+    },
+    labels: { where: 'Where', means: 'What it says', why: 'Why', options: 'Choices', computed: 'Computed', open: 'Open' },
+    journey: [
+        { title: 'Enrollment', body: 'The producer is enrolled in a project, with its partners (Projects → Producers).' },
+        { title: 'Reference assessment', body: 'The carbon assessment of the reference year: t CO₂e, kg CO₂e/kg of milk, GHG report (Farm → Program).' },
+        { title: 'Decarbonization plan', body: 'Does the farm have a plan? Attach the document.' },
+        { title: 'Reduction practices?', body: 'Yes or pending: choose the practices, and the Practices tab appears. No: nothing to follow.' },
+        { title: 'Implementation', body: 'For each practice: planned year, actual year, duration, estimated reduction, follow-up, cost, subsidy.' },
+        { title: 'Yearly follow-up', body: 'Each project year: observed reduction, proof received, verification by an advisor → adoption incentive.' },
+        { title: 'Project assessments', body: 'One carbon assessment per project year, compared with the reference.' },
+        { title: 'End of the project', body: 'The performance incentive: observed against estimated reduction.' },
+    ],
+    smart: [
+        'Answering “Yes” to “Reduction practices” opens the choice of practices; the Practices tab only shows then (or when “Pending”).',
+        'The project years (e.g. 2027 to 2031) are ready in advance: one assessment “To enter” per year, and one row per year in each practice’s follow-up.',
+        'Before the actual implementation year, a year counts as “N/A”: the practice was not in place yet.',
+        'Eligibility for the adoption incentive computes itself: “Yes” once the proof is received and verified by an advisor.',
+        'Entering the actual year makes the practice “Implemented”; a verification makes it “Verified”.',
+        'The duration runs to the end of the project by default; the estimated total (yearly reduction × duration) and the observed total (sum of the years) are computed.',
+        'Attaching a proof for a year marks it “received”; attaching a year’s GHG report marks it “delivered”.',
+        '“Fields” and “Area” only show for field practices; elsewhere they read “N/A”.',
+        'Each assessment shows its change from the reference, and the incentives are computed per farm and per project.',
+        '“Program tracking” shows both sheets farm by farm, without scrolling sideways: each project year is a small tile (hover it for the details). The “Excel view” keeps the column-by-column table.',
+        '“Export for Excel” rebuilds the program workbook: the three sheets, the same columns, the same colours and the same drop-down lists.',
+    ],
+    dashboard: {
+        intro: 'One row per farm. In the platform: the farm’s page, Program tab; an overview in “Program tracking”.',
+        groups: [
+            {
+                title: 'The farm',
+                columns: [
+                    { column: 'Ferme', where: 'The farm’s page', means: 'The name of the production site.', why: 'The program follows each farm separately: a company can have several.' },
+                    { column: 'Producteur', where: 'The producer’s page', means: 'The person or company running the farm.', why: 'They commit to the project and receive the incentives.' },
+                    { column: 'Adresse', where: 'Farm → Profile → Location', means: 'The site’s address.', why: 'Identify the farm and plan verification visits.' },
+                    { column: 'Type d’activité', where: 'Farm → Profile → Productions', means: 'What the farm produces (e.g. dairy).', why: 'The practices offered and the intensity per kg of milk depend on it.' },
+                    { column: 'Coop', where: 'Farm → Program → Cooperative and client', means: 'The network cooperative the farm belongs to (e.g. Avantis).', why: 'Know which coop supports the farm and who to report to.' },
+                    {
+                        column: 'Type de client',
+                        where: 'Farm → Program → Cooperative and client',
+                        means: 'The relationship with the coop: client of all its services, or of one.',
+                        why: 'Know what data the coop already has on the farm, and what to collect.',
+                        options: ['100% client', 'Lactascan only', 'PAEF only'],
+                    },
+                ],
+            },
+            {
+                title: 'Expert advisors (Experts-conseils)',
+                columns: [
+                    { column: 'Agro', where: 'Farm → Program → Expert advisors', means: 'The agronomy and agri-environment advisor following the farm.', why: 'Know who to contact and who supports the implementation.' },
+                    { column: 'Végétal', where: 'Farm → Program → Expert advisors', means: 'The crop production advisor.', why: 'Field practices go through them.' },
+                    { column: 'Laitier', where: 'Farm → Program → Expert advisors', means: 'The dairy production advisor.', why: 'Herd practices (ration, health, milking) go through them.' },
+                ],
+            },
+            {
+                title: 'Bilan carbone - Réf (reference assessment)',
+                columns: [
+                    { column: 'Année de Ref', where: 'Farm → Program → Carbon assessments (Reference row)', means: 'The year the starting assessment describes.', why: 'Every reduction is measured against that year.' },
+                    { column: 'Année de collecte', where: 'Carbon assessments', means: 'The year the assessment’s data was collected.', why: 'Know how recent the figures are.' },
+                    { column: 't CO2 eq', where: 'Carbon assessments', means: 'The farm’s total emissions for the year, every gas converted to CO₂ equivalent.', why: 'The project’s starting figure.' },
+                    { column: 'kg CO2eq/kg lait', where: 'Carbon assessments', means: 'The intensity: emissions divided by the milk produced.', why: 'A growing farm can emit more in total while improving per litre: intensity shows it.' },
+                    { column: 'Rapport GES', where: 'Carbon assessments (with the file attached)', means: 'Has the greenhouse gas report been delivered?', why: 'It is the assessment’s official document.', options: ['yes', 'no', 'pending'] },
+                ],
+            },
+            {
+                title: 'Approach',
+                columns: [
+                    { column: 'Plan de décarbonation', where: 'Farm → Program → Approach', means: 'Does the farm have a plan listing the practices chosen?', why: 'The plan comes before the practices; attach the document.', options: ['yes', 'no', 'pending'] },
+                    {
+                        column: 'Pratiques de réduction',
+                        where: 'Farm → Program → Approach',
+                        means: 'Does the farm adopt reduction practices?',
+                        why: 'It is the switch: “Yes” or “Pending” lets you choose the practices and shows the Practices tab; “No” means nothing to follow.',
+                        options: ['yes', 'no', 'pending'],
+                    },
+                ],
+            },
+            {
+                title: 'Bilans carbone - Projet (one set per year: 2027 … 2031)',
+                columns: [
+                    { column: 'Année de collecte YYYY', where: 'Carbon assessments (one row per project year)', means: 'The year this project year’s data was collected.', why: 'Follow the collection, year by year.' },
+                    { column: 't CO2 eq - année YYYY', where: 'Carbon assessments', means: 'The farm’s emissions that year.', why: 'Measure the decrease: the platform shows the change in % from the reference.' },
+                    { column: 'kg CO2eq/kg - année YYYY', where: 'Carbon assessments', means: 'The intensity that year.', why: 'See the improvement per litre of milk.' },
+                    { column: 'Rapport GES - année YYYY', where: 'Carbon assessments (with the file attached)', means: 'Has this year’s report been delivered?', why: 'The proof of the yearly assessment.', options: ['yes', 'no', 'pending'] },
+                ],
+            },
+            {
+                title: 'Other',
+                columns: [{ column: 'Commentaires', where: 'Farm → Program → Comments', means: 'What does not fit in a box.', why: 'Keep the context (postponement, renovation, succession…).' }],
+            },
+        ],
+    },
+    practices: {
+        intro: 'One row per practice of a farm. In the platform: the farm’s page, Practices tab (one card per practice, with its follow-up, notes and documents).',
+        groups: [
+            {
+                title: 'The practice',
+                columns: [
+                    { column: 'Ferme, Producteur', where: 'The practice’s farm', means: 'Where the practice is adopted.', why: 'Incentives are computed per farm.' },
+                    { column: 'Pratiques de réduction', where: 'Choose the practices (catalogue in Settings)', means: 'The action that cuts emissions, picked from the guide’s list (A1 … V6).', why: 'Each practice has its estimated reduction and its follow-up.' },
+                    { column: 'Date prévue de mise en œuvre', where: 'Practice → Edit', means: 'The year the farm plans to start.', why: 'Planning; by default, the project’s start.' },
+                    { column: 'Date réelle de mise en œuvre', where: 'Practice → Edit', means: 'The year the practice really started.', why: 'Before that year the practice does not count (N/A); entering it makes it “Implemented”.' },
+                    { column: 'Durée', where: 'Practice → Edit', means: 'The number of years counted in the project.', why: 'Estimated total = yearly reduction × duration. By default to the project’s end (A1: 2027 → 2031 = 5 years).' },
+                    { column: 'Champs, Superficie (ha)', where: 'Practice → Edit (field practices)', means: 'The fields concerned and their area.', why: 'A field practice’s reduction depends on the area; “N/A” for herd or manure.' },
+                ],
+            },
+            {
+                title: 'Réduction annuelle estimée (estimated yearly reduction)',
+                columns: [
+                    { column: 't CO2 eq', where: 'Practice → Edit', means: 'What the practice should avoid every year.', why: 'The goal: it drives the performance incentive.' },
+                    { column: '%', where: 'Practice → Edit', means: 'The same reduction as a percentage.', why: 'Compare farms of different sizes.' },
+                    { column: 'Suivi et accompagnement', where: 'Practice → Edit', means: 'Does an advisor support the farm with this practice?', why: 'Plan the support.', options: ['yes', 'no', 'pending'] },
+                    { column: 'Coût', where: 'Practice → Edit', means: 'The rough cost for the farm.', why: 'Prioritise, and see where help is needed.', options: ['low', 'medium', 'high'] },
+                    { column: 'Subvention', where: 'Practice → Edit', means: 'Does a subsidy cover part of the cost?', why: 'An expensive practice without help may be abandoned.', options: ['yes', 'no', 'pending'] },
+                ],
+            },
+            {
+                title: 'Réduction réelle observée - 2027 … 2031 (one set per year)',
+                columns: [
+                    { column: 't CO2 eq, % - année YYYY', where: 'Practice → Yearly follow-up', means: 'The reduction actually measured that year.', why: 'Compare with the plan; their sum is the observed total.' },
+                    { column: 'Preuve reçue - année YYYY', where: 'Practice → Yearly follow-up (and “Attach a proof”)', means: 'Has the document proving adoption that year arrived (invoice, register, report)?', why: 'No proof, no adoption incentive.', options: ['yes', 'no', 'pending'] },
+                    { column: 'Vérification par un conseiller - année YYYY', where: 'Practice → Yearly follow-up', means: 'Has an advisor verified the adoption?', why: 'The guide pays the adoption incentive once adoption is verified.', options: ['yes', 'no', 'pending'] },
+                    {
+                        column: 'Admissibilité à l’incitatif d’adoption - année YYYY',
+                        where: 'Practice → Yearly follow-up',
+                        means: 'Does this year count for the adoption incentive?',
+                        why: 'Computed: yes = proof received + verified; no if either is refused; N/A before implementation.',
+                        options: ['yes', 'no', 'pending', 'N/A'],
+                        computed: true,
+                    },
+                ],
+            },
+            {
+                title: 'Totals and performance',
+                columns: [
+                    { column: 't CO2 eq - total réel', where: 'Practice, and the farm total', means: 'The sum of the observed reductions.', why: 'What was really avoided.', computed: true },
+                    { column: 't CO2 eq - total estimé', where: 'Practice, and the farm total', means: 'Yearly reduction × duration.', why: 'The goal over the duration.', computed: true },
+                    { column: 'Admissibilité à l’incitatif de performance', where: 'Practice → Edit', means: 'Does the practice count for the end-of-project incentive?', why: 'Only eligible practices enter the calculation.', options: ['yes', 'no', 'pending'] },
+                    { column: 'Total - incitatif de performance ($)', where: 'The farm total, per project', means: 'The farm’s end-of-project amount.', why: 'Amount × observed total ÷ estimated total (eligible practices), capped at the amount.', computed: true },
+                ],
+            },
+            {
+                title: 'Added by the platform',
+                columns: [
+                    { column: 'Progress', where: 'Practice (clickable steps)', means: 'Planned → In progress → Implemented → Verified, or Abandoned.', why: 'See at a glance where each practice stands.' },
+                    { column: 'Notes, documents', where: 'Practice', means: 'The team’s thread of notes, and the proofs, invoices and reports (with their versions).', why: 'Everything about the practice in one place.' },
+                ],
+            },
+        ],
+    },
+    incentives: {
+        adoption: {
+            title: 'Adoption incentive ($1,500 per year)',
+            rule: 'Paid every year once the adoption of at least one of the planned practices has been verified, not prorated by the number of practices adopted.',
+            example: [
+                'Ferme Test, 2027: A1 verified (A3 not in place yet) → $1,500',
+                '2028: A1 verified → $1,500',
+                '2029, 2030, 2031: A1 and A3 verified → $1,500 per year (not $3,000)',
+                'Total: 5 years × $1,500 = $7,500',
+            ],
+        },
+        performance: {
+            title: 'Performance incentive ($8,500 at the end)',
+            rule: 'Paid at the end of the project, in proportion to how far the goals were reached: observed reduction ÷ estimated reduction.',
+            example: [
+                'A1: observed 250 t, estimated 250 t (50 t/yr × 5 years)',
+                'A3: observed 75 t, estimated 100 t (25 t/yr × 4 years)',
+                'Farm: 325 t ÷ 350 t = 93%',
+                '$8,500 × 325 ÷ 350 = $7,893',
+            ],
+        },
+    },
+    legend: [
+        { value: 'yes', meaning: 'Done, received or confirmed.' },
+        { value: 'no', meaning: 'Not done, or refused.' },
+        { value: 'pending', meaning: 'Planned or under way: waiting for a document or an answer.' },
+        { value: 'na', meaning: 'Does not apply (e.g. a year before implementation).' },
+    ],
+    catalogue: 'The practices farms can choose, with what they change. Admins manage them in Settings.',
+};
+
+export const GUIDE: Record<'fr' | 'en', GuideContent> = { fr, en };

@@ -1,0 +1,56 @@
+import { supabase } from '../lib/supabase';
+
+export type Role = 'admin' | 'manager' | 'advisor' | 'viewer' | 'partner';
+
+export type Membership = {
+    organization_id: string;
+    organization_name: string;
+    role: Role;
+    /** The partner a partner user represents. */
+    partner_id: string | null;
+    partner_name: string | null;
+    permissions: string[];
+};
+
+export type Access = {
+    user_id: string;
+    profile: { email: string; full_name: string | null; locale: 'fr' | 'en'; must_change_password: boolean } | null;
+    memberships: Membership[];
+};
+
+let pending: Promise<Access> | null = null;
+
+const fetchAccess = async (): Promise<Access> => {
+    // Anonymous visitors may not call my_access (it would answer 401).
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) throw new Error('ra.auth.auth_check_error');
+
+    const { data, error } = await supabase.rpc('my_access');
+    if (error) throw error;
+    return data as Access;
+};
+
+/**
+ * Who the user is and what their role allows, from public.my_access(). Cached
+ * until sign-out; RLS remains the real gate, this only shapes the UI.
+ */
+export const loadAccess = (refresh = false): Promise<Access> => {
+    if (pending && !refresh) return pending;
+
+    const request = fetchAccess();
+    request.catch(() => {
+        if (pending === request) pending = null;  // a failed load is retried next time
+    });
+    pending = request;
+    return request;
+};
+
+export const clearAccess = () => {
+    pending = null;
+};
+
+/** The organization the app works in: the user's first active membership. */
+export const currentMembership = (access: Access): Membership | undefined => access.memberships[0];
+
+export const canWriteProducers = (permissions: string[]) =>
+    permissions.includes('producers.write_all') || permissions.includes('producers.write_assigned');

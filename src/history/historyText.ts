@@ -1,0 +1,156 @@
+import type { RaRecord } from 'react-admin';
+import { formatNumber, formatTonnes } from '../lib/format';
+
+export type AuditRow = RaRecord & {
+    table_name: string;
+    record_id: string;
+    action: 'insert' | 'update' | 'delete';
+    changed_fields: string[] | null;
+    old_data: Record<string, unknown> | null;
+    new_data: Record<string, unknown> | null;
+    actor_id: string | null;
+    actor_email: string | null;
+    created_at: string;
+};
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** Names for the ids a history row holds: the practices of the catalogue, the projects. */
+export type HistoryLookups = {
+    practices?: Map<string, { code: string; name: string }>;
+    projects?: Map<string, { name: string; code: string | null }>;
+};
+
+/** Columns whose values are codes, shown through their labels. */
+const CODE_GROUPS: Record<string, string> = {
+    status: 'status',
+    kind: 'kind',
+    category_code: 'category',
+    category: 'document_category',
+    country_code: 'country',
+    production_types: 'production_type',
+    role: 'role',
+    manure_system: 'manure_system',
+    event_type: 'event_type',
+};
+
+/** The same column name can hold different codes from one table to another. */
+const TABLE_CODE_GROUPS: Record<string, Record<string, string>> = {
+    farms: { client_type: 'client_type', decarbonization_plan: 'tri_state', reduction_practices: 'tri_state' },
+    project_producers: { status: 'enrollment_status' },
+    farm_practices: {
+        status: 'practice_status',
+        follow_up: 'tri_state',
+        subsidy: 'tri_state',
+        performance_eligible: 'tri_state',
+        cost_level: 'cost_level',
+    },
+    farm_practice_years: { proof_received: 'tri_state', advisor_verified: 'tri_state', adoption_eligible: 'tri_state' },
+    farm_carbon_assessments: { kind: 'assessment_kind', report_status: 'tri_state' },
+};
+
+const groupOf = (table: string, field: string) => TABLE_CODE_GROUPS[table]?.[field] ?? CODE_GROUPS[field];
+
+/** Bookkeeping columns and ids that say nothing to a reader. */
+const HIDDEN_FIELDS = new Set([
+    'id', 'organization_id', 'producer_id', 'farm_id', 'document_id', 'user_id', 'created_by', 'created_at', 'updated_at',
+    'display_name', 'details', 'file_path', 'thumbnail_path', 'file_kind', 'mime_type', 'image_width', 'image_height',
+    'farm_practice_id', 'estimated_total_t',
+]);
+
+/** Shown as "changed", without values (paths mean nothing to a reader). */
+const VALUELESS_FIELDS = new Set(['avatar_path']);
+
+export type FieldChange = { field: string; label: string; before: string; after: string; valueless: boolean };
+
+const formatValue = (table: string, field: string, value: unknown, translate: Translate, locale: string, lookups: HistoryLookups): string => {
+    if (value === null || value === undefined || value === '') return '—';
+    if (field === 'practice_id') {
+        const practice = lookups.practices?.get(String(value));
+        if (practice) return `${practice.code} · ${practice.name}`;
+    }
+    if (field === 'project_id') {
+        const project = lookups.projects?.get(String(value));
+        if (project) return project.code || project.name;
+    }
+    const group = groupOf(table, field);
+    if (Array.isArray(value)) {
+        if (value.length === 0) return '—';
+        return value.map((item) => (group ? translate(`app.${group}.${item}`, { _: String(item) }) : String(item))).join(', ');
+    }
+    if (group) return translate(`app.${group}.${value}`, { _: String(value) });
+    if (typeof value === 'boolean') return translate(value ? 'app.common.yes' : 'app.common.no');
+    if (typeof value === 'number') return formatNumber(value, locale, 3);
+    if (field === 'size_bytes') return String(value);
+    const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+    return text.length > 80 ? `${text.slice(0, 77)}…` : text;
+};
+
+/** What changed in an update, field by field, in words. */
+export const fieldChanges = (row: AuditRow, translate: Translate, locale: string, lookups: HistoryLookups = {}): FieldChange[] => {
+    if (row.action !== 'update') return [];
+    return (row.changed_fields ?? [])
+        .filter((field) => !HIDDEN_FIELDS.has(field))
+        .map((field) => ({
+            field,
+            label: translate(`resources.${row.table_name}.fields.${field}`, { _: field }),
+            before: formatValue(row.table_name, field, row.old_data?.[field], translate, locale, lookups),
+            after: formatValue(row.table_name, field, row.new_data?.[field], translate, locale, lookups),
+            valueless: VALUELESS_FIELDS.has(field),
+        }));
+};
+
+/** A short name for the row the change was about. */
+const subjectOf = (row: AuditRow, translate: Translate, locale: string, lookups: HistoryLookups): string => {
+    const data = row.new_data ?? row.old_data ?? {};
+    const project = data.project_id ? lookups.projects?.get(String(data.project_id)) : undefined;
+    switch (row.table_name) {
+        case 'producers':
+            return String(data.display_name ?? '');
+        case 'farms':
+            return String(data.name ?? '');
+        case 'livestock_inventories':
+            return [
+                translate(`app.category_short.${data.category_code}`, { _: String(data.category_code) }),
+                data.year,
+                translate('app.livestock.heads', { count: formatNumber(Number(data.head_count ?? 0), locale, 2) }),
+            ].join(' · ');
+        case 'farm_inputs':
+            return String(data.year ?? '');
+        case 'emission_estimates':
+            return `${data.year} · ${formatTonnes(Number(data.co2e_kg ?? 0), locale)} ${translate('app.units.t_co2e')}`;
+        case 'documents':
+            return String(data.title ?? '');
+        case 'document_versions':
+            return `v${data.version_number ?? '?'} · ${data.file_name ?? ''}`;
+        case 'project_producers':
+            return project ? project.code || project.name : '';
+        case 'farm_practices': {
+            const practice = lookups.practices?.get(String(data.practice_id));
+            return practice ? `${practice.code} · ${practice.name}` : '';
+        }
+        case 'farm_practice_years':
+            return String(data.year ?? '');
+        case 'farm_practice_notes': {
+            const body = String(data.body ?? '');
+            return body.length > 60 ? `${body.slice(0, 57)}…` : body;
+        }
+        case 'farm_carbon_assessments':
+            return `${translate(`app.assessment_kind.${data.kind}`, { _: String(data.kind) })} ${data.year ?? ''}`;
+        default:
+            return '';
+    }
+};
+
+/** "a modifié la ferme Ferme du Lac": the sentence after the author's name. */
+export const describeChange = (row: AuditRow, translate: Translate, locale: string, lookups: HistoryLookups = {}) =>
+    translate(`app.history.sentence.${row.table_name}.${row.action}`, {
+        name: subjectOf(row, translate, locale, lookups),
+        _: `${translate(`app.history.action.${row.action}`)} · ${translate(`app.history.table.${row.table_name}`, { _: row.table_name })}`,
+    });
+
+export const ACTION_COLORS: Record<AuditRow['action'], string> = {
+    insert: '#2f8f4e',
+    update: '#336eac',
+    delete: '#c2416b',
+};

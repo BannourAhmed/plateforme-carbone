@@ -1,0 +1,465 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+    Autocomplete,
+    Badge,
+    Box,
+    Button,
+    Checkbox,
+    Chip,
+    Collapse,
+    InputAdornment,
+    MenuItem,
+    Stack,
+    TextField,
+    Tooltip,
+    Typography,
+    useMediaQuery,
+    type Theme,
+} from '@mui/material';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import FilterAltOffRoundedIcon from '@mui/icons-material/FilterAltOffRounded';
+import SearchIcon from '@mui/icons-material/Search';
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
+import { useListContext, useTranslate, type RaRecord } from 'react-admin';
+import { tint, tokens } from '../theme';
+
+// A list's filters, all in sight above it: a search box and pickers on the
+// first line, toggles on the second with the count and a reset. On a phone the
+// pickers fold away behind a "Filters" button.
+
+export const asList = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
+
+export const filtersActive = (filterValues: Record<string, unknown>) =>
+    Object.values(filterValues).some((value) => value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0));
+
+/** One value of a column to show or hide: its colour's dot (if it has one), a tick once picked. */
+export const ToggleChip = ({ label, color = tokens.primary, dot = true, on, onClick }: { label: string; color?: string; dot?: boolean; on: boolean; onClick: () => void }) => (
+    <Chip
+        onClick={onClick}
+        aria-pressed={on}
+        label={
+            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                {on ? (
+                    <CheckRoundedIcon sx={{ fontSize: 16, color }} />
+                ) : (
+                    dot && <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color }} />
+                )}
+                {label}
+            </Box>
+        }
+        sx={{
+            bgcolor: on ? tint(color, 12) : tokens.paper,
+            border: `1px solid ${on ? color : tokens.border}`,
+            color: 'text.primary',
+            '&:hover': { bgcolor: tint(color, on ? 18 : 7) },
+        }}
+    />
+);
+
+/** Several toggles that pick values of one column (the provider turns a list into `in`). */
+export const ToggleChips = <T extends string>({
+    column,
+    values,
+    label,
+    color,
+    dot,
+}: {
+    column: string;
+    values: readonly T[];
+    label: (value: T) => string;
+    color?: (value: T) => string;
+    dot?: boolean;
+}) => {
+    const { filterValues, setFilters } = useListContext();
+    const picked = asList(filterValues[column]);
+    return (
+        <>
+            {values.map((value) => {
+                const on = picked.includes(value);
+                return (
+                    <ToggleChip
+                        key={value}
+                        label={label(value)}
+                        color={color?.(value)}
+                        dot={dot}
+                        on={on}
+                        onClick={() => {
+                            const next = on ? picked.filter((item) => item !== value) : [...picked, value];
+                            setFilters({ ...filterValues, [column]: next.length > 0 ? next : undefined }, undefined);
+                        }}
+                    />
+                );
+            })}
+        </>
+    );
+};
+
+export const ChipDivider = () => <Box aria-hidden sx={{ width: '1px', height: 24, bgcolor: 'divider', mx: 0.5 }} />;
+
+export const OptionRow = ({ picture, title, detail }: { picture?: ReactNode; title: string; detail?: string }) => (
+    <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+        {picture}
+        <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                {title}
+            </Typography>
+            {detail && (
+                <Typography variant="caption" color="text.secondary" component="p" noWrap>
+                    {detail}
+                </Typography>
+            )}
+        </Box>
+    </Stack>
+);
+
+/**
+ * Several entities to filter by, ticked in a list. The field stays one line
+ * high: the one picked (picture and name), or how many.
+ */
+export const MultiPicker = <T extends RaRecord>({
+    label,
+    options,
+    column,
+    name,
+    picture,
+    detail,
+    count,
+    width = 210,
+}: {
+    label: string;
+    options: T[];
+    /** The filter it sets: the ids picked. */
+    column: string;
+    name: (item: T) => string;
+    picture: (item: T, size: number) => ReactNode;
+    detail?: (item: T) => string | undefined;
+    count: (total: number) => string;
+    width?: number;
+}) => {
+    const { filterValues, setFilters } = useListContext();
+    const ids = asList(filterValues[column]);
+    return (
+        <Autocomplete
+            multiple
+            disableCloseOnSelect
+            size="small"
+            options={options}
+            value={options.filter((item) => ids.includes(String(item.id)))}
+            getOptionLabel={name}
+            isOptionEqualToValue={(option, value) => option.id === value.id}
+            onChange={(_event, value) =>
+                setFilters({ ...filterValues, [column]: value.length > 0 ? value.map((item) => String(item.id)) : undefined }, undefined)
+            }
+            renderOption={({ key, ...props }, item, { selected }) => (
+                <li key={key} {...props}>
+                    <Checkbox size="small" checked={selected} tabIndex={-1} sx={{ p: 0.5, mr: 0.75 }} />
+                    <OptionRow picture={picture(item, 28)} title={name(item)} detail={detail?.(item)} />
+                </li>
+            )}
+            renderTags={(value) => (
+                <Stack direction="row" alignItems="center" gap={0.75} sx={{ minWidth: 0, pl: 0.5 }}>
+                    {value.length === 1 && <Box sx={{ display: 'flex', flexShrink: 0 }}>{picture(value[0], 22)}</Box>}
+                    <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                        {value.length === 1 ? name(value[0]) : count(value.length)}
+                    </Typography>
+                </Stack>
+            )}
+            renderInput={(params) => <TextField {...params} margin="none" label={label} />}
+            sx={{
+                flex: 1,
+                minWidth: { md: width },
+                '& .MuiAutocomplete-inputRoot': { flexWrap: 'nowrap' },
+                '& .MuiAutocomplete-inputRoot .MuiAutocomplete-input': { minWidth: 8 },
+            }}
+        />
+    );
+};
+
+export type Bucket = { key: string; value: Record<string, unknown> };
+
+/** A day typed in a date field, as local midnight. */
+const localMidnight = (day: string) => new Date(`${day}T00:00:00`);
+/** The local day of a date, as a date field writes it ("2026-03-01"). */
+const ymd = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+const dayOf = (iso: unknown, shift = 0) => {
+    if (typeof iso !== 'string' || !iso) return '';
+    const date = new Date(iso);
+    date.setDate(date.getDate() + shift);
+    return ymd(date);
+};
+
+/**
+ * Dates picked from buckets (filters.tsx: recentBuckets, yearBuckets); with
+ * `custom`, a range of days on a timestamp column, both days included. The
+ * range starts as the last 30 days: the choice lives in the filters alone.
+ */
+export const BucketSelect = ({ label, buckets, custom, width = 170 }: { label: string; buckets: Bucket[]; custom?: string; width?: number }) => {
+    const translate = useTranslate();
+    const { filterValues, setFilters } = useListContext();
+    const keys = [...new Set([...buckets.flatMap((bucket) => Object.keys(bucket.value)), ...(custom ? [`${custom}@gte`, `${custom}@lt`] : [])])];
+    const cleared = Object.fromEntries(keys.map((key) => [key, undefined]));
+    const matching = buckets.find((bucket) => Object.entries(bucket.value).every(([key, value]) => (filterValues[key] ?? undefined) === value));
+    const ranged = custom && (filterValues[`${custom}@gte`] || filterValues[`${custom}@lt`]);
+    const choice = matching?.key ?? (ranged ? 'custom' : 'all');
+    const apply = (changes: Record<string, unknown>) => setFilters({ ...filterValues, ...cleared, ...changes }, undefined);
+
+    const from = custom ? dayOf(filterValues[`${custom}@gte`]) : '';
+    // The filter stops before the day after the last one.
+    const to = custom ? dayOf(filterValues[`${custom}@lt`], -1) : '';
+    const setRange = (nextFrom: string, nextTo: string) => {
+        if (!custom) return;
+        const end = nextTo ? localMidnight(nextTo) : undefined;
+        end?.setDate(end.getDate() + 1);
+        apply({ [`${custom}@gte`]: nextFrom ? localMidnight(nextFrom).toISOString() : undefined, [`${custom}@lt`]: end?.toISOString() });
+    };
+
+    return (
+        <>
+            <TextField
+                select
+                size="small"
+                margin="none"
+                label={label}
+                value={choice}
+                onChange={(event) => {
+                    const picked = event.target.value;
+                    if (picked === 'custom') {
+                        const today = new Date();
+                        setRange(ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29)), ymd(today));
+                    } else {
+                        apply(buckets.find((bucket) => bucket.key === picked)?.value ?? {});
+                    }
+                }}
+                sx={{ width: { md: width }, flexShrink: 0 }}
+            >
+                <MenuItem value="all">{translate('app.filters.any_date')}</MenuItem>
+                {buckets.map((bucket) => (
+                    <MenuItem key={bucket.key} value={bucket.key}>
+                        {translate(`app.filters.${bucket.key}`)}
+                    </MenuItem>
+                ))}
+                {custom && <MenuItem value="custom">{translate('app.filters.custom')}</MenuItem>}
+            </TextField>
+            {custom && choice === 'custom' && (
+                <Stack direction="row" gap={1} sx={{ flexShrink: 0 }}>
+                    <TextField
+                        type="date"
+                        size="small"
+                        margin="none"
+                        label={translate('app.filters.from')}
+                        value={from}
+                        onChange={(event) => setRange(event.target.value, to)}
+                        slotProps={{ inputLabel: { shrink: true } }}
+                        sx={{ width: { xs: '50%', md: 160 } }}
+                    />
+                    <TextField
+                        type="date"
+                        size="small"
+                        margin="none"
+                        label={translate('app.filters.to')}
+                        value={to}
+                        onChange={(event) => setRange(from, event.target.value)}
+                        slotProps={{ inputLabel: { shrink: true } }}
+                        sx={{ width: { xs: '50%', md: 160 } }}
+                    />
+                </Stack>
+            )}
+        </>
+    );
+};
+
+/** The words apply once typing pauses, onto the filters as they are then (a reset in the meantime must not come back). */
+const useSearchFilter = () => {
+    const { filterValues, setFilters } = useListContext();
+    const [search, setSearch] = useState<string>(String(filterValues.q ?? ''));
+    const latest = useRef({ filterValues, setFilters });
+    latest.current = { filterValues, setFilters };
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const { filterValues: values, setFilters: apply } = latest.current;
+            const words = search.trim();
+            if (String(values.q ?? '') !== words) apply({ ...values, q: words || undefined }, undefined);
+        }, 350);
+        return () => window.clearTimeout(timer);
+    }, [search]);
+
+    // Cleared from elsewhere (a reset): the box empties too.
+    useEffect(() => {
+        if (!filterValues.q) setSearch((current) => (current.trim() ? '' : current));
+    }, [filterValues.q]);
+
+    return [search, setSearch] as const;
+};
+
+export const FilterBar = ({
+    placeholder,
+    fields,
+    toggles,
+    folded,
+    count,
+    action,
+    tools,
+}: {
+    placeholder: string;
+    /** Pickers next to the search box (folded away on a phone). */
+    fields: ReactNode;
+    /** The columns those pickers filter, for the count on the phone's button. */
+    folded: string[];
+    /** Chips on the second line. */
+    toggles: ReactNode;
+    /** "12 producteurs" */
+    count: string;
+    /** At the end of the first line (the create button). */
+    action?: ReactNode;
+    /** At the end of the second line (columns, export). */
+    tools?: ReactNode;
+}) => {
+    const translate = useTranslate();
+    const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
+    const { filterValues, setFilters, isPending } = useListContext();
+    const [search, setSearch] = useSearchFilter();
+    const [open, setOpen] = useState(false);
+    const active = filtersActive(filterValues);
+    const foldedCount = new Set(
+        Object.entries(filterValues)
+            .filter(([key, value]) => folded.includes(key.split('@')[0]) && filtersActive({ [key]: value }))
+            .map(([key]) => key.split('@')[0]),
+    ).size;
+
+    const searchBox = (
+        <TextField
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={placeholder}
+            size="small"
+            margin="none"
+            sx={{ flex: 1.4, minWidth: { md: 200 } }}
+            slotProps={{
+                input: {
+                    startAdornment: (
+                        <InputAdornment position="start">
+                            <SearchIcon fontSize="small" />
+                        </InputAdornment>
+                    ),
+                },
+            }}
+        />
+    );
+
+    const summary = (
+        <>
+            <Typography variant="body2" color="text.secondary" sx={{ visibility: isPending ? 'hidden' : 'visible', whiteSpace: 'nowrap' }}>
+                {count}
+            </Typography>
+            {active && (
+                <Button
+                    size="small"
+                    onClick={() => {
+                        setSearch('');
+                        setFilters({}, undefined);
+                    }}
+                >
+                    {translate('app.filters.reset')}
+                </Button>
+            )}
+            {tools}
+        </>
+    );
+
+    if (phone) {
+        return (
+            <Stack gap={1.25} sx={{ mb: 2 }}>
+                <Stack direction="row" gap={1} alignItems="center">
+                    {searchBox}
+                    <Button
+                        variant={open ? 'contained' : 'outlined'}
+                        color="inherit"
+                        onClick={() => setOpen((value) => !value)}
+                        aria-expanded={open}
+                        startIcon={
+                            <Badge badgeContent={foldedCount} color="primary">
+                                <TuneRoundedIcon fontSize="small" />
+                            </Badge>
+                        }
+                        sx={{ flexShrink: 0, height: 40, bgcolor: open ? tokens.surface : tokens.paper, borderColor: tokens.border, boxShadow: 'none' }}
+                    >
+                        {translate('app.filters.title')}
+                    </Button>
+                    {action}
+                </Stack>
+                <Collapse in={open} unmountOnExit>
+                    <Stack gap={1.5} sx={{ pt: 0.5 }}>
+                        {fields}
+                    </Stack>
+                </Collapse>
+                <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
+                    {toggles}
+                    <Box sx={{ flex: 1 }} />
+                    {summary}
+                </Stack>
+            </Stack>
+        );
+    }
+
+    // Each line wraps within its own part: the create button and the count
+    // keep their places at the end.
+    return (
+        <Stack gap={1.5} sx={{ mb: 2 }}>
+            <Stack direction="row" gap={1.5} alignItems="flex-start">
+                <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap" sx={{ flex: 1, minWidth: 0 }}>
+                    {searchBox}
+                    {fields}
+                </Stack>
+                {action && <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', minHeight: 40 }}>{action}</Box>}
+            </Stack>
+            <Stack direction="row" gap={1} alignItems="center">
+                <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                    {toggles}
+                </Stack>
+                <Stack direction="row" gap={0.5} alignItems="center" sx={{ flexShrink: 0 }}>
+                    {summary}
+                </Stack>
+            </Stack>
+        </Stack>
+    );
+};
+
+/**
+ * A list tool (react-admin's columns or export button) as its icon alone, its
+ * name on hover. The name stays in the button for screen readers.
+ */
+export const IconTool = ({ title, children }: { title: string; children: ReactNode }) => (
+    <Tooltip title={title}>
+        <Box
+            component="span"
+            sx={{
+                display: 'inline-flex',
+                '& .MuiButton-root': { minWidth: 0, px: 1, fontSize: 0, lineHeight: 0, height: 32 },
+                '& .MuiButton-startIcon': { m: 0 },
+            }}
+        >
+            {children}
+        </Box>
+    </Tooltip>
+);
+
+/** Nothing passes the filters: say so, and offer to clear them. */
+export const NoMatch = ({ title, body }: { title: string; body: string }) => {
+    const translate = useTranslate();
+    const { setFilters } = useListContext();
+    return (
+        <Box sx={{ p: { xs: 3, md: 5 }, textAlign: 'center' }}>
+            <Box sx={{ display: 'inline-grid', placeItems: 'center', width: 56, height: 56, borderRadius: 4, bgcolor: tokens.surface, mb: 1.5 }}>
+                <FilterAltOffRoundedIcon color="action" />
+            </Box>
+            <Typography variant="h6">{translate(title)}</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+                {translate(body)}
+            </Typography>
+            <Button variant="outlined" onClick={() => setFilters({}, undefined)}>
+                {translate('app.filters.reset')}
+            </Button>
+        </Box>
+    );
+};

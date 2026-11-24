@@ -1,0 +1,138 @@
+<!doctype html>
+<!--
+    Source of public/og-image.jpg, the picture shown when a link to the app is
+    shared (WhatsApp, iMessage, Slack, LinkedIn...). Render it again after a
+    change with `pnpm og-image`. Everything is centred so the square crop some
+    apps use for small previews still shows the mark and the name.
+-->
+<html lang="fr">
+    <head>
+        <meta charset="UTF-8" />
+        <style>
+            html,
+            body {
+                margin: 0;
+                width: 1200px;
+                height: 630px;
+                overflow: hidden;
+            }
+            body {
+                position: relative;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                color: #fff;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+                text-align: center;
+                /* The login page's panel: dark greens, light green in one corner. */
+                background:
+                    radial-gradient(circle at 88% 92%, rgba(127, 163, 70, 0.55) 0%, rgba(127, 163, 70, 0) 42%),
+                    radial-gradient(circle at 8% 0%, rgba(127, 163, 70, 0.22) 0%, rgba(127, 163, 70, 0) 34%),
+                    linear-gradient(150deg, #1f3b27 0%, #2f6b3a 100%);
+            }
+            .leaf-bg {
+                position: absolute;
+                fill: #fff;
+                pointer-events: none;
+            }
+            .brand {
+                display: flex;
+                align-items: center;
+                gap: 18px;
+            }
+            .mark {
+                width: 76px;
+                height: 76px;
+                border-radius: 20px;
+                background: rgba(255, 255, 255, 0.12);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                display: grid;
+                place-items: center;
+            }
+            .name {
+                font-size: 50px;
+                font-weight: 800;
+                letter-spacing: 0.5px;
+            }
+            .eyebrow {
+                margin-top: 44px;
+                font-size: 22px;
+                font-weight: 700;
+                letter-spacing: 3px;
+                text-transform: uppercase;
+                color: #cfe6c9;
+            }
+            h1 {
+                margin: 14px 0 0;
+                font-size: 60px;
+                font-weight: 800;
+                line-height: 1.08;
+                letter-spacing: -0.5px;
+            }
+            .gases {
+                display: flex;
+                gap: 14px;
+                margin: 40px 0 0;
+                padding: 0;
+                list-style: none;
+            }
+            .gases li {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 10px 20px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.1);
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                font-size: 21px;
+            }
+            .gases i {
+                width: 11px;
+                height: 11px;
+                border-radius: 50%;
+            }
+            .gases b {
+                font-weight: 700;
+            }
+            .gases span {
+                opacity: 0.85;
+            }
+            .domain {
+                position: absolute;
+                bottom: 34px;
+                font-size: 20px;
+                font-weight: 600;
+                letter-spacing: 0.5px;
+                opacity: 0.72;
+            }
+        </style>
+    </head>
+    <body>
+        <!-- The favicon's leaf, large and faint, at two corners. -->
+        <svg class="leaf-bg" viewBox="9 9 14 14" style="width: 250px; right: 36px; bottom: -46px; opacity: 0.1">
+            <path d="M9 22c0-8 6-13 14-13 0 8-5 14-13 14l-1-1z" />
+        </svg>
+        <svg class="leaf-bg" viewBox="9 9 14 14" style="width: 170px; left: 40px; top: -40px; opacity: 0.07; transform: rotate(180deg)">
+            <path d="M9 22c0-8 6-13 14-13 0 8-5 14-13 14l-1-1z" />
+        </svg>
+
+        <div class="brand">
+            <div class="mark">
+                <svg viewBox="6 6 20 20" width="48" height="48"><path d="M9 22c0-8 6-13 14-13 0 8-5 14-13 14l-1-1z" fill="#fff" /></svg>
+            </div>
+            <div class="name">Plateforme Carbone</div>
+        </div>
+
+        <div class="eyebrow">Service de décarbonation · Sollio AG</div>
+        <h1>Vers des fermes sobres en carbone</h1>
+
+        <ul class="gases">
+            <li><i style="background: #2a78d6"></i><b>CH₄</b><span>méthane</span></li>
+            <li><i style="background: #eb6834"></i><b>N₂O</b><span>protoxyde d’azote</span></li>
+            <li><i style="background: #1baf7a"></i><b>CO₂</b><span>dioxyde de carbone</span></li>
+        </ul>
+
+        <div class="domain">sollio.ag</div>
+    </body>
+</html>
