@@ -137,6 +137,16 @@ begin
 
     update public.documents set title = 'Analyse de sol (labo)', description = 'Reçue par courriel' where id = test.id('d1');
 
+    -- The year a document is about is kept apart from its date, and only a real year.
+    update public.documents set year = 2027 where id = test.id('d1');
+    assert (select year from public.documents where id = test.id('d1')) = 2027, 'the advisor files the document under a year';
+    assert (select document_date from public.documents where id = test.id('d1')) = '2025-09-14', 'its own date is unchanged';
+    begin
+        update public.documents set year = 20278 where id = test.id('d1');
+        raise exception 'a mistyped year was accepted';
+    exception when check_violation then null;
+    end;
+
     assert authz.can_access_producer_object(test.path('p1', 'd1', 'analyse.pdf'), true), 'advisor may upload for p1';
     assert not authz.can_access_producer_object(test.path('p2', 'd9', 'x.pdf'), false), 'advisor may not read p2 files';
 

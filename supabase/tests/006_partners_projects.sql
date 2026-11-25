@@ -1,5 +1,5 @@
 -- Partners and projects: who manages them, who sees them, and the rule that a
--- project keeps at least one partner and one producer. Throwaway fixtures in
+-- project keeps at least one partner and one farm. Throwaway fixtures in
 -- one transaction that rolls back at the end.
 begin;
 
@@ -20,6 +20,11 @@ language sql immutable as $$
         when 'p2'       then 'c0000000-0000-4000-8000-000000000002'
         when 'p3'       then 'c0000000-0000-4000-8000-000000000003'
         when 'pb'       then 'c0000000-0000-4000-8000-000000000009'
+        when 'f1'       then 'd0000000-0000-4000-8000-000000000001'
+        when 'f1b'      then 'd0000000-0000-4000-8000-000000000011'
+        when 'f2'       then 'd0000000-0000-4000-8000-000000000002'
+        when 'f3'       then 'd0000000-0000-4000-8000-000000000003'
+        when 'fb'       then 'd0000000-0000-4000-8000-000000000009'
         when 'partner1' then 'e1000000-0000-4000-8000-000000000001'
         when 'partner2' then 'e1000000-0000-4000-8000-000000000002'
         when 'partnerb' then 'e1000000-0000-4000-8000-000000000009'
@@ -72,6 +77,12 @@ insert into public.producers (id, organization_id, kind, first_name, last_name) 
     (test.id('p3'), test.id('org_a'), 'individual', 'Ana', 'Côté'),
     (test.id('pb'), test.id('org_b'), 'individual', 'Paul', 'Autre');
 insert into public.producer_assignments (producer_id, user_id) values (test.id('p1'), test.id('advisor'));
+insert into public.farms (id, producer_id, name) values
+    (test.id('f1'), test.id('p1'), 'Ferme Tremblay'),
+    (test.id('f1b'), test.id('p1'), 'Ferme Tremblay, site 2'),
+    (test.id('f2'), test.id('p2'), 'Ferme Roy'),
+    (test.id('f3'), test.id('p3'), 'Ferme Côté'),
+    (test.id('fb'), test.id('pb'), 'Ferme ailleurs');
 
 insert into public.partners (id, organization_id, name, partner_types) values
     (test.id('partner1'), test.id('org_a'), 'Laiterie du Nord', array['funder', 'processor']),
@@ -135,7 +146,7 @@ end
 $$;
 reset role;
 
--- Projects: created with partners and producers -----------------------------------------
+-- Projects: created with partners and farms -----------------------------------------------
 
 do $$ begin perform test.become('manager'); end $$;
 set local role authenticated;
@@ -147,17 +158,17 @@ begin
         perform public.create_project(
             jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Sans partenaire'),
             '[]'::jsonb,
-            jsonb_build_array(jsonb_build_object('producer_id', test.id('p1'))));
+            jsonb_build_array(jsonb_build_object('farm_id', test.id('f1'))));
         raise exception 'a project without a partner was created';
     exception when check_violation then null;
     end;
 
     begin
         perform public.create_project(
-            jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Sans producteur'),
+            jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Sans ferme'),
             jsonb_build_array(jsonb_build_object('partner_id', test.id('partner1'))),
             '[]'::jsonb);
-        raise exception 'a project without a producer was created';
+        raise exception 'a project without a farm was created';
     exception when check_violation then null;
     end;
 
@@ -165,16 +176,25 @@ begin
         perform public.create_project(
             jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Partenaire étranger'),
             jsonb_build_array(jsonb_build_object('partner_id', test.id('partnerb'))),
-            jsonb_build_array(jsonb_build_object('producer_id', test.id('p1'))));
+            jsonb_build_array(jsonb_build_object('farm_id', test.id('f1'))));
         raise exception 'a partner of another organization joined a project';
     exception when check_violation then null;
     end;
 
     -- Straight into the table, without lists: refused once the transaction ends.
     begin
+        perform public.create_project(
+            jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Ferme étrangère'),
+            jsonb_build_array(jsonb_build_object('partner_id', test.id('partner1'))),
+            jsonb_build_array(jsonb_build_object('farm_id', test.id('fb'))));
+        raise exception 'a farm of another organization joined a project';
+    exception when check_violation then null;
+    end;
+
+    begin
         insert into public.projects (organization_id, name) values (test.id('org_a'), 'Vide');
         set constraints public.projects_need_members immediate;
-        raise exception 'a project without partners or producers was accepted';
+        raise exception 'a project without partners or farms was accepted';
     exception when check_violation then null;
     end;
     set constraints public.projects_need_members deferred;
@@ -191,8 +211,9 @@ begin
             jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('auditor')),
             jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('auditor'))),
         jsonb_build_array(
-            jsonb_build_object('producer_id', test.id('p1'), 'enrolled_on', '2026-11-01'),
-            jsonb_build_object('producer_id', test.id('p2'))));
+            jsonb_build_object('farm_id', test.id('f1'), 'enrolled_on', '2026-11-01'),
+            jsonb_build_object('farm_id', test.id('f2')),
+            jsonb_build_object('farm_id', test.id('f2'))));
     set constraints public.projects_need_members immediate;  -- the end-of-transaction check passes
     set constraints public.projects_need_members deferred;
 
@@ -202,11 +223,17 @@ begin
     assert (select count(*) from public.project_partners where project_id = v_project_id) = 2, 'duplicates are dropped';
     assert (select roles from public.project_partners where project_id = v_project_id and partner_id = test.id('partner1'))
         = array['funder', 'processor'], 'a partner comes with all its roles';
-    assert (select count(*) from public.project_producers where project_id = v_project_id) = 2, 'both producers are enrolled';
-    assert (select organization_id from public.project_producers where project_id = v_project_id limit 1) = test.id('org_a'),
+    assert (select count(*) from public.project_farms where project_id = v_project_id) = 2, 'both farms are enrolled, once each';
+    assert (select organization_id from public.project_farms where project_id = v_project_id limit 1) = test.id('org_a'),
         'enrollments take the project''s organization';
+    assert (select producer_id from public.project_farms where project_id = v_project_id and farm_id = test.id('f2')) = test.id('p2'),
+        'and the farm''s producer';
+    assert (select enrolled_on from public.project_farms where project_id = v_project_id and farm_id = test.id('f1')) = '2026-11-01',
+        'with the date given';
+    assert not exists (select 1 from public.project_farms where farm_id = test.id('f1b')),
+        'a producer''s other farm is not enrolled with the first';
 
-    raise notice 'ok: projects are created with partners and producers';
+    raise notice 'ok: projects are created with partners and farms';
 end
 $$;
 reset role;
@@ -265,10 +292,10 @@ begin
     exception when check_violation then null;
     end;
 
-    delete from public.project_producers where project_id = v_project_id and producer_id = test.id('p2');
+    delete from public.project_farms where project_id = v_project_id and farm_id = test.id('f2');
     begin
-        delete from public.project_producers where project_id = v_project_id;
-        raise exception 'the last producer was removed';
+        delete from public.project_farms where project_id = v_project_id;
+        raise exception 'the last farm was removed';
     exception when check_violation then null;
     end;
 
@@ -278,20 +305,36 @@ begin
     exception when foreign_key_violation then null;
     end;
 
-    insert into public.project_producers (project_id, producer_id) values (v_project_id, test.id('p3'));
-    update public.project_producers set status = 'withdrawn' where project_id = v_project_id and producer_id = test.id('p3');
+    insert into public.project_farms (project_id, farm_id) values (v_project_id, test.id('f3'));
+    update public.project_farms set status = 'withdrawn' where project_id = v_project_id and farm_id = test.id('f3');
     assert exists (
         select 1 from public.audit_log
-        where table_name = 'project_producers' and producer_id = test.id('p3') and action = 'update'
+        where table_name = 'project_farms' and producer_id = test.id('p3') and action = 'update'
     ), 'enrollments are in the producer''s history';
 
+    -- A producer's second farm is enrolled on its own; the producer is the farm's.
     begin
-        insert into public.project_producers (project_id, producer_id) values (v_project_id, test.id('pb'));
-        raise exception 'a producer of another organization was enrolled';
+        insert into public.project_farms (project_id, farm_id, producer_id) values (v_project_id, test.id('f1b'), test.id('p3'));
+        raise exception 'a client named the producer of an enrollment';
+    exception when insufficient_privilege then null;
+    end;
+    insert into public.project_farms (project_id, farm_id) values (v_project_id, test.id('f1b'));
+    assert (select producer_id from public.project_farms where farm_id = test.id('f1b')) = test.id('p1'),
+        'the enrollment takes the farm''s producer';
+
+    begin
+        insert into public.project_farms (project_id, farm_id) values (v_project_id, test.id('f1'));
+        raise exception 'a farm was enrolled twice in a project';
+    exception when unique_violation then null;
+    end;
+
+    begin
+        insert into public.project_farms (project_id, farm_id) values (v_project_id, test.id('fb'));
+        raise exception 'a farm of another organization was enrolled';
     exception when check_violation then null;
     end;
 
-    raise notice 'ok: a project keeps one partner and one producer';
+    raise notice 'ok: a project keeps one partner and one farm';
 end
 $$;
 reset role;
@@ -307,8 +350,9 @@ declare
 begin
     assert (select count(*) from public.projects) = 1, 'an advisor sees the projects';
     assert (select count(*) from public.project_partners) = 1, 'and their partners';
-    assert (select count(*) from public.project_producers) = 1, 'but only the enrollments of their producers';
-    assert (select producer_id from public.project_producers) = test.id('p1'), 'the assigned producer';
+    assert (select count(*) from public.project_farms) = 2, 'but only the enrollments of their producers'' farms';
+    assert (select array_agg(farm_id order by farm_id) from public.project_farms) = array[test.id('f1'), test.id('f1b')],
+        'both farms of the assigned producer';
 
     update public.projects set name = 'Renommé' where id = v_project_id;
     get diagnostics v_rows = row_count;
@@ -317,8 +361,8 @@ begin
     get diagnostics v_rows = row_count;
     assert v_rows = 0, 'nor a partner''s roles';
     begin
-        insert into public.project_producers (project_id, producer_id) values (v_project_id, test.id('p2'));
-        raise exception 'an advisor enrolled a producer';
+        insert into public.project_farms (project_id, farm_id) values (v_project_id, test.id('f2'));
+        raise exception 'an advisor enrolled a farm';
     exception when insufficient_privilege then null;
     end;
     raise notice 'ok: advisors see projects and the enrollments of their producers';
@@ -332,7 +376,7 @@ do $$
 begin
     assert (select count(*) from public.projects) = 0, 'another organization sees no project';
     assert (select count(*) from public.partners) = 1, 'only its own partner';
-    assert (select count(*) from public.project_producers) = 0, 'no enrollment';
+    assert (select count(*) from public.project_farms) = 0, 'no enrollment';
     raise notice 'ok: partners and projects are isolated by organization';
 end
 $$;
@@ -396,7 +440,7 @@ end
 $$;
 reset role;
 
--- Deleting: the project, or a producer, takes its lists along ----------------------------------
+-- Deleting: the project, a producer or a farm takes its lists along -----------------------------
 
 do $$ begin perform test.become('admin'); end $$;
 set local role authenticated;
@@ -405,23 +449,26 @@ declare
     v_project_id uuid := current_setting('test.project')::uuid;
     v_other uuid;
 begin
-    -- A second project whose only producer is p2: deleting p2 is not blocked by it.
+    -- A second project whose only farm is p2's: deleting p2 is not blocked by it.
     v_other := public.create_project(
         jsonb_build_object('organization_id', test.id('org_a'), 'name', 'Projet de Luc'),
         jsonb_build_array(jsonb_build_object('partner_id', test.id('partner2'))),
-        jsonb_build_array(jsonb_build_object('producer_id', test.id('p2'))));
+        jsonb_build_array(jsonb_build_object('farm_id', test.id('f2'))));
     assert (select roles from public.project_partners where project_id = v_other) = '{}', 'roles may be left out';
     delete from public.producers where id = test.id('p2');
-    assert not exists (select 1 from public.project_producers where producer_id = test.id('p2')), 'the enrollment went with the producer';
+    assert not exists (select 1 from public.project_farms where producer_id = test.id('p2')), 'the enrollment went with the producer';
+
+    delete from public.farms where id = test.id('f3');
+    assert not exists (select 1 from public.project_farms where farm_id = test.id('f3')), 'and with a deleted farm';
 
     delete from public.projects where id = v_project_id;
     assert not exists (select 1 from public.project_partners where project_id = v_project_id), 'partners lists go with the project';
-    assert not exists (select 1 from public.project_producers where project_id = v_project_id), 'and enrollments too';
+    assert not exists (select 1 from public.project_farms where project_id = v_project_id), 'and enrollments too';
     delete from public.projects where id = v_other;
 
     delete from public.partners where id = test.id('partner1');
     assert not exists (select 1 from public.partners where id = test.id('partner1')), 'a partner without projects can be deleted';
-    raise notice 'ok: deleting a project or a producer takes its lists along';
+    raise notice 'ok: deleting a project, a producer or a farm takes its lists along';
 end
 $$;
 reset role;

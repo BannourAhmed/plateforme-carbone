@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useGetList, type RaRecord } from 'react-admin';
-import type { ClientType, EligibilityState, TriState } from '../domain';
+import type { ClientType, TriState } from '../domain';
 import type { FarmPractice } from '../farmPractices/incentives';
 import { yearsBetween } from '../lib/format';
 
@@ -37,7 +37,8 @@ export type Project = RaRecord & {
     end_date: string | null;
     adoption_incentive: number | string | null;
     performance_incentive: number | string | null;
-    producers?: { producer_id: string; status: string }[];
+    /** The farms enrolled (public.project_farms). */
+    farms?: { farm_id: string; producer_id: string; status: string }[];
 };
 
 /** A farm's carbon assessments: its latest reference, and one per year followed. */
@@ -54,11 +55,7 @@ const MANY = { pagination: { page: 1, perPage: 5000 } };
 const byCode = (a: FarmPractice, b: FarmPractice) =>
     (a.practice?.code ?? '').localeCompare(b.practice?.code ?? '', 'fr', { numeric: true }) || String(a.created_at).localeCompare(String(b.created_at));
 
-export const practiceYear = (practice: FarmPractice, year: number) => (practice.years ?? []).find((row) => row.year === year);
-
-/** The adoption incentive's eligibility for a year; NA before the practice was in place. */
-export const eligibilityOf = (practice: FarmPractice, year: number): EligibilityState | null =>
-    practiceYear(practice, year)?.adoption_eligible ?? (practice.implemented_year != null && year < practice.implemented_year ? 'na' : null);
+export { eligibilityOf, practiceYear } from '../farmPractices/incentives';
 
 /** Field practices only use "Champs" and "Superficie"; the others show NA. */
 export const isFieldPractice = (practice: FarmPractice) => practice.practice?.scope === 'fields';
@@ -99,14 +96,14 @@ export const useTracking = (projectId: string) => {
 
         let shown: Farm[];
         if (project) {
-            const enrolled = new Set((project.producers ?? []).map((row) => row.producer_id));
-            shown = farmRows.filter((farm) => enrolled.has(farm.producer_id));
+            const enrolled = new Set((project.farms ?? []).map((row) => row.farm_id));
+            shown = farmRows.filter((farm) => enrolled.has(String(farm.id)));
         } else {
             // Every farm the program deals with: enrolled in a project, assessed, or with practices or program answers.
             const followed = new Set([...assessmentRows.map((row) => row.farm_id), ...practiceRows.map((row) => row.farm_id)]);
-            const enrolled = new Set(projectList.flatMap((entry) => (entry.producers ?? []).map((row) => row.producer_id)));
+            const enrolled = new Set(projectList.flatMap((entry) => (entry.farms ?? []).map((row) => row.farm_id)));
             shown = farmRows.filter(
-                (farm) => followed.has(String(farm.id)) || enrolled.has(farm.producer_id) || farm.cooperative || farm.reduction_practices || farm.decarbonization_plan,
+                (farm) => followed.has(String(farm.id)) || enrolled.has(String(farm.id)) || farm.cooperative || farm.reduction_practices || farm.decarbonization_plan,
             );
         }
 
@@ -138,6 +135,8 @@ export const useTracking = (projectId: string) => {
         project,
         selectedId,
         isPending: projects.isPending || farms.isPending || producers.isPending || assessments.isPending || practices.isPending,
+        /** Every practice the user may see, whatever the project (to open one from a link). */
+        allPractices: practiceRows,
         ...derived,
     };
 };

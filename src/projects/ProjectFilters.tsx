@@ -7,8 +7,8 @@ import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 
 // The projects list's filters: words, status, who takes part, and the year a
-// project runs in. Partners and producers are matched through the projects'
-// own lists (see LINKED_FILTERS in the data provider).
+// project runs in. Partners and producers (through their farms) are matched
+// through the projects' own lists (see LINKED_FILTERS in the data provider).
 
 type PartnerOption = PartnerLike & { partner_types: PartnerType[]; city: string | null };
 type ProducerOption = RaRecord & { organization_id: string; display_name: string; avatar_path: string | null; city: string | null };
@@ -50,7 +50,7 @@ const useFilterChoices = (yearPicked: string | undefined) => {
         'project_partners',
         ALL_LINKS,
     );
-    const { data: producerLinks = [] } = useGetList<RaRecord & { producer: ProducerOption | null }>('project_producers', ALL_LINKS);
+    const { data: producerLinks = [] } = useGetList<RaRecord & { producer: ProducerOption | null }>('project_farms', ALL_LINKS);
     return useMemo(
         () => ({
             partners: unique(partnerLinks.map((link) => link.partner), (partner) => partner.name, locale),

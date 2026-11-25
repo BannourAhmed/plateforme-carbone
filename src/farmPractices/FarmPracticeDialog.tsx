@@ -21,11 +21,12 @@ import {
 import { DecimalInput } from '../common/DecimalInput';
 import { Section } from '../common/layout';
 import { FormGrid } from '../common/SectionCard';
+import { YearInput } from '../common/YearInput';
 import { COST_LEVELS, PRACTICE_SCOPE_EMOJI, PRACTICE_STATUSES, TRI_STATES, choices } from '../domain';
 import { formatNumber, formatPercent } from '../lib/format';
 import { PracticeChip, type Practice } from '../practices/PracticeChip';
 import { usePracticeCatalogue } from '../practices/usePracticeCatalogue';
-import { projectDefaults, useProducerProjects, yearOf, type EnrollmentWithProject } from '../program/useProducerProjects';
+import { projectDefaults, useFarmProjects, yearOf, type FarmEnrollment } from '../program/useFarmProjects';
 import type { FarmPractice } from './incentives';
 
 /** A practice of the catalogue in the select: its code on its colour, and its name. */
@@ -48,7 +49,7 @@ const SaveButton = () => {
  * Fills what can be deduced while the form is typed: the duration runs to
  * the end of the project, unless the user typed one.
  */
-const SmartDefaults = ({ enrollments }: { enrollments: EnrollmentWithProject[] }) => {
+const SmartDefaults = ({ enrollments }: { enrollments: FarmEnrollment[] }) => {
     const { setValue } = useFormContext();
     const { dirtyFields } = useFormState();
     const [projectId, plannedYear] = useWatch({ name: ['project_id', 'planned_year'] });
@@ -117,7 +118,7 @@ const EstimateFigures = ({ reference }: { reference: number | null }) => {
 /**
  * Plans a practice on a farm, or edits it: the columns of the program's
  * "Pratiques de réduction" sheet, with what can be deduced filled in. The
- * project list holds the projects the producer is enrolled in (the database
+ * project list holds the projects the farm is enrolled in (the database
  * refuses any other).
  */
 export const FarmPracticeDialog = ({
@@ -136,7 +137,7 @@ export const FarmPracticeDialog = ({
     const [create] = useCreate();
     const [update] = useUpdate();
     const { practices } = usePracticeCatalogue();
-    const { enrollments } = useProducerProjects(farm.producer_id);
+    const { enrollments } = useFarmProjects(farm.id);
     const { data: references = [] } = useGetList<RaRecord & { total_t_co2e: number | null; year: number }>('farm_carbon_assessments', {
         filter: { farm_id: farm.id, kind: 'reference' },
         pagination: { page: 1, perPage: 1 },
@@ -193,13 +194,8 @@ export const FarmPracticeDialog = ({
                     </FormGrid>
                     <FormGrid columns={3}>
                         <SelectInput source="status" choices={choices(PRACTICE_STATUSES, 'app.practice_status')} validate={required()} />
-                        <DecimalInput source="planned_year" integer validate={[minValue(1990), maxValue(2100)]} helperText="app.farm_practices.planned_year_hint" />
-                        <DecimalInput
-                            source="implemented_year"
-                            integer
-                            validate={[minValue(1990), maxValue(2100)]}
-                            helperText="app.farm_practices.implemented_year_hint"
-                        />
+                        <YearInput source="planned_year" helperText="app.farm_practices.planned_year_hint" />
+                        <YearInput source="implemented_year" helperText="app.farm_practices.implemented_year_hint" />
                     </FormGrid>
                     <Alert severity="info" variant="outlined" sx={{ mb: 1.5, py: 0 }}>
                         {translate('app.farm_practices.promote_hint')}

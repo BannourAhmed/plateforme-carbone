@@ -59,8 +59,9 @@ $$;
 grant execute on all functions in schema test to authenticated, anon;
 
 -- Fixtures (as the table owner) -----------------------------------------------------------
--- Project X: partners P and Q, producer p1. Project Y: partners Q and R, producer p2.
--- p3 takes part in nothing. The partner user represents P.
+-- Project X: partners P and Q, farm f1 (p1's first farm; f1b, its second, is not
+-- enrolled). Project Y: partners Q and R, farm f2 (p2). p3 takes part in
+-- nothing. The partner user represents P.
 
 insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -98,8 +99,8 @@ insert into public.projects (id, organization_id, name) values
 insert into public.project_partners (project_id, partner_id) values
     (test.id('X'), test.id('P')), (test.id('X'), test.id('Q')),
     (test.id('Y'), test.id('Q')), (test.id('Y'), test.id('R'));
-insert into public.project_producers (project_id, producer_id) values
-    (test.id('X'), test.id('p1')), (test.id('Y'), test.id('p2'));
+insert into public.project_farms (project_id, farm_id) values
+    (test.id('X'), test.id('f1')), (test.id('Y'), test.id('f2'));
 
 insert into public.farm_practices (id, farm_id, practice_id, project_id, estimated_reduction_t, duration_years) values
     (test.id('fpX'), test.id('f1'), test.practice('A1'), test.id('X'), 50, 5),
@@ -133,9 +134,9 @@ begin
     assert (select count(*) from public.project_partners) = 2, 'the partners of that project';
     assert (select array_agg(id order by name) from public.partners) = array[test.id('P'), test.id('Q')],
         'their partner and its co-partner, not the others';
-    assert (select array_agg(producer_id) from public.project_producers) = array[test.id('p1')], 'the project''s enrollments';
-    assert (select array_agg(id) from public.producers) = array[test.id('p1')], 'only the enrolled producer';
-    assert (select count(*) from public.farms) = 2, 'that producer''s farms';
+    assert (select array_agg(farm_id) from public.project_farms) = array[test.id('f1')], 'the project''s enrollments';
+    assert (select array_agg(id) from public.producers) = array[test.id('p1')], 'only the enrolled farm''s producer';
+    assert (select array_agg(id) from public.farms) = array[test.id('f1')], 'only the enrolled farm, not the producer''s other one';
     assert (select array_agg(id) from public.farm_practices) = array[test.id('fpX')], 'only the practices filed under the project';
     assert (select count(*) from public.farm_practice_years) = 1 and (select farm_practice_id from public.farm_practice_years) = test.id('fpX'),
         'and their yearly follow-up';
@@ -206,7 +207,7 @@ begin
         perform public.create_project(
             jsonb_build_object('organization_id', test.id('org_a'), 'name', 'x'),
             jsonb_build_array(jsonb_build_object('partner_id', test.id('P'))),
-            jsonb_build_array(jsonb_build_object('producer_id', test.id('p1'))));
+            jsonb_build_array(jsonb_build_object('farm_id', test.id('f1'))));
         raise exception 'a partner user created a project';
     exception when insufficient_privilege then null;
     end;

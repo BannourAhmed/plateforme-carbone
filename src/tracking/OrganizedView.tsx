@@ -521,7 +521,7 @@ const PracticeYearTile = ({ practice, year }: { practice: FarmPractice; year: nu
     );
 };
 
-const PracticeLine = ({ practice, farm, years }: { practice: FarmPractice; farm: Farm; years: number[] }) => {
+const PracticeLine = ({ practice, farm, years, onOpen }: { practice: FarmPractice; farm: Farm; years: number[]; onOpen?: (practice: FarmPractice) => void }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
     const navigate = useNavigate();
@@ -540,7 +540,7 @@ const PracticeLine = ({ practice, farm, years }: { practice: FarmPractice; farm:
         <ButtonBase
             component="div"
             role="link"
-            onClick={() => navigate(`/farms/${farm.id}/show/practices?practice=${practice.id}`)}
+            onClick={() => (onOpen ? onOpen(practice) : navigate(`/farms/${farm.id}/show/practices?practice=${practice.id}`))}
             sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 1.5, borderTop: `1px solid ${tokens.divider}`, ...rowHover }}
         >
             <Box sx={{ ...PRACTICE_GRID, opacity: practice.status === 'abandoned' ? 0.7 : 1 }}>
@@ -708,7 +708,7 @@ const FarmTotalLine = ({ group, project, years }: { group: FarmGroup; project: P
     );
 };
 
-const PracticesOverview = ({ tracking }: { tracking: Tracking }) => {
+const PracticesOverview = ({ tracking, onOpenPractice }: { tracking: Tracking; onOpenPractice?: (practice: FarmPractice) => void }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
     const navigate = useNavigate();
@@ -805,7 +805,7 @@ const PracticesOverview = ({ tracking }: { tracking: Tracking }) => {
                         </Typography>
                     </ButtonBase>
                     {group.practices.map((practice) => (
-                        <PracticeLine key={practice.id} practice={practice} farm={group.farm} years={years} />
+                        <PracticeLine key={practice.id} practice={practice} farm={group.farm} years={years} onOpen={onOpenPractice} />
                     ))}
                     <FarmTotalLine group={group} project={project} years={years} />
                 </Box>
@@ -814,5 +814,13 @@ const PracticesOverview = ({ tracking }: { tracking: Tracking }) => {
     );
 };
 
-export const OrganizedView = ({ tab, tracking }: { tab: 'dashboard' | 'practices'; tracking: Tracking }) =>
-    tab === 'dashboard' ? <FarmsOverview tracking={tracking} /> : <PracticesOverview tracking={tracking} />;
+export const OrganizedView = ({
+    tab,
+    tracking,
+    onOpenPractice,
+}: {
+    tab: 'dashboard' | 'practices';
+    tracking: Tracking;
+    /** Opens a practice over the page; without it, a click goes to the practice on its farm. */
+    onOpenPractice?: (practice: FarmPractice) => void;
+}) => (tab === 'dashboard' ? <FarmsOverview tracking={tracking} /> : <PracticesOverview tracking={tracking} onOpenPractice={onOpenPractice} />);

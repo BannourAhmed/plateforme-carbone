@@ -1,9 +1,22 @@
 import { useState } from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import {
+    Box,
+    Button,
+    Checkbox,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    FormControlLabel,
+    MenuItem,
+    Stack,
+    TextField,
+    Typography,
+} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import {
     useCanAccess,
-    useCreate,
+    useDataProvider,
     useGetList,
     useGetMany,
     useLocaleState,
@@ -16,69 +29,139 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { SectionCard } from '../common/SectionCard';
 import { ToneChip } from '../common/fields';
-import { ENROLLMENT_STATUS_COLORS, type EnrollmentStatus } from '../domain';
+import { ENROLLMENT_STATUS_COLORS } from '../domain';
 import { ProjectsIcon } from '../icons';
 import { formatCalendarDate } from '../lib/format';
 import { ProjectCard, ProjectGrid, type ProjectRecord } from '../projects/ProjectCard';
+import { localToday } from './FarmProjectsCard';
+import type { FarmEnrollment } from './useFarmProjects';
 
-type Enrollment = RaRecord & { project_id: string; producer_id: string; status: EnrollmentStatus; enrolled_on: string | null };
+type FarmRow = RaRecord & { name: string; city: string | null };
 
-const today = () => new Date().toISOString().slice(0, 10);
-
-const EnrollDialog = ({ producerId, enrolled, onClose }: { producerId: RaRecord['id']; enrolled: Set<string>; onClose: () => void }) => {
+/** Enrolls some of the producer's farms in a project, all on the same date (all come ticked). */
+const EnrollDialog = ({
+    farms,
+    enrollments,
+    onClose,
+}: {
+    farms: FarmRow[];
+    enrollments: FarmEnrollment[];
+    onClose: () => void;
+}) => {
     const translate = useTranslate();
     const notify = useNotify();
-    const [create, { isPending }] = useCreate();
+    const dataProvider = useDataProvider();
     const [projectId, setProjectId] = useState('');
-    const [date, setDate] = useState(today());
+    const [date, setDate] = useState(localToday());
+    const [ticked, setTicked] = useState<Set<string> | null>(null);
+    const [saving, setSaving] = useState(false);
     const { data: projects = [] } = useGetList<ProjectRecord>('projects', { pagination: { page: 1, perPage: 500 }, sort: { field: 'name', order: 'ASC' } });
-    const available = projects.filter((project) => !enrolled.has(String(project.id)) && project.status !== 'cancelled' && project.status !== 'completed');
+    const inProject = new Set(enrollments.filter((row) => row.project_id === projectId).map((row) => row.farm_id));
+    const free = farms.filter((farm) => !inProject.has(String(farm.id)));
+    const picked = ticked ?? new Set(free.map((farm) => String(farm.id)));
+    // Projects that still have room for one of the producer's farms.
+    const available = projects.filter(
+        (project) =>
+            project.status !== 'cancelled' &&
+            project.status !== 'completed' &&
+            farms.some((farm) => !enrollments.some((row) => row.project_id === String(project.id) && row.farm_id === String(farm.id))),
+    );
 
-    const save = () =>
-        create(
-            'project_producers',
-            { data: { project_id: projectId, producer_id: producerId, enrolled_on: date || null } },
-            {
-                onSuccess: () => {
-                    notify('app.projects.enrolled', { type: 'success' });
-                    onClose();
-                },
-                onError: (error) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' }),
-            },
-        );
+    const save = async () => {
+        setSaving(true);
+        let added = 0;
+        try {
+            for (const farmId of picked) {
+                if (inProject.has(farmId)) continue;
+                await dataProvider.create('project_farms', { data: { project_id: projectId, farm_id: farmId, enrolled_on: date || null } });
+                added += 1;
+            }
+            notify('app.projects.farms_added', { type: 'success', messageArgs: { smart_count: added } });
+            onClose();
+        } catch (error) {
+            notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
+            setSaving(false);
+        }
+    };
 
     return (
-        <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+        <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
             <DialogTitle>{translate('app.projects.enroll')}</DialogTitle>
             <DialogContent>
-                <TextField select label={translate('resources.project_producers.fields.project_id')} value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+                <TextField
+                    select
+                    label={translate('resources.project_farms.fields.project_id')}
+                    value={projectId}
+                    onChange={(event) => {
+                        setProjectId(event.target.value);
+                        setTicked(null);
+                    }}
+                >
                     {available.map((project) => (
-                        <MenuItem key={project.id} value={project.id}>
+                        <MenuItem key={project.id} value={String(project.id)}>
                             {project.code ? `${project.code} · ${project.name}` : project.name}
                         </MenuItem>
                     ))}
                 </TextField>
+                {projectId && (
+                    <Box sx={{ mb: 1.5 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary', mb: 0.5 }}>
+                            {translate('app.projects.enroll_farms_hint')}
+                        </Typography>
+                        {farms.map((farm) => {
+                            const taken = inProject.has(String(farm.id));
+                            return (
+                                <FormControlLabel
+                                    key={farm.id}
+                                    disabled={taken}
+                                    sx={{ display: 'flex', m: 0 }}
+                                    control={
+                                        <Checkbox
+                                            size="small"
+                                            checked={taken || picked.has(String(farm.id))}
+                                            onChange={() => {
+                                                const next = new Set(picked);
+                                                if (next.has(String(farm.id))) next.delete(String(farm.id));
+                                                else next.add(String(farm.id));
+                                                setTicked(next);
+                                            }}
+                                        />
+                                    }
+                                    label={
+                                        <Typography variant="body2">
+                                            <b>{farm.name}</b>
+                                            {taken ? ` · ${translate('app.projects.already_enrolled')}` : farm.city ? ` · ${farm.city}` : ''}
+                                        </Typography>
+                                    }
+                                />
+                            );
+                        })}
+                    </Box>
+                )}
                 <TextField
                     type="date"
-                    label={translate('resources.project_producers.fields.enrolled_on')}
+                    label={translate('resources.project_farms.fields.enrolled_on')}
                     value={date}
                     onChange={(event) => setDate(event.target.value)}
                     slotProps={{ inputLabel: { shrink: true } }}
                 />
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={onClose} color="inherit">
+                <Button onClick={onClose} color="inherit" disabled={saving}>
                     {translate('ra.action.cancel')}
                 </Button>
-                <Button variant="contained" disabled={!projectId || isPending} onClick={save}>
-                    {translate('app.projects.enroll')}
+                <Button variant="contained" disabled={!projectId || picked.size === 0 || saving} onClick={save}>
+                    {translate('app.projects.add_farms_count', { smart_count: Math.max(1, [...picked].filter((id) => !inProject.has(id)).length) })}
                 </Button>
             </DialogActions>
         </Dialog>
     );
 };
 
-/** The projects a producer takes part in, as cards; managers enroll them in another one. */
+/**
+ * The projects the producer's farms take part in, as cards with the farms in
+ * each; managers enroll farms in another project, or start a new one with them.
+ */
 export const ProducerProjectsPanel = () => {
     const producer = useRecordContext();
     const translate = useTranslate();
@@ -87,12 +170,17 @@ export const ProducerProjectsPanel = () => {
     const [locale] = useLocaleState();
     const [enrolling, setEnrolling] = useState(false);
     const { canAccess } = useCanAccess({ resource: 'projects', action: 'create' });
-    const { data: enrollments = [], isPending } = useGetList<Enrollment>(
-        'project_producers',
-        { filter: { producer_id: producer?.id }, pagination: { page: 1, perPage: 200 }, sort: { field: 'created_at', order: 'DESC' } },
+    const { data: enrollments = [], isPending, refetch } = useGetList<FarmEnrollment>(
+        'project_farms',
+        { filter: { producer_id: producer?.id }, pagination: { page: 1, perPage: 500 }, sort: { field: 'created_at', order: 'DESC' } },
         { enabled: Boolean(producer) },
     );
-    const ids = enrollments.map((enrollment) => enrollment.project_id);
+    const { data: farms = [] } = useGetList<FarmRow>(
+        'farms',
+        { filter: { producer_id: producer?.id }, pagination: { page: 1, perPage: 200 }, sort: { field: 'name', order: 'ASC' } },
+        { enabled: Boolean(producer) },
+    );
+    const ids = [...new Set(enrollments.map((enrollment) => enrollment.project_id))];
     const { data: projects = [] } = useGetMany<ProjectRecord>('projects', { ids }, { enabled: ids.length > 0 });
     if (!producer || isPending) return null;
 
@@ -102,11 +190,11 @@ export const ProducerProjectsPanel = () => {
             icon={<ProjectsIcon />}
             subtitle={translate('app.projects.of_producer_hint')}
             action={
-                canAccess ? (
+                canAccess && farms.length > 0 ? (
                     <Stack direction="row" gap={1}>
                         <Button
                             color="inherit"
-                            onClick={() => navigate('/projects/create', { state: { record: { producer_list: [{ producer_id: producer.id }] } } })}
+                            onClick={() => navigate('/projects/create', { state: { record: { farm_list: farms.map((farm) => ({ farm_id: String(farm.id) })) } } })}
                             sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
                         >
                             {translate('app.projects.add')}
@@ -118,27 +206,35 @@ export const ProducerProjectsPanel = () => {
                 ) : null
             }
         >
-            {enrollments.length === 0 ? (
+            {ids.length === 0 ? (
                 <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-                    {translate('app.projects.none_for_producer')}
+                    {translate(farms.length === 0 ? 'app.producer.no_farms' : 'app.projects.none_for_producer')}
                 </Typography>
             ) : (
                 <ProjectGrid>
-                    {enrollments.map((enrollment) => {
-                        const project = projects.find((entry) => entry.id === enrollment.project_id);
+                    {ids.map((projectId) => {
+                        const project = projects.find((entry) => String(entry.id) === projectId);
                         if (!project) return null;
+                        const rows = enrollments.filter((row) => row.project_id === projectId);
                         return (
                             <ProjectCard
-                                key={enrollment.id}
+                                key={projectId}
                                 project={project}
                                 extra={
-                                    <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-                                        <ToneChip color={ENROLLMENT_STATUS_COLORS[enrollment.status]} label={translate(`app.enrollment_status.${enrollment.status}`)} />
-                                        {enrollment.enrolled_on && (
-                                            <Typography variant="caption" color="text.secondary">
-                                                {translate('app.projects.enrolled_on', { date: formatCalendarDate(enrollment.enrolled_on, locale) })}
-                                            </Typography>
-                                        )}
+                                    <Stack gap={0.5}>
+                                        {rows.map((row) => (
+                                            <Stack key={row.id} direction="row" gap={1} alignItems="center" flexWrap="wrap">
+                                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                                    {row.farm?.name}
+                                                </Typography>
+                                                <ToneChip color={ENROLLMENT_STATUS_COLORS[row.status]} label={translate(`app.enrollment_status.${row.status}`)} />
+                                                {row.enrolled_on && (
+                                                    <Typography variant="caption" color="text.secondary">
+                                                        {translate('app.projects.enrolled_on', { date: formatCalendarDate(row.enrolled_on, locale) })}
+                                                    </Typography>
+                                                )}
+                                            </Stack>
+                                        ))}
                                     </Stack>
                                 }
                             />
@@ -148,10 +244,11 @@ export const ProducerProjectsPanel = () => {
             )}
             {enrolling && (
                 <EnrollDialog
-                    producerId={producer.id}
-                    enrolled={new Set(ids)}
+                    farms={farms}
+                    enrollments={enrollments}
                     onClose={() => {
                         setEnrolling(false);
+                        refetch();
                         refresh();
                     }}
                 />

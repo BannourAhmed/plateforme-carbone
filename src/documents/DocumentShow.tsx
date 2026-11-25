@@ -13,7 +13,9 @@ import {
     useRecordContext,
     useTranslate,
 } from 'react-admin';
+import { useWatch } from 'react-hook-form';
 import { Link } from 'react-router-dom';
+import { YearInput } from '../common/YearInput';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { FormGrid, IconTile, Info, InfoGrid } from '../common/SectionCard';
 import { DOCUMENT_CATEGORIES, choices } from '../domain';
@@ -21,7 +23,7 @@ import { FarmsIcon, NotesIcon, ProducersIcon } from '../icons';
 import { formatBytes, formatCalendarDate, formatDateTime } from '../lib/format';
 import { tokens } from '../theme';
 import { DocumentVersionsCard } from './DocumentVersions';
-import { FILE_KIND_COLORS, FileButtons, FileKindIcon, type DocumentRecord } from './fields';
+import { FILE_KIND_COLORS, FileButtons, FileKindIcon, YEARLY_CATEGORIES, type DocumentRecord } from './fields';
 import { useSignedUrl } from './storage';
 
 const DocumentTitle = () => {
@@ -83,6 +85,9 @@ const DetailsView = () => {
             <Info label="resources.documents.fields.document_date">
                 {record.document_date ? formatCalendarDate(record.document_date, locale) : null}
             </Info>
+            {(record.year != null || YEARLY_CATEGORIES.has(record.category)) && (
+                <Info label="resources.documents.fields.year">{record.year}</Info>
+            )}
             <Info label="resources.documents.fields.farm_id">{farm?.name}</Info>
             <Info label="resources.documents.fields.file_name">{record.file_name}</Info>
             <Info label="resources.documents.fields.size_bytes">
@@ -101,12 +106,14 @@ const DetailsView = () => {
 
 const DetailsForm = () => {
     const record = useRecordContext<DocumentRecord>();
+    const [category, year] = useWatch({ name: ['category', 'year'] });
     return (
         <>
             <TextInput source="title" validate={[required(), maxLength(200)]} />
             <FormGrid>
                 <SelectInput source="category" choices={choices(DOCUMENT_CATEGORIES, 'app.document_category')} validate={required()} />
                 <DateInput source="document_date" helperText="app.documents.date_hint" size="medium" />
+                {(year != null || YEARLY_CATEGORIES.has(category)) && <YearInput source="year" helperText="app.documents.year_hint" />}
             </FormGrid>
             <ReferenceInput source="farm_id" reference="farms" filter={{ producer_id: record?.producer_id }}>
                 <SelectInput optionText="name" emptyText="app.documents.no_farm" />

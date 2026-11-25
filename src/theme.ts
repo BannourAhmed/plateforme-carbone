@@ -199,6 +199,11 @@ export const buildTheme = (name: ThemeName): RaThemeOptions => {
             MuiDialogTitle: {
                 styleOverrides: { root: { fontWeight: 700, fontSize: 19 } },
             },
+            // MUI drops the content's top padding under a title, which clips the
+            // label resting on the border of a first-row field ("Année").
+            MuiDialogContent: {
+                styleOverrides: { root: { '.MuiDialogTitle-root + &': { paddingTop: 12 } } },
+            },
             MuiTableCell: {
                 styleOverrides: {
                     root: {

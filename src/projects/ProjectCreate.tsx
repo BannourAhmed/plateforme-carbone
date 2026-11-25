@@ -3,12 +3,13 @@ import { Create, Form, LinearProgress, useGetIdentity } from 'react-admin';
 import { FormFooter } from '../common/FormFooter';
 import { SectionCard } from '../common/SectionCard';
 import { DEFAULT_INCENTIVES } from '../domain';
-import { NotesIcon, PartnersIcon, ProducersIcon, ProgramIcon, ProjectsIcon } from '../icons';
-import { PartnerPicker, ProducerPicker, ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
+import { FarmsIcon, NotesIcon, PartnersIcon, ProgramIcon, ProjectsIcon } from '../icons';
+import { FarmPicker, PartnerPicker, ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
 
-// A project is created with its partners and producers in one go (the data
+// A project is created with its partners and farms in one go (the data
 // provider calls public.create_project); the database refuses it without
-// at least one of each. The incentives start from the program's guide.
+// at least one of each. Farms are picked producer by producer. The
+// incentives start from the program's guide.
 export const ProjectCreate = () => {
     const { identity, isPending } = useGetIdentity();
     if (isPending) return <LinearProgress />;
@@ -26,7 +27,7 @@ export const ProjectCreate = () => {
                     adoption_incentive: DEFAULT_INCENTIVES.adoption,
                     performance_incentive: DEFAULT_INCENTIVES.performance,
                     partner_list: [],
-                    producer_list: [],
+                    farm_list: [],
                 }}
             >
                 <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start' }}>
@@ -36,8 +37,8 @@ export const ProjectCreate = () => {
                     <SectionCard title="app.tabs.partners" icon={<PartnersIcon />}>
                         <PartnerPicker />
                     </SectionCard>
-                    <SectionCard title="app.tabs.producers" icon={<ProducersIcon />}>
-                        <ProducerPicker />
+                    <SectionCard title="app.tabs.farms" icon={<FarmsIcon />}>
+                        <FarmPicker />
                     </SectionCard>
                     <SectionCard title="app.projects.incentives" icon={<ProgramIcon />}>
                         <ProjectIncentiveInputs />

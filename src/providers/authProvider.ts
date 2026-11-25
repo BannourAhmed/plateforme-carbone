@@ -76,14 +76,16 @@ export const authProvider: AuthProvider = {
         }
         if (
             [
-                'farms', 'livestock_inventories', 'farm_inputs', 'documents', 'document_versions',
+                'producer_contacts', 'farms', 'livestock_inventories', 'farm_inputs', 'documents', 'document_versions',
                 'farm_practices', 'farm_practice_years', 'farm_practice_notes', 'farm_carbon_assessments',
             ].includes(resource)
         ) {
             return canWriteProducers(permissions);
         }
         if (resource === 'partners') return permissions.includes('partners.manage');
-        if (['projects', 'project_partners', 'project_producers'].includes(resource)) return permissions.includes('projects.manage');
+        if (['projects', 'project_partners', 'project_farms'].includes(resource)) return permissions.includes('projects.manage');
+        // Handing a farm over takes both producers; the database checks it, this only shows the buttons.
+        if (resource === 'farm_transfers') return canWriteProducers(permissions);
         // The practice catalogue: admins (settings.manage).
         if (resource === 'practices') return permissions.includes('settings.manage');
         // Who may change a given event is decided by the database (creator,

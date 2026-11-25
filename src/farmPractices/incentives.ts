@@ -81,6 +81,13 @@ export const farmIncentives = (practices: FarmPractice[], project: ProjectIncent
     };
 };
 
+/** A practice's follow-up of one year, if entered. */
+export const practiceYear = (practice: FarmPractice, year: number) => (practice.years ?? []).find((row) => row.year === year);
+
+/** The adoption incentive's eligibility for a year; NA before the practice was in place. */
+export const eligibilityOf = (practice: FarmPractice, year: number): EligibilityState | null =>
+    practiceYear(practice, year)?.adoption_eligible ?? (practice.implemented_year != null && year < practice.implemented_year ? 'na' : null);
+
 /** All practices' totals, eligible or not (what the sheet's total row shows). */
 export const practiceTotals = (practices: FarmPractice[]) => {
     const estimated = practices.reduce((sum, practice) => sum + estimatedTotal(practice), 0);

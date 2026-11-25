@@ -1,4 +1,5 @@
-import { Autocomplete, Box, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import { useMemo, useState } from 'react';
+import { Autocomplete, Box, Checkbox, FormControlLabel, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import {
     DateInput,
@@ -7,7 +8,6 @@ import {
     SelectInput,
     TextInput,
     maxLength,
-    maxValue,
     minValue,
     required,
     useGetList,
@@ -16,6 +16,7 @@ import {
 } from 'react-admin';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid } from '../common/SectionCard';
+import { YearInput } from '../common/YearInput';
 import { PROJECT_STATUSES, choices, type PartnerType } from '../domain';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
@@ -38,7 +39,7 @@ export const ProjectGeneralInputs = () => (
             <DateInput source="end_date" validate={endAfterStart} size="medium" />
         </FormGrid>
         <FormGrid columns={3}>
-            <DecimalInput source="reference_year" integer validate={[minValue(1990), maxValue(2100)]} />
+            <YearInput source="reference_year" />
         </FormGrid>
     </>
 );
@@ -67,9 +68,10 @@ export const ProjectDescriptionInputs = () => (
 
 type PartnerOption = PartnerLike & { partner_types: PartnerType[]; city: string | null; status: string };
 type ProducerOption = { id: string; organization_id: string; display_name: string; avatar_path: string | null; city: string | null; status: string };
+type FarmOption = { id: string; producer_id: string; name: string; city: string | null };
 
 export type PartnerPick = { partner_id: string; roles: PartnerType[] };
-export type ProducerPick = { producer_id: string; enrolled_on?: string | null };
+export type FarmPick = { farm_id: string; enrolled_on?: string | null };
 
 const atLeastOne = (message: string) => (value: unknown) => (Array.isArray(value) && value.length > 0 ? undefined : message);
 
@@ -77,7 +79,7 @@ const atLeastOne = (message: string) => (value: unknown) => (Array.isArray(value
  * The project's partners: pick them, then tick what each does in the project
  * (several roles at once; the types on its profile come ticked). At least one.
  */
-export const PartnerPicker = ({ source = 'partner_list' }: { source?: string }) => {
+export const PartnerPicker = ({ source = 'partner_list', exclude }: { source?: string; /** Partners already in the project. */ exclude?: Set<string> }) => {
     const translate = useTranslate();
     const { field, fieldState, isRequired } = useInput({ source, validate: atLeastOne('app.projects.need_partner'), defaultValue: [] });
     const { data: partners = [] } = useGetList<PartnerOption>('partners', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'name', order: 'ASC' } });
@@ -89,7 +91,10 @@ export const PartnerPicker = ({ source = 'partner_list' }: { source?: string }) 
         <Box sx={{ mb: 1 }}>
             <Autocomplete
                 multiple
-                options={partners.filter((partner) => partner.status === 'active' || picks.some((pick) => pick.partner_id === partner.id))}
+                options={partners.filter(
+                    (partner) =>
+                        !exclude?.has(String(partner.id)) && (partner.status === 'active' || picks.some((pick) => pick.partner_id === partner.id)),
+                )}
                 value={selected}
                 getOptionLabel={(partner) => partner.name}
                 isOptionEqualToValue={(option, value) => option.id === value.id}
@@ -164,75 +169,162 @@ export const PartnerPicker = ({ source = 'partner_list' }: { source?: string }) 
     );
 };
 
-/** The project's producers, with their pictures. At least one. */
-export const ProducerPicker = ({ source = 'producer_list' }: { source?: string }) => {
+/** Farm names without accents or case, to match what is typed. */
+const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/**
+ * The project's farms, chosen producer by producer: pick a producer (or type
+ * one of their farms' names), and their farms come ticked; untick those that
+ * do not take part. Farms already in the project (`exclude`) are shown, not
+ * offered. At least one farm.
+ */
+export const FarmPicker = ({ source = 'farm_list', exclude }: { source?: string; /** Farms already in the project. */ exclude?: Set<string> }) => {
     const translate = useTranslate();
-    const { field, fieldState, isRequired } = useInput({ source, validate: atLeastOne('app.projects.need_producer'), defaultValue: [] });
+    const { field, fieldState, isRequired } = useInput({ source, validate: atLeastOne('app.projects.need_farm'), defaultValue: [] });
     const { data: producers = [] } = useGetList<ProducerOption>('producers', {
         pagination: { page: 1, perPage: 2000 },
         sort: { field: 'display_name', order: 'ASC' },
     });
-    const picks: ProducerPick[] = Array.isArray(field.value) ? field.value : [];
+    const { data: farms = [] } = useGetList<FarmOption>('farms', { pagination: { page: 1, perPage: 5000 }, sort: { field: 'name', order: 'ASC' } });
+    const picks: FarmPick[] = Array.isArray(field.value) ? field.value : [];
+    const ticked = new Set(picks.map((pick) => pick.farm_id));
+
+    const farmsOf = useMemo(() => {
+        const byProducer = new Map<string, FarmOption[]>();
+        for (const farm of farms) byProducer.set(farm.producer_id, [...(byProducer.get(farm.producer_id) ?? []), farm]);
+        return byProducer;
+    }, [farms]);
+    const isFree = (farm: FarmOption) => !exclude?.has(String(farm.id));
+    const freeFarms = (producerId: string) => (farmsOf.get(producerId) ?? []).filter(isFree);
+
+    // The producers chosen, in the order they were picked; those whose farms
+    // came ticked from elsewhere (a producer's page) follow.
+    const [order, setOrder] = useState<string[]>([]);
+    const farmProducer = new Map(farms.map((farm) => [String(farm.id), farm.producer_id]));
+    const fromPicks = [...new Set(picks.map((pick) => farmProducer.get(pick.farm_id)).filter((id): id is string => Boolean(id)))];
+    const chosenIds = [...order, ...fromPicks.filter((id) => !order.includes(id))];
     const byId = new Map(producers.map((producer) => [String(producer.id), producer]));
-    const selected = picks.map((pick) => byId.get(pick.producer_id)).filter((producer): producer is ProducerOption => Boolean(producer));
+    const chosen = chosenIds.map((id) => byId.get(id)).filter((producer): producer is ProducerOption => Boolean(producer));
+
+    const setTicked = (next: Set<string>) =>
+        field.onChange([...next].map((farmId) => picks.find((pick) => pick.farm_id === farmId) ?? { farm_id: farmId }));
+    const choose = (value: ProducerOption[]) => {
+        const ids = value.map((producer) => String(producer.id));
+        const next = new Set([...ticked].filter((farmId) => ids.includes(farmProducer.get(farmId) ?? '')));
+        for (const id of ids.filter((id) => !chosenIds.includes(id))) for (const farm of freeFarms(id)) next.add(String(farm.id));
+        setOrder(ids);
+        setTicked(next);
+    };
+    const toggle = (farmId: string) => {
+        const next = new Set(ticked);
+        if (next.has(farmId)) next.delete(farmId);
+        else next.add(farmId);
+        setTicked(next);
+    };
 
     return (
-        <Autocomplete
-            multiple
-            options={producers}
-            value={selected}
-            getOptionLabel={(producer) => producer.display_name}
-            isOptionEqualToValue={(option, value) => option.id === value.id}
-            onChange={(_event, value) =>
-                field.onChange(value.map((producer) => picks.find((pick) => pick.producer_id === producer.id) ?? { producer_id: String(producer.id) }))
-            }
-            renderOption={({ key, ...props }, producer) => (
-                <li key={key} {...props}>
-                    <Stack direction="row" gap={1.25} alignItems="center">
-                        <ProducerAvatar producer={producer as never} size={30} />
-                        <Box>
-                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                {producer.display_name}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                                {[translate(`app.status.${producer.status}`), producer.city].filter(Boolean).join(' · ')}
-                            </Typography>
-                        </Box>
-                    </Stack>
-                </li>
-            )}
-            renderTags={(value, getTagProps) =>
-                value.map((producer, index) => {
-                    const { key, ...tagProps } = getTagProps({ index });
+        <Box sx={{ mb: 1 }}>
+            <Autocomplete
+                multiple
+                options={producers}
+                value={chosen}
+                getOptionLabel={(producer) => producer.display_name}
+                isOptionEqualToValue={(option, value) => option.id === value.id}
+                getOptionDisabled={(producer) => freeFarms(String(producer.id)).length === 0}
+                filterOptions={(options, { inputValue }) => {
+                    const term = fold(inputValue.trim());
+                    if (!term) return options;
+                    return options.filter(
+                        (producer) =>
+                            fold(producer.display_name).includes(term) ||
+                            (farmsOf.get(String(producer.id)) ?? []).some((farm) => fold(farm.name).includes(term)),
+                    );
+                }}
+                onChange={(_event, value) => choose(value)}
+                renderOption={({ key, ...props }, producer) => {
+                    const own = farmsOf.get(String(producer.id)) ?? [];
                     return (
-                        <Box key={key} component="span" sx={{ display: 'inline-flex' }}>
-                            <Stack
-                                direction="row"
-                                alignItems="center"
-                                gap={0.75}
-                                sx={{ m: 0.25, pl: 0.4, pr: 0.5, py: 0.3, borderRadius: 999, bgcolor: tokens.surfaceSunken }}
-                            >
-                                <ProducerAvatar producer={producer as never} size={24} />
-                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                    {producer.display_name}
-                                </Typography>
-                                <IconButton size="small" onClick={tagProps.onDelete} aria-label={translate('app.projects.remove')} sx={{ p: 0.25 }}>
-                                    <CloseIcon sx={{ fontSize: 16 }} />
-                                </IconButton>
+                        <li key={key} {...props}>
+                            <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                                <ProducerAvatar producer={producer as never} size={30} />
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                        {producer.display_name}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary" component="p" noWrap>
+                                        {own.length === 0
+                                            ? translate('app.projects.no_farm')
+                                            : freeFarms(String(producer.id)).length === 0
+                                              ? translate('app.projects.all_enrolled')
+                                              : own.map((farm) => farm.name).join(' · ')}
+                                    </Typography>
+                                </Box>
                             </Stack>
+                        </li>
+                    );
+                }}
+                renderTags={() => null}
+                renderInput={(params) => (
+                    <TextField
+                        {...params}
+                        label={<FieldTitle label="app.projects.pick_farms" isRequired={isRequired} />}
+                        error={fieldState.invalid && (fieldState.isTouched || fieldState.isDirty)}
+                        helperText={<InputHelperText error={fieldState.error?.message} helperText="app.projects.pick_farms_hint" />}
+                        onBlur={field.onBlur}
+                    />
+                )}
+            />
+            <Stack gap={1} sx={{ mt: 1 }}>
+                {chosen.map((producer) => {
+                    const own = farmsOf.get(String(producer.id)) ?? [];
+                    return (
+                        <Box key={producer.id} sx={{ p: 1.5, borderRadius: 2.5, border: `1px solid ${tokens.divider}`, bgcolor: tokens.surface }}>
+                            <Stack direction="row" gap={1.25} alignItems="center">
+                                <ProducerAvatar producer={producer as never} size={36} />
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <Typography sx={{ fontWeight: 700 }} noWrap>
+                                        {producer.display_name}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary">
+                                        {translate('app.projects.farms_ticked', {
+                                            smart_count: own.filter((farm) => ticked.has(String(farm.id))).length,
+                                            total: own.length,
+                                        })}
+                                    </Typography>
+                                </Box>
+                                <Tooltip title={translate('app.projects.remove')}>
+                                    <IconButton size="small" onClick={() => choose(chosen.filter((entry) => entry.id !== producer.id))}>
+                                        <CloseIcon fontSize="small" />
+                                    </IconButton>
+                                </Tooltip>
+                            </Stack>
+                            <Box sx={{ mt: 1, display: 'grid', gap: 0.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))' }}>
+                                {own.map((farm) => {
+                                    const taken = !isFree(farm);
+                                    return (
+                                        <FormControlLabel
+                                            key={farm.id}
+                                            disabled={taken}
+                                            control={<Checkbox size="small" checked={taken || ticked.has(String(farm.id))} onChange={() => toggle(String(farm.id))} />}
+                                            label={
+                                                <Box sx={{ minWidth: 0 }}>
+                                                    <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+                                                        {farm.name}
+                                                    </Typography>
+                                                    <Typography variant="caption" color="text.secondary" component="p" noWrap>
+                                                        {taken ? translate('app.projects.already_enrolled') : farm.city || ''}
+                                                    </Typography>
+                                                </Box>
+                                            }
+                                            sx={{ m: 0, minWidth: 0, '& .MuiFormControlLabel-label': { minWidth: 0 } }}
+                                        />
+                                    );
+                                })}
+                            </Box>
                         </Box>
                     );
-                })
-            }
-            renderInput={(params) => (
-                <TextField
-                    {...params}
-                    label={<FieldTitle label="app.projects.pick_producers" isRequired={isRequired} />}
-                    error={fieldState.invalid && (fieldState.isTouched || fieldState.isDirty)}
-                    helperText={<InputHelperText error={fieldState.error?.message} helperText="app.projects.pick_producers_hint" />}
-                    onBlur={field.onBlur}
-                />
-            )}
-        />
+                })}
+            </Stack>
+        </Box>
     );
 };

@@ -1,24 +1,31 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState } from 'react';
 import {
-    Autocomplete,
     Box,
     Button,
+    Chip,
+    CircularProgress,
     Dialog,
     DialogActions,
     DialogContent,
     DialogTitle,
     IconButton,
-    MenuItem,
     Stack,
-    TextField,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableRow,
     Tooltip,
-    Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CloseIcon from '@mui/icons-material/Close';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import { useFormState, useWatch } from 'react-hook-form';
 import {
+    DateInput,
+    Form,
     useCanAccess,
-    useCreate,
+    useDataProvider,
     useDelete,
     useGetList,
     useLocaleState,
@@ -26,20 +33,23 @@ import {
     useRecordContext,
     useRefresh,
     useTranslate,
-    useUpdate,
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { Col, Faint, HeadLabel, TableFrame } from '../common/DataTable';
 import { SectionCard } from '../common/SectionCard';
-import { ToneChip } from '../common/fields';
-import { ENROLLMENT_STATUS_COLORS, ENROLLMENT_STATUSES, type EnrollmentStatus, type PartnerType } from '../domain';
-import { PartnersIcon, ProducersIcon } from '../icons';
+import { PRODUCTION_EMOJI, TRANSFER_REASON_EMOJI, type PartnerType } from '../domain';
+import { FarmsIcon, PartnersIcon } from '../icons';
 import { formatCalendarDate } from '../lib/format';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
-import { tokens } from '../theme';
-import { RoleChips, RolePicker, SavedRolePicker, rolesInOrder, rolesOf } from './PartnerRoles';
+import { localToday } from '../program/FarmProjectsCard';
+import { EnrollmentStatusCell } from '../program/EnrollmentStatus';
+import { handoversDuring, type FarmEnrollment } from '../program/useFarmProjects';
+import { areaTint, tint, tokens } from '../theme';
+import { RoleChips, SavedRolePicker, rolesOf } from './PartnerRoles';
 import type { ProjectRecord } from './ProjectCard';
+import { FarmPicker, PartnerPicker, type FarmPick, type PartnerPick } from './ProjectForm';
 
 type PartnerRow = RaRecord & {
     project_id: string;
@@ -47,135 +57,120 @@ type PartnerRow = RaRecord & {
     roles?: PartnerType[];
     partner: (PartnerLike & { partner_types: PartnerType[]; city: string | null; status: string }) | null;
 };
-type ProducerRow = RaRecord & {
-    project_id: string;
-    producer_id: string;
-    status: EnrollmentStatus;
-    enrolled_on: string | null;
-    producer: { id: string; organization_id: string; display_name: string; avatar_path: string | null; city: string | null; region: string | null } | null;
-};
-type PartnerOption = PartnerLike & { partner_types: PartnerType[]; status: string };
-type ProducerOption = { id: string; organization_id: string; display_name: string; avatar_path: string | null; city: string | null };
 
 const useFailed = () => {
     const notify = useNotify();
     return (error: unknown) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
 };
 
-const Row = ({ children }: { children: ReactNode }) => (
-    <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        gap={1.25}
-        alignItems={{ sm: 'center' }}
-        sx={{ p: 1.5, borderRadius: 3, border: `1px solid ${tokens.divider}`, bgcolor: 'background.paper' }}
-    >
-        {children}
-    </Stack>
-);
+/** A name in a table that opens its record. */
+const nameLink = {
+    display: 'block',
+    fontWeight: 600,
+    color: 'text.primary',
+    textDecoration: 'none',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    '&:hover': { textDecoration: 'underline' },
+} as const;
 
+const secondLine = { fontSize: 12.5, fontWeight: 400, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
+
+/** Partners are added several at a time, each with its roles (its profile's types come ticked). */
 const AddPartnerDialog = ({ project, taken, onClose }: { project: ProjectRecord; taken: Set<string>; onClose: () => void }) => {
     const translate = useTranslate();
-    const [create, { isPending }] = useCreate();
+    const dataProvider = useDataProvider();
+    const notify = useNotify();
     const failed = useFailed();
-    const [picked, setPicked] = useState<PartnerOption | null>(null);
-    const [roles, setRoles] = useState<PartnerType[]>([]);
-    const { data: partners = [] } = useGetList<PartnerOption>('partners', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'name', order: 'ASC' } });
-    const options = partners.filter((partner) => !taken.has(String(partner.id)) && partner.status === 'active');
+    const [start, setStart] = useState<{ round: number; picks: PartnerPick[] }>({ round: 0, picks: [] });
+
+    const handleSubmit = async (values: Record<string, unknown>) => {
+        const picks = (values.partner_list as PartnerPick[] | undefined) ?? [];
+        const left: PartnerPick[] = [];
+        let error: unknown = null;
+        for (const pick of picks) {
+            try {
+                await dataProvider.create('project_partners', { data: { project_id: project.id, partner_id: pick.partner_id, roles: pick.roles } });
+            } catch (caught) {
+                left.push(pick);
+                error = caught;
+            }
+        }
+        if (left.length === 0) {
+            notify('app.projects.partners_added', { type: 'success', messageArgs: { smart_count: picks.length } });
+            onClose();
+            return;
+        }
+        failed(error);
+        setStart((current) => ({ round: current.round + 1, picks: left }));
+    };
+
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-            <DialogTitle>{translate('app.projects.add_partner')}</DialogTitle>
-            <DialogContent>
-                <Autocomplete
-                    options={options}
-                    value={picked}
-                    getOptionLabel={(partner) => partner.name}
-                    isOptionEqualToValue={(option, value) => option.id === value.id}
-                    onChange={(_event, value) => {
-                        setPicked(value);
-                        setRoles(rolesInOrder(value?.partner_types));
-                    }}
-                    renderOption={({ key, ...props }, partner) => (
-                        <li key={key} {...props}>
-                            <Stack direction="row" gap={1.25} alignItems="center">
-                                <PartnerLogo partner={partner} size={28} />
-                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                    {partner.name}
-                                </Typography>
-                            </Stack>
-                        </li>
-                    )}
-                    renderInput={(params) => <TextField {...params} label={translate('resources.project_partners.fields.partner_id')} />}
-                />
-                {picked && <RolePicker value={roles} onChange={setRoles} sx={{ mt: 1 }} />}
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={onClose} color="inherit">
-                    {translate('ra.action.cancel')}
-                </Button>
-                <Button
-                    variant="contained"
-                    disabled={!picked || isPending}
-                    onClick={() =>
-                        create(
-                            'project_partners',
-                            { data: { project_id: project.id, partner_id: picked?.id, roles } },
-                            { onSuccess: onClose, onError: failed },
-                        )
-                    }
-                >
-                    {translate('ra.action.add')}
-                </Button>
-            </DialogActions>
+            <Form key={start.round} record={{ partner_list: start.picks }} onSubmit={handleSubmit}>
+                <DialogTitle>{translate('app.projects.add_partner')}</DialogTitle>
+                <DialogContent>
+                    <PartnerPicker exclude={taken} />
+                </DialogContent>
+                <MembersActions source="partner_list" label="app.projects.add_partners_count" onClose={onClose} />
+            </Form>
         </Dialog>
     );
 };
 
-/** A partner of the project: who it is (a link to its page), and what it does in the project. */
-const ProjectPartnerItem = ({ row, editable, onRemove }: { row: PartnerRow; editable: boolean; onRemove: () => void }) => {
+/** Cancel, and a button that says how many will be added. */
+const MembersActions = ({ source, label, onClose }: { source: string; label: string; onClose: () => void }) => {
     const translate = useTranslate();
-    const who = (
-        <Stack direction="row" gap={1.25} alignItems="center" sx={{ flex: 1, minWidth: 0 }} component={Link} to={`/partners/${row.partner_id}/show`} style={{ color: 'inherit', textDecoration: 'none' }}>
-            {row.partner && <PartnerLogo partner={row.partner} size={44} />}
-            <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 800 }} noWrap>
-                    {row.partner?.name}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap component="p">
-                    {(row.partner?.partner_types ?? []).map((type) => translate(`app.partner_type.${type}`)).join(' · ') || row.partner?.city || ''}
-                </Typography>
-            </Box>
-        </Stack>
-    );
-    if (!editable) {
-        return (
-            <Row>
-                {who}
-                <RoleChips roles={rolesOf(row)} />
-            </Row>
-        );
-    }
+    const { isSubmitting } = useFormState();
+    const picks: unknown[] = useWatch({ name: source }) ?? [];
     return (
-        <Box sx={{ p: 1.5, borderRadius: 3, border: `1px solid ${tokens.divider}`, bgcolor: 'background.paper' }}>
-            <Stack direction="row" gap={1} alignItems="center">
-                {who}
-                <Tooltip title={translate('app.projects.remove')}>
-                    <IconButton onClick={onRemove}>
-                        <CloseIcon />
-                    </IconButton>
-                </Tooltip>
-            </Stack>
-            <SavedRolePicker row={row} sx={{ mt: 1.25 }} />
-        </Box>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button onClick={onClose} color="inherit" disabled={isSubmitting}>
+                {translate('ra.action.cancel')}
+            </Button>
+            <Button
+                type="submit"
+                variant="contained"
+                disabled={isSubmitting || picks.length === 0}
+                startIcon={isSubmitting ? <CircularProgress size={16} color="inherit" /> : undefined}
+            >
+                {translate(label, { smart_count: Math.max(picks.length, 1) })}
+            </Button>
+        </DialogActions>
     );
 };
 
-/** The project's partners, their roles, and (for managers) adding and removing them. */
+/** A partner, as the first cell of its line: its logo, its name (a link to its page) and what it is. */
+const PartnerCell = ({ row }: { row: PartnerRow }) => {
+    const translate = useTranslate();
+    return (
+        <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+            {row.partner && <PartnerLogo partner={row.partner} size={32} />}
+            <Box sx={{ minWidth: 0 }}>
+                <Box component={Link} to={`/partners/${row.partner_id}/show`} sx={nameLink}>
+                    {row.partner?.name}
+                </Box>
+                <Box sx={secondLine}>
+                    {(row.partner?.partner_types ?? []).map((type) => translate(`app.partner_type.${type}`)).join(' · ') || row.partner?.city || ''}
+                </Box>
+            </Box>
+        </Stack>
+    );
+};
+
+/**
+ * The project's partners as a table: who, and only the roles they have in the
+ * project. Managers change a partner's roles in its line (saved as they are
+ * ticked), add partners and remove them.
+ */
 export const ProjectPartnersPanel = () => {
     const project = useRecordContext<ProjectRecord>();
     const translate = useTranslate();
     const refresh = useRefresh();
     const failed = useFailed();
     const [adding, setAdding] = useState(false);
+    const [editingId, setEditingId] = useState<RaRecord['id'] | null>(null);
     const [remove] = useDelete();
     const { canAccess } = useCanAccess({ resource: 'project_partners', action: 'edit' });
     const { data: rows = [], refetch } = useGetList<PartnerRow>(
@@ -184,6 +179,7 @@ export const ProjectPartnersPanel = () => {
         { enabled: Boolean(project) },
     );
     if (!project) return null;
+    const editable = canAccess === true;
     const changed = () => {
         refetch();
         refresh();
@@ -194,26 +190,98 @@ export const ProjectPartnersPanel = () => {
             title="app.tabs.partners"
             icon={<PartnersIcon />}
             action={
-                canAccess ? (
+                editable ? (
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAdding(true)}>
                         {translate('app.projects.add_partner')}
                     </Button>
                 ) : null
             }
         >
-            <Stack gap={1}>
-                {rows.map((row) => (
-                    <ProjectPartnerItem
-                        key={row.id}
-                        row={row}
-                        editable={canAccess === true}
-                        onRemove={() => {
-                            if (!window.confirm(translate('app.projects.confirm_remove_partner', { name: row.partner?.name ?? '' }))) return;
-                            remove('project_partners', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
-                        }}
-                    />
-                ))}
-            </Stack>
+            <TableFrame minWidth={520}>
+                <colgroup>
+                    <Col />
+                    <Col width="55%" />
+                    {editable && <Col width={104} />}
+                </colgroup>
+                <TableHead>
+                    <TableRow>
+                        <TableCell className="pinned">
+                            <HeadLabel label={translate('resources.project_partners.fields.partner_id')} />
+                        </TableCell>
+                        <TableCell>
+                            <HeadLabel label={translate('app.projects.roles')} />
+                        </TableCell>
+                        {editable && <TableCell />}
+                    </TableRow>
+                </TableHead>
+                <TableBody>
+                    {rows.map((row) => {
+                        const editing = editable && editingId === row.id;
+                        const name = row.partner?.name ?? '';
+                        return (
+                            <TableRow key={row.id} sx={{ bgcolor: editing ? tokens.surface : 'background.paper', verticalAlign: editing ? 'top' : 'middle' }}>
+                                <TableCell className="pinned">
+                                    <PartnerCell row={row} />
+                                </TableCell>
+                                <TableCell>{editing ? <SavedRolePicker row={row} /> : <RoleChips roles={rolesOf(row)} />}</TableCell>
+                                {editable && (
+                                    <TableCell sx={{ px: '6px !important', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                        {editing ? (
+                                            <Button
+                                                size="small"
+                                                variant="outlined"
+                                                onClick={() => {
+                                                    setEditingId(null);
+                                                    changed();
+                                                }}
+                                            >
+                                                {translate('app.projects.roles_done')}
+                                            </Button>
+                                        ) : (
+                                            <>
+                                                <Tooltip title={translate('app.projects.edit_roles')}>
+                                                    <IconButton
+                                                        size="small"
+                                                        aria-label={`${translate('app.projects.edit_roles')} · ${name}`}
+                                                        onClick={() => setEditingId(row.id)}
+                                                        sx={{ color: 'text.secondary' }}
+                                                    >
+                                                        <EditOutlinedIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                                <Tooltip title={translate('app.projects.remove')}>
+                                                    <IconButton
+                                                        size="small"
+                                                        aria-label={`${translate('app.projects.remove')} · ${name}`}
+                                                        onClick={() => {
+                                                            if (!window.confirm(translate('app.projects.confirm_remove_partner', { name }))) return;
+                                                            remove(
+                                                                'project_partners',
+                                                                { id: row.id, previousData: row },
+                                                                { mutationMode: 'pessimistic', onSuccess: changed, onError: failed },
+                                                            );
+                                                        }}
+                                                        sx={{ color: 'text.secondary' }}
+                                                    >
+                                                        <CloseIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </>
+                                        )}
+                                    </TableCell>
+                                )}
+                            </TableRow>
+                        );
+                    })}
+                    {rows.length === 0 && (
+                        <TableRow>
+                            <TableCell colSpan={editable ? 3 : 2} sx={{ textAlign: 'center' }}>
+                                <Faint />
+                            </TableCell>
+                        </TableRow>
+                    )}
+                </TableBody>
+            </TableFrame>
             {adding && (
                 <AddPartnerDialog
                     project={project}
@@ -228,168 +296,245 @@ export const ProjectPartnersPanel = () => {
     );
 };
 
-const AddProducerDialog = ({ project, taken, onClose }: { project: ProjectRecord; taken: Set<string>; onClose: () => void }) => {
+/** Farms are enrolled several at a time, producer by producer, all on the same date. */
+const AddFarmsDialog = ({ project, taken, onClose }: { project: ProjectRecord; taken: Set<string>; onClose: () => void }) => {
     const translate = useTranslate();
-    const [create, { isPending }] = useCreate();
+    const dataProvider = useDataProvider();
+    const notify = useNotify();
     const failed = useFailed();
-    const [picked, setPicked] = useState<ProducerOption | null>(null);
-    const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-    const { data: producers = [] } = useGetList<ProducerOption>('producers', { pagination: { page: 1, perPage: 2000 }, sort: { field: 'display_name', order: 'ASC' } });
+    const [start, setStart] = useState<{ round: number; picks: FarmPick[]; date: string | null }>({
+        round: 0,
+        picks: [],
+        date: localToday(),
+    });
+
+    const handleSubmit = async (values: Record<string, unknown>) => {
+        const picks = (values.farm_list as FarmPick[] | undefined) ?? [];
+        const date = (values.enrolled_on as string | null | undefined) || null;
+        const left: FarmPick[] = [];
+        let error: unknown = null;
+        for (const pick of picks) {
+            try {
+                await dataProvider.create('project_farms', { data: { project_id: project.id, farm_id: pick.farm_id, enrolled_on: date } });
+            } catch (caught) {
+                left.push(pick);
+                error = caught;
+            }
+        }
+        if (left.length === 0) {
+            notify('app.projects.farms_added', { type: 'success', messageArgs: { smart_count: picks.length } });
+            onClose();
+            return;
+        }
+        failed(error);
+        setStart((current) => ({ round: current.round + 1, picks: left, date }));
+    };
+
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-            <DialogTitle>{translate('app.projects.add_producer')}</DialogTitle>
-            <DialogContent>
-                <Autocomplete
-                    options={producers.filter((producer) => !taken.has(producer.id))}
-                    value={picked}
-                    getOptionLabel={(producer) => producer.display_name}
-                    isOptionEqualToValue={(option, value) => option.id === value.id}
-                    onChange={(_event, value) => setPicked(value)}
-                    renderOption={({ key, ...props }, producer) => (
-                        <li key={key} {...props}>
-                            <Stack direction="row" gap={1.25} alignItems="center">
-                                <ProducerAvatar producer={producer as never} size={28} />
-                                <Box>
-                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                        {producer.display_name}
-                                    </Typography>
-                                    {producer.city && (
-                                        <Typography variant="caption" color="text.secondary">
-                                            {producer.city}
-                                        </Typography>
-                                    )}
-                                </Box>
-                            </Stack>
-                        </li>
-                    )}
-                    renderInput={(params) => <TextField {...params} label={translate('resources.project_producers.fields.producer_id')} />}
-                />
-                <TextField
-                    type="date"
-                    label={translate('resources.project_producers.fields.enrolled_on')}
-                    value={date}
-                    onChange={(event) => setDate(event.target.value)}
-                    slotProps={{ inputLabel: { shrink: true } }}
-                />
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={onClose} color="inherit">
-                    {translate('ra.action.cancel')}
-                </Button>
-                <Button
-                    variant="contained"
-                    disabled={!picked || isPending}
-                    onClick={() =>
-                        create(
-                            'project_producers',
-                            { data: { project_id: project.id, producer_id: picked?.id, enrolled_on: date || null } },
-                            { onSuccess: onClose, onError: failed },
-                        )
-                    }
-                >
-                    {translate('app.projects.add_producer')}
-                </Button>
-            </DialogActions>
+            <Form key={start.round} record={{ farm_list: start.picks, enrolled_on: start.date }} onSubmit={handleSubmit}>
+                <DialogTitle>{translate('app.projects.add_farms')}</DialogTitle>
+                <DialogContent>
+                    <FarmPicker exclude={taken} />
+                    <DateInput
+                        source="enrolled_on"
+                        label="resources.project_farms.fields.enrolled_on"
+                        helperText="app.projects.enrolled_on_all"
+                        size="medium"
+                    />
+                </DialogContent>
+                <MembersActions source="farm_list" label="app.projects.add_farms_count" onClose={onClose} />
+            </Form>
         </Dialog>
     );
 };
 
-/** Who is enrolled, since when, and where they stand. */
-export const ProjectProducersPanel = () => {
+/** "Reprise de … le …": each handover since the farm joined the project, the latest last. */
+export const HandoverChips = ({ enrollment }: { enrollment: Pick<FarmEnrollment, 'enrolled_on' | 'farm'> }) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const handovers = handoversDuring(enrollment);
+    if (handovers.length === 0) return null;
+    return (
+        <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 0.5 }}>
+            {handovers.map((handover) => (
+                <Tooltip key={handover.id} title={handover.reason ? translate(`app.transfer_reason.${handover.reason}`) : ''}>
+                    <Chip
+                        size="small"
+                        variant="outlined"
+                        label={`${handover.reason ? `${TRANSFER_REASON_EMOJI[handover.reason]} ` : '🔁 '}${translate('app.farm.taken_over_from', {
+                            name: handover.from_name,
+                            date: formatCalendarDate(handover.transferred_on, locale),
+                        })}`}
+                    />
+                </Tooltip>
+            ))}
+        </Stack>
+    );
+};
+
+/** An enrolled farm, as the first cell of its line: what it raises, its name (a link), where, and its handovers during the project. */
+const FarmCell = ({ row }: { row: FarmEnrollment }) => {
+    const first = row.farm?.production_types?.[0] as keyof typeof PRODUCTION_EMOJI | undefined;
+    const place = [row.farm?.city, row.farm?.region].filter(Boolean).join(', ');
+    return (
+        <Stack direction="row" gap={1.25} alignItems="flex-start" sx={{ minWidth: 0 }}>
+            <Box
+                aria-hidden
+                sx={{ width: 30, height: 30, mt: '1px', borderRadius: '9px', display: 'grid', placeItems: 'center', bgcolor: areaTint('farms'), fontSize: 15, flexShrink: 0 }}
+            >
+                {first ? PRODUCTION_EMOJI[first] : '🏡'}
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+                <Box component={Link} to={`/farms/${row.farm_id}/show/program`} sx={nameLink}>
+                    {row.farm?.name}
+                </Box>
+                <Box sx={secondLine} title={row.notes ?? undefined}>
+                    {[place, row.notes].filter(Boolean).join(' · ') || '—'}
+                </Box>
+                <HandoverChips enrollment={row} />
+            </Box>
+        </Stack>
+    );
+};
+
+/**
+ * The farms taking part, as a table under their producer: since when, where
+ * each stands (managers change it from the line), and who ran it during the
+ * project when it changed hands.
+ */
+export const ProjectFarmsPanel = () => {
     const project = useRecordContext<ProjectRecord>();
     const translate = useTranslate();
     const refresh = useRefresh();
     const failed = useFailed();
     const [locale] = useLocaleState();
     const [adding, setAdding] = useState(false);
-    const [update] = useUpdate();
     const [remove] = useDelete();
-    const { canAccess } = useCanAccess({ resource: 'project_producers', action: 'edit' });
-    const { data: rows = [], refetch } = useGetList<ProducerRow>(
-        'project_producers',
+    const { canAccess } = useCanAccess({ resource: 'project_farms', action: 'edit' });
+    const { data: rows = [], refetch } = useGetList<FarmEnrollment>(
+        'project_farms',
         { filter: { project_id: project?.id }, pagination: { page: 1, perPage: 1000 }, sort: { field: 'created_at', order: 'ASC' } },
         { enabled: Boolean(project) },
     );
     if (!project) return null;
+    const editable = canAccess === true;
     const changed = () => {
         refetch();
         refresh();
     };
+    const groups = [...rows.reduce((map, row) => map.set(row.producer_id, [...(map.get(row.producer_id) ?? []), row]), new Map<string, FarmEnrollment[]>()).values()]
+        .map((farms) => ({ producer: farms[0].producer, producerId: farms[0].producer_id, farms: [...farms].sort((a, b) => (a.farm?.name ?? '').localeCompare(b.farm?.name ?? '')) }))
+        .sort((a, b) => (a.producer?.display_name ?? '').localeCompare(b.producer?.display_name ?? ''));
 
     return (
         <SectionCard
-            title="app.tabs.producers"
-            icon={<ProducersIcon />}
+            title="app.tabs.farms"
+            icon={<FarmsIcon />}
+            subtitle={translate('app.projects.farms_hint')}
             action={
-                canAccess ? (
+                editable ? (
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAdding(true)}>
-                        {translate('app.projects.add_producer')}
+                        {translate('app.projects.add_farms')}
                     </Button>
                 ) : null
             }
         >
-            <Stack gap={1}>
-                {rows.map((row) => (
-                    <Row key={row.id}>
-                        <Stack direction="row" gap={1.25} alignItems="center" sx={{ flex: 1, minWidth: 0 }} component={Link} to={`/producers/${row.producer_id}/show/practices`} style={{ color: 'inherit', textDecoration: 'none' }}>
-                            {row.producer && <ProducerAvatar producer={row.producer as never} size={44} />}
-                            <Box sx={{ minWidth: 0 }}>
-                                <Typography sx={{ fontWeight: 800 }} noWrap>
-                                    {row.producer?.display_name}
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary" noWrap component="p">
-                                    {[
-                                        [row.producer?.city, row.producer?.region].filter(Boolean).join(', '),
-                                        row.enrolled_on ? translate('app.projects.enrolled_on', { date: formatCalendarDate(row.enrolled_on, locale) }) : null,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' · ')}
-                                </Typography>
-                            </Box>
-                        </Stack>
-                        {canAccess ? (
-                            <Stack direction="row" gap={0.5} alignItems="center">
-                                <TextField
-                                    select
-                                    size="small"
-                                    label={translate('resources.project_producers.fields.status')}
-                                    value={row.status}
-                                    onChange={(event) =>
-                                        update(
-                                            'project_producers',
-                                            { id: row.id, data: { status: event.target.value }, previousData: row },
-                                            { mutationMode: 'pessimistic', onSuccess: changed, onError: failed },
-                                        )
-                                    }
-                                    sx={{ minWidth: 160, m: 0 }}
-                                >
-                                    {ENROLLMENT_STATUSES.map((status) => (
-                                        <MenuItem key={status} value={status}>
-                                            {translate(`app.enrollment_status.${status}`)}
-                                        </MenuItem>
-                                    ))}
-                                </TextField>
-                                <Tooltip title={translate('app.projects.remove')}>
-                                    <IconButton
-                                        onClick={() => {
-                                            if (!window.confirm(translate('app.projects.confirm_remove_producer', { name: row.producer?.display_name ?? '' }))) return;
-                                            remove('project_producers', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
-                                        }}
-                                    >
-                                        <CloseIcon />
-                                    </IconButton>
-                                </Tooltip>
-                            </Stack>
-                        ) : (
-                            <ToneChip color={ENROLLMENT_STATUS_COLORS[row.status]} label={translate(`app.enrollment_status.${row.status}`)} />
-                        )}
-                    </Row>
-                ))}
-            </Stack>
+            <TableFrame minWidth={560}>
+                <colgroup>
+                    <Col />
+                    <Col width={{ xs: 150, xl: 170 }} />
+                    <Col width={{ xs: 150, xl: 170 }} />
+                    <Col width={48} />
+                </colgroup>
+                <TableHead>
+                    <TableRow>
+                        <TableCell className="pinned">
+                            <HeadLabel label={translate('resources.project_farms.fields.farm_id')} />
+                        </TableCell>
+                        <TableCell>
+                            <HeadLabel label={translate('resources.project_farms.fields.enrolled_on')} />
+                        </TableCell>
+                        <TableCell>
+                            <HeadLabel label={translate('resources.project_farms.fields.status')} />
+                        </TableCell>
+                        <TableCell />
+                    </TableRow>
+                </TableHead>
+                <TableBody>
+                    {groups.map(({ producer, producerId, farms }) => (
+                        <Fragment key={producerId}>
+                            <TableRow sx={{ bgcolor: tint(tokens.primary, 5, tokens.paper) }}>
+                                <TableCell colSpan={3} className="pinned">
+                                    <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
+                                        {producer && <ProducerAvatar producer={producer as never} size={26} />}
+                                        <Box sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            <Box component="span" sx={{ fontWeight: 700, fontSize: 14.5 }}>
+                                                {producer?.display_name}
+                                            </Box>
+                                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400, fontSize: 13, ml: 1 }}>
+                                                {translate('app.projects.farm_count', { smart_count: farms.length })}
+                                            </Box>
+                                        </Box>
+                                    </Stack>
+                                </TableCell>
+                                <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
+                                    <Tooltip title={translate('app.projects.open_producer')} disableInteractive>
+                                        <IconButton
+                                            size="small"
+                                            component={Link}
+                                            to={`/producers/${producerId}/show/projects`}
+                                            aria-label={`${translate('app.projects.open_producer')} ${producer?.display_name ?? ''}`.trim()}
+                                            sx={{ color: 'text.secondary' }}
+                                        >
+                                            <ArrowForwardRoundedIcon fontSize="small" />
+                                        </IconButton>
+                                    </Tooltip>
+                                </TableCell>
+                            </TableRow>
+                            {farms.map((row) => (
+                                <TableRow key={row.id} sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: tokens.surface } }}>
+                                    <TableCell className="pinned" sx={{ pl: '22px !important' }}>
+                                        <FarmCell row={row} />
+                                    </TableCell>
+                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.enrolled_on ? formatCalendarDate(row.enrolled_on, locale) : <Faint />}</TableCell>
+                                    <TableCell sx={{ fontSize: '13.5px !important' }}>
+                                        <EnrollmentStatusCell row={row} name={row.farm?.name ?? ''} editable={editable} onChanged={changed} />
+                                    </TableCell>
+                                    <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
+                                        {editable && (
+                                            <Tooltip title={translate('app.projects.remove')}>
+                                                <IconButton
+                                                    size="small"
+                                                    aria-label={`${translate('app.projects.remove')} · ${row.farm?.name ?? ''}`}
+                                                    onClick={() => {
+                                                        if (!window.confirm(translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' }))) return;
+                                                        remove('project_farms', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
+                                                    }}
+                                                    sx={{ color: 'text.secondary' }}
+                                                >
+                                                    <CloseIcon fontSize="small" />
+                                                </IconButton>
+                                            </Tooltip>
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </Fragment>
+                    ))}
+                    {rows.length === 0 && (
+                        <TableRow>
+                            <TableCell colSpan={4} sx={{ textAlign: 'center' }}>
+                                <Faint />
+                            </TableCell>
+                        </TableRow>
+                    )}
+                </TableBody>
+            </TableFrame>
             {adding && (
-                <AddProducerDialog
+                <AddFarmsDialog
                     project={project}
-                    taken={new Set(rows.map((row) => row.producer_id))}
+                    taken={new Set(rows.map((row) => row.farm_id))}
                     onClose={() => {
                         setAdding(false);
                         changed();

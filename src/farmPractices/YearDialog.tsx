@@ -16,8 +16,9 @@ import {
 import { DecimalInput } from '../common/DecimalInput';
 import { TriStateDot } from '../common/fields';
 import { FormGrid } from '../common/SectionCard';
+import { YearInput } from '../common/YearInput';
 import { TRI_STATES, choices } from '../domain';
-import { deriveEligibility, type FarmPractice, type PracticeYear } from './incentives';
+import { deriveEligibility, followedYears, type FarmPractice, type PracticeYear } from './incentives';
 
 const SaveButton = () => {
     const translate = useTranslate();
@@ -56,22 +57,26 @@ const EligibilityPreview = ({ practice }: { practice: FarmPractice }) => {
  * One year of a practice's follow-up: the reduction observed, whether the
  * proof came in and whether an advisor verified it. The eligibility for that
  * year's adoption incentive follows from them (computed by the database).
+ * Opened from a row of the table, the year is that row's and stays fixed;
+ * without one (no year shown yet), the year is picked.
  */
 export const YearDialog = ({
     practice,
     row,
-    defaultYear,
+    year,
     onClose,
 }: {
     practice: FarmPractice;
     row: PracticeYear | null;
-    defaultYear: number;
+    /** The row's year; null to pick one. */
+    year: number | null;
     onClose: () => void;
 }) => {
     const translate = useTranslate();
     const notify = useNotify();
     const [create] = useCreate();
     const [update] = useUpdate();
+    const fixed = row?.year ?? year;
 
     const handleSubmit = (values: Record<string, unknown>) =>
         new Promise<void>((resolve) => {
@@ -94,13 +99,13 @@ export const YearDialog = ({
 
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-            <Form record={row ?? { year: defaultYear }} onSubmit={handleSubmit} resource="farm_practice_years">
+            <Form record={row ?? (year != null ? { year } : {})} onSubmit={handleSubmit} resource="farm_practice_years">
                 <DialogTitle>
-                    {row ? translate('app.farm_practices.edit_year', { year: row.year }) : translate('app.farm_practices.add_year')}
+                    {fixed != null ? translate('app.farm_practices.edit_year', { year: fixed }) : translate('app.farm_practices.add_year')}
                 </DialogTitle>
                 <DialogContent>
-                    <FormGrid columns={3}>
-                        <DecimalInput source="year" integer validate={[required(), minValue(1990), maxValue(2100)]} />
+                    <FormGrid columns={fixed != null ? 2 : 3}>
+                        {fixed == null && <YearInput source="year" validate={required()} include={followedYears(practice, [])} />}
                         <DecimalInput source="reduction_t" allowNegative unit="t CO₂e" helperText="app.farm_practices.year_reduction_hint" />
                         <DecimalInput source="reduction_pct" allowNegative unit="%" validate={[minValue(-100), maxValue(100)]} />
                     </FormGrid>

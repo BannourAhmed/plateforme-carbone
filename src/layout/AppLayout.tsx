@@ -14,6 +14,7 @@ import {
     type LayoutProps,
 } from 'react-admin';
 import { ForcedPasswordChange } from '../account/ChangePassword';
+import { PageTrail } from '../navigation';
 import { NotificationsBell } from '../notifications/NotificationsBell';
 import { ProducerSearch, SearchButton } from '../search';
 import { ThemeDialogProvider, ThemeMenuItem } from '../themes/ThemePicker';
@@ -108,6 +109,7 @@ export const AppLayout = ({ children }: LayoutProps) => {
                     '& .RaLayout-content': { pt: 2, px: { xs: 1.5, md: 3 }, pb: 4, minWidth: 0 },
                 }}
             >
+                <PageTrail />
                 {children}
                 <ProducerSearch />
             </Layout>

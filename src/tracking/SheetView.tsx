@@ -140,7 +140,16 @@ type PracticeRow = { kind: 'practice'; practice: FarmPractice; farm: Farm } | { 
  * The workbook's sheets as they are, one column per cell of the file: what
  * people used to Excel know, at the price of scrolling sideways.
  */
-export const SheetView = ({ tab, tracking }: { tab: 'dashboard' | 'practices'; tracking: Tracking }) => {
+export const SheetView = ({
+    tab,
+    tracking,
+    onOpenPractice,
+}: {
+    tab: 'dashboard' | 'practices';
+    tracking: Tracking;
+    /** Opens a practice over the page; without it, a click goes to the practice on its farm. */
+    onOpenPractice?: (practice: FarmPractice) => void;
+}) => {
     const translate = useTranslate();
     const navigate = useNavigate();
     const [locale] = useLocaleState();
@@ -338,9 +347,10 @@ export const SheetView = ({ tab, tracking }: { tab: 'dashboard' | 'practices'; t
             rows={rows}
             rowKey={(row) => (row.kind === 'total' ? `total-${row.farm.id}` : String(row.practice.id))}
             isTotal={(row) => row.kind === 'total'}
-            onRowClick={(row) =>
-                navigate(row.kind === 'practice' ? `/farms/${row.farm.id}/show/practices?practice=${row.practice.id}` : `/farms/${row.farm.id}/show/practices`)
-            }
+            onRowClick={(row) => {
+                if (row.kind === 'practice' && onOpenPractice) onOpenPractice(row.practice);
+                else navigate(row.kind === 'practice' ? `/farms/${row.farm.id}/show/practices?practice=${row.practice.id}` : `/farms/${row.farm.id}/show/practices`);
+            }}
             empty={translate('app.tracking.empty')}
         />
     );

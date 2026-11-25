@@ -8,16 +8,20 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
+    IconButton,
     MenuItem,
     Stack,
     TextField,
+    Tooltip,
     Typography,
 } from '@mui/material';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { useCanAccess, useGetList, useLocaleState, useNotify, useRefresh, useTranslate } from 'react-admin';
+import { YearPicker } from '../common/YearInput';
 import { DOCUMENT_CATEGORIES } from '../domain';
 import { ImageNormalizeError } from '../lib/images';
 import { formatBytes } from '../lib/format';
+import { YEARLY_CATEGORIES } from './fields';
 import { UploadError, fileDate, looksLikeImage, titleFromFileName, uploadDocument, type UploadStep } from './upload';
 
 const ACCEPT = 'image/*,.heic,.heif,application/pdf,.pdf,.xls,.xlsx,.csv,.ods,.doc,.docx,.odt,.txt';
@@ -38,12 +42,14 @@ type Props = {
     farmId?: string;
     /** Set on a practice: documents are tied to that practice (and its farm). */
     farmPracticeId?: string;
-    /** The "date of the document" to start from (YYYY-MM-DD), e.g. the year a proof is for. */
-    initialDate?: string;
-    /** Called once every file was saved (e.g. to mark the report as received). */
-    onUploaded?: () => void;
+    /** The follow-up year the documents are about (a row's proof or GHG report). */
+    year?: number;
+    /** Called once every file was saved, with the year they were filed under (e.g. to mark that year's proof as received). */
+    onUploaded?: (year: number | null) => void;
     /** Replaces the button's icon (e.g. a paper clip in a table row). */
     icon?: ReactNode;
+    /** Only the icon, the label in its tooltip: for a compact table cell. */
+    iconOnly?: boolean;
     /** i18n key of the button. */
     label?: string;
     initialCategory?: string;
@@ -57,9 +63,10 @@ export const UploadDocumentsButton = ({
     organizationId,
     farmId,
     farmPracticeId,
-    initialDate,
+    year,
     onUploaded,
     icon,
+    iconOnly = false,
     label = 'app.documents.add',
     initialCategory = 'other',
     accept = ACCEPT,
@@ -80,7 +87,8 @@ export const UploadDocumentsButton = ({
     const [title, setTitle] = useState('');
     const [category, setCategory] = useState<string>(initialCategory);
     const [description, setDescription] = useState('');
-    const [documentDate, setDocumentDate] = useState(initialDate ?? '');
+    const [documentDate, setDocumentDate] = useState('');
+    const [documentYear, setDocumentYear] = useState<number | null>(year ?? null);
     const [selectedFarm, setSelectedFarm] = useState(farmId ?? '');
     const [busy, setBusy] = useState(false);
 
@@ -101,7 +109,8 @@ export const UploadDocumentsButton = ({
         setTitle('');
         setCategory(initialCategory);
         setDescription('');
-        setDocumentDate(initialDate ?? '');
+        setDocumentDate('');
+        setDocumentYear(year ?? null);
         setSelectedFarm(farmId ?? '');
     };
 
@@ -151,6 +160,7 @@ export const UploadDocumentsButton = ({
                         category,
                         description,
                         documentDate: documentDate || null,
+                        year: documentYear,
                     },
                     (step) => setStep(index, step),
                 );
@@ -165,7 +175,7 @@ export const UploadDocumentsButton = ({
         refresh();
         if (failures === 0) {
             notify('app.documents.uploaded', { type: 'success', messageArgs: { smart_count: files.length } });
-            onUploaded?.();
+            onUploaded?.(documentYear);
             close();
         } else {
             notify('app.documents.some_failed', { type: 'warning', messageArgs: { smart_count: failures } });
@@ -173,14 +183,26 @@ export const UploadDocumentsButton = ({
     };
 
     const pending = steps.some((step) => step !== 'done');
+    const asksYear = year !== undefined || YEARLY_CATEGORIES.has(category);
 
     return (
         <>
-            <Button variant={variant} size={size} startIcon={icon ?? <UploadFileIcon />} onClick={() => setOpen(true)}>
-                {translate(label)}
-            </Button>
+            {iconOnly ? (
+                <Tooltip title={translate(label)}>
+                    <IconButton size="small" onClick={() => setOpen(true)} aria-label={translate(label)}>
+                        {icon ?? <UploadFileIcon fontSize="small" />}
+                    </IconButton>
+                </Tooltip>
+            ) : (
+                <Button variant={variant} size={size} startIcon={icon ?? <UploadFileIcon />} onClick={() => setOpen(true)}>
+                    {translate(label)}
+                </Button>
+            )}
             <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
-                <DialogTitle>{translate(label)}</DialogTitle>
+                <DialogTitle>
+                    {translate(label)}
+                    {year !== undefined && documentYear != null ? ` · ${documentYear}` : ''}
+                </DialogTitle>
                 <DialogContent>
                     <Box
                         role="button"
@@ -283,6 +305,16 @@ export const UploadDocumentsButton = ({
                                 sx={{ flex: 1 }}
                             />
                         </Stack>
+                        {asksYear && (
+                            <YearPicker
+                                label={translate('resources.documents.fields.year')}
+                                value={documentYear}
+                                onChange={setDocumentYear}
+                                include={year !== undefined ? [year] : []}
+                                helperText={translate('app.documents.year_hint')}
+                                className="upload-year"
+                            />
+                        )}
                         {!farmId && (farms?.length ?? 0) > 0 && (
                             <TextField
                                 select

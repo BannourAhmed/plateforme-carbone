@@ -1,6 +1,7 @@
 import { CheckboxGroupInput, SelectInput, TextInput, email, maxLength, required } from 'react-admin';
+import { AddressFields } from '../address/AddressFields';
 import { FormGrid } from '../common/SectionCard';
-import { COUNTRIES, PARTNER_STATUSES, PARTNER_TYPES, choices } from '../domain';
+import { PARTNER_STATUSES, PARTNER_TYPES, choices } from '../domain';
 
 export const PartnerIdentityInputs = () => (
     <>
@@ -44,20 +45,7 @@ export const PartnerCoordinatesInputs = () => (
     </>
 );
 
-export const PartnerAddressInputs = () => (
-    <>
-        <TextInput source="address_line1" validate={maxLength(200)} />
-        <TextInput source="address_line2" validate={maxLength(200)} />
-        <FormGrid>
-            <TextInput source="city" validate={maxLength(100)} />
-            <TextInput source="region" validate={maxLength(100)} />
-        </FormGrid>
-        <FormGrid>
-            <TextInput source="postal_code" validate={maxLength(20)} />
-            <SelectInput source="country_code" choices={choices(COUNTRIES, 'app.country')} validate={required()} />
-        </FormGrid>
-    </>
-);
+export const PartnerAddressInputs = () => <AddressFields />;
 
 export const PartnerAboutInputs = () => <TextInput source="description" multiline minRows={4} validate={maxLength(5000)} />;
 

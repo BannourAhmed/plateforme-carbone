@@ -10,7 +10,8 @@ type FilterQuery = ReturnType<ReturnType<typeof supabase.from>['select']>;
 
 /** Columns searched by a list's quick search (the `q` filter). */
 const SEARCH_COLUMNS: Record<string, string[]> = {
-    producers: ['display_name', 'legal_name', 'email', 'reference', 'business_number', 'city', 'region', 'contact_name'],
+    // Plus the names of their contact people (withContactMatches).
+    producers: ['display_name', 'legal_name', 'email', 'reference', 'business_number', 'city', 'region'],
     farms: ['name', 'city'],
     documents: ['title', 'description', 'file_name'],
     partners: ['name', 'legal_name', 'reference', 'city', 'email', 'contact_name'],
@@ -22,17 +23,23 @@ const SELECTS: Record<string, string> = {
     memberships: '*, profile:profiles(full_name, email), partner:partners(id, name)',
     producer_assignments: '*, profile:profiles(full_name, email)',
     calendar_events: '*, members:calendar_event_members(user_id), producer:producers(display_name), farm:farms(name)',
-    // Projects show their partners' logos and their producers' pictures (bubbles).
+    // Projects show their partners' logos, and their farms with each farm's producer (bubbles).
     projects:
         '*, partners:project_partners(id, partner_id, partner:partners(id, name, logo_path, organization_id)), ' +
-        'producers:project_producers(id, status, producer_id, producer:producers(id, display_name, avatar_path, organization_id))',
+        'farms:project_farms(id, status, farm_id, producer_id, farm:farms(id, name), producer:producers(id, display_name, avatar_path, organization_id))',
     partners: '*, projects:project_partners(project_id)',
     project_partners:
         '*, partner:partners(id, name, logo_path, organization_id, partner_types, city, status), ' +
         'project:projects(id, name, code, status, start_date, end_date)',
-    project_producers:
-        '*, producer:producers(id, display_name, avatar_path, organization_id, city, region, status), ' +
+    // An enrolled farm, its handovers (who ran it during the project), its producer and its project.
+    project_farms:
+        '*, farm:farms(id, name, city, region, production_types, transfers:farm_transfers(id, seq, transferred_on, from_name, to_name, reason)), ' +
+        'producer:producers(id, display_name, avatar_path, organization_id, city, region, status), ' +
         'project:projects(id, name, code, status, start_date, end_date, reference_year, adoption_incentive, performance_incentive)',
+    // A handover, with both producers when the reader may see them (the names of the time otherwise).
+    farm_transfers:
+        '*, from_producer:producers!farm_transfers_from_producer_id_fkey(id, display_name, avatar_path, organization_id), ' +
+        'to_producer:producers!farm_transfers_to_producer_id_fkey(id, display_name, avatar_path, organization_id), farm:farms(id, name)',
     farm_practices:
         '*, practice:practices(id, code, name, color, description, active, scope), project:projects(id, name, code, start_date, end_date), ' +
         'farm:farms(id, name), years:farm_practice_years(*)',
@@ -44,7 +51,8 @@ const selectFor = (resource: string) => (SELECTS[resource] ?? '*') as '*';
 
 /** Embedded objects are read-only: never sent back on save. */
 const EMBEDDED_FIELDS = [
-    'profile', 'members', 'producer', 'farm', 'partners', 'producers', 'projects', 'partner', 'project', 'practice', 'years', 'author',
+    'profile', 'members', 'producer', 'farm', 'farms', 'partners', 'producers', 'projects', 'partner', 'project', 'practice', 'years', 'author',
+    'from_producer', 'to_producer',
 ];
 
 export const DOCUMENTS_BUCKET = 'private';
@@ -65,8 +73,12 @@ const OPERATORS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'ilike', 'ov',
  * dropped from the rows afterwards.
  */
 const LINKED_FILTERS: Record<string, Record<string, { table: string; operator?: 'in' | 'ov' }>> = {
-    projects: { partner_id: { table: 'project_partners' }, producer_id: { table: 'project_producers' } },
-    producers: { project_id: { table: 'project_producers' }, production_types: { table: 'farms', operator: 'ov' } },
+    projects: {
+        partner_id: { table: 'project_partners' },
+        producer_id: { table: 'project_farms' },
+        farm_id: { table: 'project_farms' },
+    },
+    producers: { project_id: { table: 'project_farms' }, production_types: { table: 'farms', operator: 'ov' } },
     partners: { project_id: { table: 'project_partners' } },
 };
 const LINKED_PREFIX = 'linked_';
@@ -87,6 +99,11 @@ const DERIVED_FILTERS: Record<string, Record<string, (query: FilterQuery, value:
     partners: {
         // In no project: their `projects` embed (SELECTS) is empty, an anti-join.
         without_project: (query, value) => (value ? query.is('projects', null) : query),
+    },
+    farm_transfers: {
+        // A producer's handovers, the farms they handed over and those they took over.
+        producer_id: (query, value) =>
+            /^[0-9a-f-]{36}$/i.test(String(value)) ? query.or(`from_producer_id.eq.${value},to_producer_id.eq.${value}`) : query,
     },
 };
 
@@ -117,12 +134,18 @@ const MESSAGE_KEYS: [RegExp, string][] = [
     [/current version cannot be deleted/, 'app.versions.cannot_delete_current'],
     [/nothing recorded for this farm/, 'app.estimate.nothing_recorded'],
     [/at least one partner/, 'app.projects.need_partner'],
-    [/at least one producer/, 'app.projects.need_producer'],
+    [/at least one farm/, 'app.projects.need_farm'],
+    [/project_farms_project_id_farm_id_key/, 'app.projects.farm_already_enrolled'],
+    [/already belongs to this producer/, 'app.farm.transfer_same'],
+    [/cannot be dated in the future/, 'app.farm.transfer_future'],
+    [/must follow one another/, 'app.farm.transfer_order'],
+    [/only the latest handover/, 'app.farm.undo_latest_only'],
+    [/handed the farm over no longer exists/, 'app.farm.undo_no_producer'],
     [/project_partners_partner_id_fkey/, 'app.partners.in_projects'],
     [/farm_practices_practice_id_fkey/, 'app.practices.in_use'],
     [/not offered by the organization/, 'app.farm_practices.not_offered'],
     [/farm_practices_farm_id_practice_id_project_id_key/, 'app.farm_practices.already_planned'],
-    [/farm_practices_project_id_producer_id_fkey/, 'app.farm_practices.not_enrolled'],
+    [/farm_practices_project_id_farm_id_fkey/, 'app.farm_practices.not_enrolled'],
     [/farm_carbon_assessments_farm_id_kind_year_key/, 'app.program.duplicate_assessment'],
 ];
 
@@ -153,17 +176,38 @@ const changedFields = (next: Row, previous: Row): Row =>
         ),
     );
 
+/** The quick search term, without the characters that would break PostgREST's or=() syntax. */
+const searchTerm = (value: unknown) => String(value).replace(/[,()*%\\:"]/g, ' ').trim();
+
+/** Filter key for the producers whose contact people match the quick search (see withContactMatches). */
+const CONTACT_MATCHES = 'contact_matches';
+
+/**
+ * The producers list's quick search also finds a producer by one of its
+ * contact people ("julie" finds Ferme Tremblay inc.): their producers are
+ * looked up first (RLS applies), then OR'ed with the producer's own columns.
+ */
+const withContactMatches = async (resource: string, filter: Row = {}): Promise<Row> => {
+    const term = resource === 'producers' && filter.q ? searchTerm(filter.q) : '';
+    if (!term) return filter;
+    const { data } = await supabase.from('producer_contacts').select('producer_id').ilike('full_name', `%${term}%`).limit(500);
+    const ids = [...new Set((data ?? []).map((row) => String(row.producer_id)))];
+    return ids.length > 0 ? { ...filter, [CONTACT_MATCHES]: ids } : filter;
+};
+
 const applyFilter = <Query extends FilterQuery>(query: Query, resource: string, filter: Row = {}): Query => {
     let filtered = query;
     for (const [key, value] of Object.entries(filter)) {
-        if (value === undefined || value === '') continue;
+        if (value === undefined || value === '' || key === CONTACT_MATCHES) continue;
 
         if (key === 'q') {
-            // Characters that would break PostgREST's or=() syntax are removed.
-            const term = String(value).replace(/[,()*%\\:"]/g, ' ').trim();
+            const term = searchTerm(value);
             const columns = SEARCH_COLUMNS[resource] ?? [];
             if (term && columns.length > 0) {
-                filtered = filtered.or(columns.map((column) => `${column}.ilike.*${term}*`).join(','));
+                const matches = columns.map((column) => `${column}.ilike.*${term}*`);
+                const contactMatches = filter[CONTACT_MATCHES];
+                if (Array.isArray(contactMatches) && contactMatches.length > 0) matches.push(`id.in.(${contactMatches.join(',')})`);
+                filtered = filtered.or(matches.join(','));
             }
             continue;
         }
@@ -267,7 +311,7 @@ export const dataProvider: DataProvider = {
     async getList(resource, params) {
         const { page, perPage } = params.pagination ?? { page: 1, perPage: 25 };
         const { field, order } = params.sort ?? { field: 'id', order: 'ASC' };
-        const { data, error, count, status } = await listQuery(resource, params.filter)
+        const { data, error, count, status } = await listQuery(resource, await withContactMatches(resource, params.filter))
             .order(field, { ascending: order === 'ASC' })
             .range((page - 1) * perPage, page * perPage - 1);
         if (error) raise(error, status);
@@ -364,18 +408,18 @@ export const dataProvider: DataProvider = {
 };
 
 /**
- * A project is created with its partners and producers in one call
+ * A project is created with its partners and farms in one call
  * (public.create_project): the database refuses a project without both.
  */
 const createProject = async (values: Row) => {
-    const { partner_list: partners = [], producer_list: producers = [], ...project } = values as Row & {
+    const { partner_list: partners = [], farm_list: farms = [], ...project } = values as Row & {
         partner_list?: { partner_id: string; roles?: string[] }[];
-        producer_list?: { producer_id: string; enrolled_on?: string | null }[];
+        farm_list?: { farm_id: string; enrolled_on?: string | null }[];
     };
     const { data: id, error, status } = await supabase.rpc('create_project', {
         p_project: toColumns(project, SERVER_FIELDS),
         p_partners: partners,
-        p_producers: producers,
+        p_farms: farms.map(({ farm_id, enrolled_on }) => ({ farm_id, enrolled_on: enrolled_on || null })),
     });
     if (error) raise(error, status);
     const created = await supabase.from('projects').select(selectFor('projects')).eq('id', id).single();

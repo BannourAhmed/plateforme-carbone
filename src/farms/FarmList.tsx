@@ -3,11 +3,12 @@ import { Autocomplete, Box, Button, Chip, InputAdornment, Stack, TextField, Typo
 import SearchIcon from '@mui/icons-material/Search';
 import {
     CreateButton,
-    Datagrid,
+    DatagridConfigurable,
+    FunctionField,
     List,
     Pagination,
     ReferenceField,
-    TextField as TextValue,
+    SelectColumnsButton,
     useGetList,
     useListContext,
     useLocaleState,
@@ -15,12 +16,13 @@ import {
     useTranslate,
     type RaRecord,
 } from 'react-admin';
+import { IconTool } from '../common/FilterBar';
 import { LocalDateField, LocalNumberField } from '../common/localized';
 import { SectionCard } from '../common/SectionCard';
 import { PRODUCTION_EMOJI, PRODUCTION_TYPES } from '../domain';
 import { FarmsIcon } from '../icons';
 import { formatNumber } from '../lib/format';
-import { areaTint } from '../theme';
+import { areaTint, tokens } from '../theme';
 
 const asList = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
 
@@ -88,6 +90,9 @@ const FarmFilterBar = () => {
                 <Typography variant="body2" color="text.secondary">
                     {translate('app.farm.count', { smart_count: total ?? 0 })}
                 </Typography>
+                <IconTool title={translate('ra.action.select_columns')}>
+                    <SelectColumnsButton />
+                </IconTool>
                 {Object.values(filterValues).some((value) => value !== undefined && value !== '') && (
                     <Button size="small" onClick={() => { setSearch(''); setFilters({}, undefined); }}>
                         {translate('app.filters.reset')}
@@ -98,33 +103,42 @@ const FarmFilterBar = () => {
     );
 };
 
+/** The farm, and under it the producer it belongs to (a link to the producer). */
 const FarmNameField = (_props: { source: string; label?: string }) => {
     const farm = useRecordContext();
     if (!farm) return null;
     const first = (farm.production_types as string[] | null)?.[0] as keyof typeof PRODUCTION_EMOJI | undefined;
     return (
-        <Stack direction="row" alignItems="center" gap={1.25}>
-            <Box sx={{ width: 34, height: 34, borderRadius: '10px', display: 'grid', placeItems: 'center', bgcolor: areaTint('farms'), fontSize: 18, flexShrink: 0 }} aria-hidden>
+        <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
+            <Box sx={{ width: 32, height: 32, borderRadius: '9px', display: 'grid', placeItems: 'center', bgcolor: areaTint('farms'), fontSize: 16, flexShrink: 0 }} aria-hidden>
                 {first ? PRODUCTION_EMOJI[first] : '🏡'}
             </Box>
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                {farm.name}
-            </Typography>
+            <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap' }}>{farm.name}</Typography>
+                <Box
+                    sx={{
+                        whiteSpace: 'nowrap',
+                        '& a, & span': { fontSize: '12.5px !important', fontWeight: 400, color: `${tokens.textSecondary} !important`, textDecoration: 'none' },
+                        '& a:hover': { textDecoration: 'underline' },
+                    }}
+                >
+                    <ReferenceField source="producer_id" reference="producers" link="show" />
+                </Box>
+            </Box>
         </Stack>
     );
 };
 
-const ProductionsField = (_props: { source: string; label?: string }) => {
+/** What the farm raises, on one line. */
+const ProductionsField = (_props: { source: string; label?: string; sortable?: boolean }) => {
     const farm = useRecordContext();
     const translate = useTranslate();
     const codes = (farm?.production_types as (keyof typeof PRODUCTION_EMOJI)[] | null) ?? [];
     if (codes.length === 0) return <span>—</span>;
     return (
-        <Stack direction="row" gap={0.5} flexWrap="wrap">
-            {codes.map((code) => (
-                <Chip key={code} size="small" variant="outlined" label={`${PRODUCTION_EMOJI[code] ?? ''} ${translate(`app.production_type.${code}`)}`} />
-            ))}
-        </Stack>
+        <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+            {codes.map((code) => `${PRODUCTION_EMOJI[code] ?? ''} ${translate(`app.production_type.${code}`)}`.trim()).join(' · ')}
+        </Box>
     );
 };
 
@@ -136,23 +150,34 @@ const TemperatureField = (_props: { source: string; label?: string }) => {
 };
 TemperatureField.textAlign = 'right';
 
-/** Every farm, with the producer it belongs to. */
+/**
+ * Every farm, with the producer it belongs to: one line each, the columns
+ * that tell farms apart; the temperature and the date it was added are a
+ * click away in "Colonnes".
+ */
 export const FarmList = () => {
     const translate = useTranslate();
     return (
         <List sort={{ field: 'name', order: 'ASC' }} perPage={25} actions={false} component="div" pagination={false} title="app.menu.farms">
             <SectionCard title="app.farm.list_title" icon={<FarmsIcon />} subtitle={translate('app.farm.list_hint')} action={<CreateButton label="app.farm.add" variant="contained" />}>
                 <FarmFilterBar />
-                <Datagrid rowClick="show" bulkActionButtons={false}>
-                    <FarmNameField source="name" />
-                    <ReferenceField source="producer_id" reference="producers" link="show" />
-                    <ProductionsField source="production_types" />
+                <DatagridConfigurable
+                    rowClick="show"
+                    bulkActionButtons={false}
+                    omit={['average_temperature_c', 'created_at']}
+                    sx={{ '& .RaDatagrid-headerCell, & .RaDatagrid-rowCell': { whiteSpace: 'nowrap' } }}
+                >
+                    <FarmNameField source="name" label="resources.farms.fields.name" />
+                    <ProductionsField source="production_types" label="resources.farms.fields.production_types" sortable={false} />
                     <LocalNumberField source="total_area_ha" options={{ maximumFractionDigits: 1 }} />
-                    <TextValue source="city" />
-                    <TextValue source="region" />
+                    <FunctionField
+                        source="city"
+                        label="app.farm.col_place"
+                        render={(farm: RaRecord) => [farm.city, farm.region].filter(Boolean).join(', ') || '—'}
+                    />
                     <TemperatureField source="average_temperature_c" />
                     <LocalDateField source="created_at" />
-                </Datagrid>
+                </DatagridConfigurable>
                 <Pagination rowsPerPageOptions={[25, 50, 100]} />
             </SectionCard>
         </List>

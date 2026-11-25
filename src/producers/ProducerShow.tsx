@@ -16,10 +16,12 @@ import {
     useTranslate,
     type RaRecord,
 } from 'react-admin';
+import { countryName } from '../address/countries';
 import { StatusDot } from '../common/fields';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { DocumentsTab, LatestDocumentsCard, PhotoCarousel } from '../documents';
+import { HandedOverFarms, useProducerHandovers } from '../farms/FarmHandovers';
 import { PRODUCTION_EMOJI, STATUS_COLORS, type ProducerStatus } from '../domain';
 import { ExplainTooltip } from '../estimates/EmissionBreakdown';
 import { latestPerFarm } from '../estimates/formulas';
@@ -46,6 +48,7 @@ import { RememberProducer } from '../search';
 import { areaTint, tokens } from '../theme';
 import { AssignedAdvisors } from './AssignedAdvisors';
 import { EditableProducerAvatar } from './ProducerAvatar';
+import { ProducerContacts } from './ProducerContacts';
 import { AddressInputs, ContactInputs, IdentityInputs, NotesInputs, ProgramInputs, validateProducer } from './ProducerForm';
 
 type Producer = RaRecord & {
@@ -199,7 +202,6 @@ const IdentityView = () => {
                     <Info label="resources.producers.fields.legal_name">{producer.legal_name}</Info>
                     <Info label="resources.producers.fields.trade_name">{producer.trade_name}</Info>
                     <Info label="resources.producers.fields.business_number">{producer.business_number}</Info>
-                    <Info label="resources.producers.fields.contact_name">{producer.contact_name}</Info>
                 </>
             ) : (
                 <>
@@ -251,7 +253,7 @@ const ContactView = () => {
 
 const AddressView = () => {
     const producer = useRecordContext();
-    const translate = useTranslate();
+    const [locale] = useLocaleState();
     if (!producer) return null;
     return (
         <InfoGrid>
@@ -262,7 +264,7 @@ const AddressView = () => {
             <Info label="resources.producers.fields.postal_code">{producer.postal_code}</Info>
             <Info label="resources.producers.fields.region">{producer.region}</Info>
             <Info label="resources.producers.fields.country_code">
-                {producer.country_code ? translate(`app.country.${producer.country_code}`, { _: producer.country_code }) : null}
+                {countryName(producer.country_code, locale) || null}
             </Info>
         </InfoGrid>
     );
@@ -295,6 +297,7 @@ const ProducerProfile = () => {
                     <InlineEditSection title="app.sections.contact" icon={<ContactIcon />} view={<ContactView />} form={<ContactInputs />} />
                     <InlineEditSection title="app.sections.address" icon={<LocationIcon />} view={<AddressView />} form={<AddressInputs />} />
                 </Box>
+                <ProducerContacts />
                 <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<NotesView />} form={<NotesInputs />} />
                 <SectionCard title="app.sections.assigned" icon={<TeamIcon />}>
                     <AssignedAdvisors />
@@ -318,52 +321,64 @@ const FarmCards = () => {
         { filter: { producer_id: producer?.id }, pagination: { page: 1, perPage: 100 }, sort: { field: 'name', order: 'ASC' } },
         { enabled: Boolean(producer) },
     );
+    const { takenOver, handedOver } = useProducerHandovers(producer?.id);
     if (!producer) return null;
     return (
-        <SectionCard
-            title="app.tabs.farms"
-            icon={<FarmsIcon />}
-            action={<CreateButton resource="farms" label="app.farm.add" variant="contained" state={{ record: { producer_id: producer.id } }} />}
-        >
-            {farms.length === 0 ? (
-                <Box sx={{ py: 5, textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: 34, lineHeight: 1 }} aria-hidden>
-                        🏡
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                        {translate('app.producer.no_farms')}
-                    </Typography>
-                </Box>
-            ) : (
-                <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))' }}>
-                    {farms.map((farm) => (
-                        <Card key={farm.id} sx={{ boxShadow: 'none' }}>
-                            <CardActionArea onClick={() => navigate(`/farms/${farm.id}/show`)} sx={{ p: 2, height: '100%', alignItems: 'flex-start', display: 'flex', flexDirection: 'column' }}>
-                                <Stack direction="row" gap={1.25} alignItems="center" sx={{ width: '100%' }}>
-                                    <Box sx={{ width: 42, height: 42, borderRadius: '12px', display: 'grid', placeItems: 'center', bgcolor: areaTint('farms'), flexShrink: 0 }}>
-                                        <FarmsIcon />
-                                    </Box>
-                                    <Box sx={{ minWidth: 0 }}>
-                                        <Typography sx={{ fontWeight: 700 }} noWrap>
-                                            {farm.name}
-                                        </Typography>
-                                        <Typography variant="caption" color="text.secondary" noWrap component="p">
-                                            {[farm.city, farm.region].filter(Boolean).join(', ') || '—'}
-                                            {farm.total_area_ha != null ? ` · ${formatNumber(Number(farm.total_area_ha), locale, 1)} ha` : ''}
-                                        </Typography>
-                                    </Box>
-                                </Stack>
-                                <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 1.5 }}>
-                                    {((farm.production_types as (keyof typeof PRODUCTION_EMOJI)[] | null) ?? []).map((code) => (
-                                        <Chip key={code} size="small" variant="outlined" label={`${PRODUCTION_EMOJI[code] ?? ''} ${translate(`app.production_type.${code}`)}`} />
-                                    ))}
-                                </Stack>
-                            </CardActionArea>
-                        </Card>
-                    ))}
-                </Box>
-            )}
-        </SectionCard>
+        <Stack gap={2.5}>
+            <SectionCard
+                title="app.tabs.farms"
+                icon={<FarmsIcon />}
+                action={<CreateButton resource="farms" label="app.farm.add" variant="contained" state={{ record: { producer_id: producer.id } }} />}
+            >
+                {farms.length === 0 ? (
+                    <Box sx={{ py: 5, textAlign: 'center' }}>
+                        <Typography sx={{ fontSize: 34, lineHeight: 1 }} aria-hidden>
+                            🏡
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                            {translate('app.producer.no_farms')}
+                        </Typography>
+                    </Box>
+                ) : (
+                    <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))' }}>
+                        {farms.map((farm) => (
+                            <Card key={farm.id} sx={{ boxShadow: 'none' }}>
+                                <CardActionArea onClick={() => navigate(`/farms/${farm.id}/show`)} sx={{ p: 2, height: '100%', alignItems: 'flex-start', display: 'flex', flexDirection: 'column' }}>
+                                    <Stack direction="row" gap={1.25} alignItems="center" sx={{ width: '100%' }}>
+                                        <Box sx={{ width: 42, height: 42, borderRadius: '12px', display: 'grid', placeItems: 'center', bgcolor: areaTint('farms'), flexShrink: 0 }}>
+                                            <FarmsIcon />
+                                        </Box>
+                                        <Box sx={{ minWidth: 0 }}>
+                                            <Typography sx={{ fontWeight: 700 }} noWrap>
+                                                {farm.name}
+                                            </Typography>
+                                            <Typography variant="caption" color="text.secondary" noWrap component="p">
+                                                {[farm.city, farm.region].filter(Boolean).join(', ') || '—'}
+                                                {farm.total_area_ha != null ? ` · ${formatNumber(Number(farm.total_area_ha), locale, 1)} ha` : ''}
+                                            </Typography>
+                                            {takenOver.has(String(farm.id)) && (
+                                                <Typography variant="caption" color="text.secondary" noWrap component="p">
+                                                    {translate('app.farm.taken_over_from', {
+                                                        name: takenOver.get(String(farm.id))?.from_name ?? '',
+                                                        date: formatCalendarDate(takenOver.get(String(farm.id))?.transferred_on ?? '', locale),
+                                                    })}
+                                                </Typography>
+                                            )}
+                                        </Box>
+                                    </Stack>
+                                    <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 1.5 }}>
+                                        {((farm.production_types as (keyof typeof PRODUCTION_EMOJI)[] | null) ?? []).map((code) => (
+                                            <Chip key={code} size="small" variant="outlined" label={`${PRODUCTION_EMOJI[code] ?? ''} ${translate(`app.production_type.${code}`)}`} />
+                                        ))}
+                                    </Stack>
+                                </CardActionArea>
+                            </Card>
+                        ))}
+                    </Box>
+                )}
+            </SectionCard>
+            <HandedOverFarms handovers={handedOver} />
+        </Stack>
     );
 };
 

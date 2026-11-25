@@ -20,7 +20,7 @@ import { useDataProvider, useGetList, useNotify, useRefresh, useTranslate, type 
 import { PRACTICE_SCOPE_EMOJI } from '../domain';
 import { PracticeChip } from '../practices/PracticeChip';
 import { usePracticeCatalogue } from '../practices/usePracticeCatalogue';
-import { projectDefaults, useProducerProjects } from '../program/useProducerProjects';
+import { projectDefaults, useFarmProjects } from '../program/useFarmProjects';
 import { tokens } from '../theme';
 import type { FarmPractice } from './incentives';
 
@@ -39,7 +39,7 @@ export const PracticePicker = ({ farm, onClose }: { farm: RaRecord & { producer_
     const refresh = useRefresh();
     const dataProvider = useDataProvider();
     const { practices: catalogue } = usePracticeCatalogue();
-    const { enrollments } = useProducerProjects(farm.producer_id);
+    const { enrollments } = useFarmProjects(farm.id);
     const { data: existing = [], isPending } = useGetList<FarmPractice>('farm_practices', {
         filter: { farm_id: farm.id },
         pagination: { page: 1, perPage: 500 },

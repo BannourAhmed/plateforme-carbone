@@ -11,11 +11,13 @@ import {
     useCanAccess,
     useGetList,
     useGetMany,
+    useLocaleState,
     useRecordContext,
     useTranslate,
     type RaRecord,
 } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
+import { countryName } from '../address/countries';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { ToneChip } from '../common/fields';
@@ -58,8 +60,10 @@ type Partner = PartnerLike & {
 type Participation = RaRecord & { project_id: string; partner_id: string; roles?: PartnerType[] };
 type Enrollment = RaRecord & {
     project_id: string;
+    farm_id: string;
     producer_id: string;
     status: EnrollmentStatus;
+    farm: { id: string; name: string } | null;
     producer: { id: string; organization_id: string; display_name: string; avatar_path: string | null; city: string | null; region: string | null } | null;
     project: { id: string; name: string; code: string | null } | null;
 };
@@ -81,10 +85,10 @@ const useParticipations = (partnerId: RaRecord['id'] | undefined) => {
     return { rows, projects, projectIds };
 };
 
-/** The producers enrolled in those projects (each with the projects they share with the partner). */
+/** The producers whose farms take part in those projects (each with its farms in the projects it shares with the partner). */
 const usePartnerProducers = (projectIds: string[]) => {
     const { data: enrollments = [] } = useGetList<Enrollment>(
-        'project_producers',
+        'project_farms',
         { filter: { project_id: projectIds }, pagination: { page: 1, perPage: 1000 }, sort: { field: 'created_at', order: 'ASC' } },
         { enabled: projectIds.length > 0 },
     );
@@ -260,7 +264,7 @@ const CoordinatesView = () => {
 
 const AddressView = () => {
     const partner = useRecordContext();
-    const translate = useTranslate();
+    const [locale] = useLocaleState();
     if (!partner) return null;
     return (
         <InfoGrid>
@@ -271,7 +275,7 @@ const AddressView = () => {
             <Info label="resources.partners.fields.postal_code">{partner.postal_code}</Info>
             <Info label="resources.partners.fields.region">{partner.region}</Info>
             <Info label="resources.partners.fields.country_code">
-                {partner.country_code ? translate(`app.country.${partner.country_code}`, { _: partner.country_code }) : null}
+                {countryName(partner.country_code, locale) || null}
             </Info>
         </InfoGrid>
     );
@@ -425,7 +429,7 @@ const PartnerProducers = () => {
                                         <ToneChip
                                             key={enrollment.id}
                                             color={ENROLLMENT_STATUS_COLORS[enrollment.status]}
-                                            label={`${enrollment.project?.code ?? enrollment.project?.name ?? ''} · ${translate(`app.enrollment_status.${enrollment.status}`)}`}
+                                            label={`${enrollment.project?.code ?? enrollment.project?.name ?? ''} · ${enrollment.farm?.name ?? ''} · ${translate(`app.enrollment_status.${enrollment.status}`)}`}
                                         />
                                     ))}
                                 </Stack>

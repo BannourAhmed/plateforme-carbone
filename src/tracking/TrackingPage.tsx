@@ -1,46 +1,52 @@
 import { useState } from 'react';
-import {
-    Box,
-    Button,
-    Card,
-    CircularProgress,
-    LinearProgress,
-    MenuItem,
-    Stack,
-    Tab,
-    Tabs,
-    TextField,
-    ToggleButton,
-    ToggleButtonGroup,
-    Typography,
-} from '@mui/material';
+import { Box, Button, Card, CircularProgress, LinearProgress, MenuItem, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
-import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
-import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
 import { Title, useLocaleState, useNotify, useStore, useTranslate } from 'react-admin';
+import { useSearchParams } from 'react-router-dom';
+import { ViewToggle, type ListView } from '../common/ViewToggle';
+import type { FarmPractice } from '../farmPractices/incentives';
+import { PracticeDialog } from '../farmPractices/PracticeDialog';
 import { usePracticeCatalogue } from '../practices/usePracticeCatalogue';
 import { tokens } from '../theme';
 import { ALL_PROJECTS, useTracking } from './data';
 import { OrganizedView } from './OrganizedView';
 import { SheetView } from './SheetView';
-
-type TrackingView = 'organized' | 'sheet';
+import { SimpleView } from './SimpleView';
 
 /**
  * The workbook's "Tableau de bord" and "Pratiques de réduction" sheets, live
- * over every farm the user may see, for one project or all: organized by
- * farm by default, or as the wide sheet; exported as the workbook itself.
+ * over every farm the user may see, for one project or all: a simple table by
+ * default (the details one click away), every field in cards ("Vue
+ * détaillée"), or the wide sheet ("Vue Excel"); exported as the workbook
+ * itself. A practice opens over the page.
  */
 export const TrackingPage = () => {
     const translate = useTranslate();
     const notify = useNotify();
     const [locale] = useLocaleState();
     const [tab, setTab] = useState<'dashboard' | 'practices'>('dashboard');
-    const [view, setView] = useStore<TrackingView>('tracking.view', 'organized');
+    // 'organized' was the default before the simple view: those who had it get the new default.
+    const [stored, setView] = useStore<ListView | 'organized'>('tracking.view', 'simple');
+    const view: ListView = stored === 'sheet' || stored === 'detailed' ? stored : 'simple';
     const [projectId, setProjectId] = useState('');
     const [exporting, setExporting] = useState(false);
     const tracking = useTracking(projectId);
     const { practices: catalogue } = usePracticeCatalogue();
+    const [params, setParams] = useSearchParams();
+    const practiceId = params.get('practice');
+    const openedPractice = practiceId ? (tracking.allPractices.find((practice) => String(practice.id) === practiceId) ?? null) : null;
+    const openPractice = (practice: FarmPractice) =>
+        setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.set('practice', String(practice.id));
+            return next;
+        });
+    const closePractice = () =>
+        setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.delete('practice');
+            return next;
+        });
 
     const exportWorkbook = async () => {
         setExporting(true);
@@ -102,36 +108,29 @@ export const TrackingPage = () => {
             </Stack>
             <Card>
                 <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ px: 2, borderBottom: `1px solid ${tokens.divider}` }}>
-                    <Tabs value={tab} onChange={(_event, value) => setTab(value)} sx={{ flex: 1, minWidth: 0 }}>
+                    <Tabs value={tab} onChange={(_event, value) => setTab(value)} variant="scrollable" scrollButtons={false} sx={{ flex: 1, minWidth: 0 }}>
                         <Tab value="dashboard" label={translate('app.tracking.tab_dashboard')} />
                         <Tab value="practices" label={translate('app.tracking.tab_practices')} />
                     </Tabs>
-                    <ToggleButtonGroup
-                        exclusive
-                        size="small"
-                        value={view}
-                        onChange={(_event, value: TrackingView | null) => value && setView(value)}
-                        aria-label={translate('app.tracking.view')}
-                        sx={{ py: 1 }}
-                    >
-                        <ToggleButton value="organized" sx={{ gap: 0.75, px: 1.5 }}>
-                            <ViewAgendaOutlinedIcon fontSize="small" />
-                            {translate('app.tracking.view_organized')}
-                        </ToggleButton>
-                        <ToggleButton value="sheet" sx={{ gap: 0.75, px: 1.5 }}>
-                            <TableChartOutlinedIcon fontSize="small" />
-                            {translate('app.tracking.view_sheet')}
-                        </ToggleButton>
-                    </ToggleButtonGroup>
+                    <Box sx={{ py: 1 }}>
+                        <ViewToggle value={view} views={['simple', 'detailed', 'sheet']} onChange={setView} />
+                    </Box>
                 </Stack>
                 {tracking.isPending ? (
                     <LinearProgress sx={{ m: 2 }} />
                 ) : (
-                    <Box sx={{ p: { xs: 1, md: 2 }, bgcolor: view === 'organized' ? tokens.surface : undefined }}>
-                        {view === 'sheet' ? <SheetView tab={tab} tracking={tracking} /> : <OrganizedView tab={tab} tracking={tracking} />}
+                    <Box sx={{ p: { xs: 1, md: 2 }, bgcolor: view === 'detailed' ? tokens.surface : undefined }}>
+                        {view === 'sheet' ? (
+                            <SheetView tab={tab} tracking={tracking} onOpenPractice={openPractice} />
+                        ) : view === 'detailed' ? (
+                            <OrganizedView tab={tab} tracking={tracking} onOpenPractice={openPractice} />
+                        ) : (
+                            <SimpleView tab={tab} tracking={tracking} onOpenPractice={openPractice} />
+                        )}
                     </Box>
                 )}
             </Card>
+            <PracticeDialog practice={openedPractice} onClose={closePractice} />
         </Box>
     );
 };

@@ -11,24 +11,32 @@ import { usePracticeCatalogue } from '../practices/usePracticeCatalogue';
 import { ACTION_COLORS, describeChange, fieldChanges, type AuditRow, type HistoryLookups } from './historyText';
 
 const TABLES = [
-    'producers', 'farms', 'project_producers', 'farm_practices', 'farm_practice_years', 'farm_practice_notes',
+    'producers', 'producer_contacts', 'farms', 'farm_transfers', 'project_farms', 'farm_practices', 'farm_practice_years', 'farm_practice_notes',
     'farm_carbon_assessments', 'livestock_inventories', 'farm_inputs', 'documents', 'document_versions',
     'emission_estimates', 'producer_assignments',
 ] as const;
 
-/** Names for the practice and project ids the history rows hold. */
+/** Enrollments recorded before projects enrolled farms (public.project_producers) read as farm enrollments. */
+const WITH_OLDER: Record<string, string[]> = { project_farms: ['project_farms', 'project_producers'] };
+
+/** Names for the practice, project and farm ids the history rows hold. */
 const useHistoryLookups = (): HistoryLookups => {
     const { practices } = usePracticeCatalogue();
     const { data: projects = [] } = useGetList<RaRecord & { name: string; code: string | null }>('projects', {
         pagination: { page: 1, perPage: 500 },
         sort: { field: 'name', order: 'ASC' },
     });
+    const { data: farms = [] } = useGetList<RaRecord & { name: string }>('farms', {
+        pagination: { page: 1, perPage: 2000 },
+        sort: { field: 'name', order: 'ASC' },
+    });
     return useMemo(
         () => ({
             practices: new Map(practices.map((practice) => [practice.id, { code: practice.code, name: practice.name }])),
             projects: new Map(projects.map((project) => [String(project.id), { name: project.name, code: project.code }])),
+            farms: new Map(farms.map((farm) => [String(farm.id), farm.name])),
         }),
-        [practices, projects],
+        [practices, projects, farms],
     );
 };
 const ACTIONS = ['insert', 'update', 'delete'] as const;
@@ -73,7 +81,7 @@ export const HistoryTimeline = ({ producerId }: { producerId: string }) => {
     const { data: rows = [], total = 0, isPending } = useGetList<AuditRow>('audit_log', {
         filter: {
             producer_id: producerId,
-            table_name: tables.length > 0 ? tables : undefined,
+            table_name: tables.length > 0 ? tables.flatMap((table) => WITH_OLDER[table] ?? [table]) : undefined,
             action: actions.length > 0 ? actions : undefined,
         },
         pagination: { page: 1, perPage },

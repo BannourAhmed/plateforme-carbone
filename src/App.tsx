@@ -81,11 +81,13 @@ export const App = () => {
             <Resource name="emission_factor_sets" recordRepresentation="name" />
             <Resource name="profiles" recordRepresentation={(profile) => profile.full_name || profile.email} />
             <Resource name="producer_assignments" />
+            <Resource name="producer_contacts" recordRepresentation="full_name" />
             <Resource name="audit_log" />
             <Resource name="calendar_events" recordRepresentation="title" />
             <Resource name="notifications" />
             <Resource name="project_partners" />
-            <Resource name="project_producers" />
+            <Resource name="project_farms" />
+            <Resource name="farm_transfers" />
             <Resource name="practices" recordRepresentation={(practice) => `${practice.code} · ${practice.name}`} />
             <Resource name="farm_practices" />
             <Resource name="farm_practice_years" />

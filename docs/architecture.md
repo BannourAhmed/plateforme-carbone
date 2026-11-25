@@ -8,7 +8,8 @@ In short:
 - Each farm is recorded year by year: its animals, and what was spread on the fields or burned in machines.
 - The engine turns a farm's year into kilograms of three gases, then one CO₂e number. Estimates are never edited; a new one replaces the old.
 - The program's own follow-up sits beside it: each farm's carbon assessments (from the GHG reports) and its reduction practices, tracked year by year.
-- Projects bring partners (funders, auditors, coops…) and producers together over a few years, with an adoption and a performance incentive.
+- Projects bring partners (funders, auditors, coops…) and farms together over a few years, with an adoption and a performance incentive. A producer takes part through their farms.
+- A farm can be handed over to another producer (sale, next generation, incorporation…): it leaves with all its data and keeps its projects, and the handover stays on record.
 - People see only what their role allows, and every change is kept in the history. Partner users only read their partner's projects.
 
 ## 1. The big picture
@@ -47,7 +48,8 @@ flowchart TD
     ORG -->|owns| PROJ
     ORG -->|owns| CAT
     PROJ -->|"≥ 1"| PART
-    PROJ -->|"≥ 1 enrolled"| PRO
+    PROJ -->|"≥ 1 enrolled"| FARM
+    FARM -.->|"handed over, with its data"| PRO
     FARM -->|"adopts"| FPR
     CAT -.->|which practice| FPR
     FPR -.->|under a project| PROJ
@@ -92,7 +94,6 @@ The client file: one person farming in their own name, or one company (incorpora
 | | First and last name | `first_name`, `last_name` | for an individual |
 | | Legal and trade name | `legal_name`, `trade_name` | for a company |
 | | Business number | `business_number` | for a company |
-| | Contact person | `contact_name` | for a company |
 | | Display name | `display_name` | built from the names above |
 | | Profile picture | `avatar_path` | shrunk to 512 px |
 | Program | Status | `status` | prospect → onboarding → active → paused → former |
@@ -102,6 +103,7 @@ The client file: one person farming in their own name, or one company (incorpora
 | | Street address | `address_line1`, `address_line2` | |
 | | City, region, postal code | `city`, `region`, `postal_code` | |
 | | Country | `country_code` | Canada by default, United States, France |
+| Contact people | Name, role, share held, email, phone, primary or not, notes | `producer_contacts` | as many as needed: the owners of a partnership with their shares, the successor, the manager, the accountant, the agronomist; one primary at most |
 | Follow-up | Followed by | `producer_assignments` | the advisors assigned to them |
 | | Notes | `notes` | up to 5,000 characters |
 | | Extra fields | `details` | room for fields added later; not shown in the app yet |
@@ -120,7 +122,7 @@ One physical operation. A company with three sites has three farms, and estimate
 | | GPS position | `latitude`, `longitude` | |
 | Climate (read by the engine) | Average temperature | `average_temperature_c` | °C a year; picks the manure methane factor |
 | | Humid climate | `wet_climate` | yes by default; counts nitrogen washed out by rain |
-| Other | Producer | `producer_id` | who runs it |
+| Other | Producer | `producer_id` | who runs it; changed only by a handover (below) |
 | | Notes | `notes` | |
 
 ### Partner (`partners`, *Partenaire*)
@@ -149,7 +151,21 @@ Partners and producers together over a few years. Created with at least one of e
 | Adoption incentive | `adoption_incentive` | per year in which at least one practice of the farm is eligible (1 500 $) |
 | Performance incentive | `performance_incentive` | at the end, × observed ÷ estimated reduction (8 500 $) |
 | Partners | `project_partners` | each with its roles in the project (`roles`: one or more partner types, or none) |
-| Producers | `project_producers` | enrolled, withdrawn or completed, since a date |
+| Farms | `project_farms` | enrolled, withdrawn or completed, since a date; each farm's producer comes with it |
+
+### Farm handover (`farm_transfers`, *Transfert de ferme*)
+
+A farm handed over to another producer: a sale, the next generation taking over (relève), an incorporation or other reorganization, a lease, or a correction when the farm was filed under the wrong producer. `public.transfer_farm` records it, then moves the farm. Everything filed under the farm goes with it (livestock, inputs, estimates, carbon assessments, practices with their years and notes, documents with their versions, project enrollments), so its projects keep it and their figures stay whole. Meetings at the farm from the handover date go to the new producer; earlier ones stay with the producer who was met. What is the producer's own stays: their other farms, their documents without a farm, their contacts. Files stay where they were uploaded; access to a document's files follows the document.
+
+| Field | Column | Notes |
+|---|---|---|
+| Farm, order | `farm_id`, `seq` | the farm's 1st, 2nd… handover |
+| From, to | `from_producer_id`, `to_producer_id` | each starts from the producer the previous one handed the farm to |
+| Names of the time | `farm_name`, `from_name`, `to_name` | so the history reads the same once a producer is gone or out of sight |
+| Date | `transferred_on` | not in the future; handovers follow one another in time |
+| Reason, notes | `reason`, `notes` | sale, succession, incorporation, lease, correction, other |
+
+Whoever may change both producers' data hands a farm over; the date, reason and notes can be corrected, and the latest handover undone (`public.undo_farm_transfer`), which takes the farm and its data back. A handover is in both producers' history; the rows that followed the farm are not recorded one by one. Advisors of the new producer see the farm from then on; those who follow only the former producer keep the handover, not the farm. Partner users see the handovers of their projects' farms.
 
 ### Reduction practice (`practices`, *Pratique de réduction*)
 
@@ -161,7 +177,7 @@ A practice planned or adopted on a farm: the columns of the program's sheet.
 
 | Field | Column | Notes |
 |---|---|---|
-| Practice, project | `practice_id`, `project_id` | the project must be one the producer is enrolled in |
+| Practice, project | `practice_id`, `project_id` | the project must be one the farm is enrolled in |
 | Progress | `status` | planned → in progress → implemented → verified, or abandoned |
 | Years | `planned_year`, `implemented_year`, `duration_years` | |
 | Fields, area | `fields`, `area_ha` | |
@@ -214,6 +230,7 @@ A file about a producer, and optionally about one of their farms. A file is neve
 | Description | `description` | |
 | Category | `category` | contract, invoice, certificate, lab analysis, fertilization plan, report, photo, other |
 | Document date | `document_date` | when it was issued or taken, not the upload date |
+| Year covered | `year` | the follow-up year a proof or GHG report is for; empty: the year of its date |
 | Farm | `farm_id` | optional |
 | File | `file_name`, `file_kind`, `size_bytes` | type is image, PDF, spreadsheet or other |
 | Photo extras | `thumbnail_path`, `image_width`, `image_height` | thumbnail and pixel size |
@@ -254,6 +271,7 @@ erDiagram
     organizations ||--o{ memberships : "has members"
     profiles ||--o{ memberships : "belongs through"
     organizations ||--o{ producers : owns
+    producers ||--o{ producer_contacts : "reached through"
     producers ||--o{ producer_assignments : "followed by"
     profiles ||--o{ producer_assignments : follows
     producers ||--o{ farms : runs
@@ -275,12 +293,14 @@ erDiagram
     organizations ||--o{ projects : owns
     projects ||--|{ project_partners : "at least one"
     partners ||--o{ project_partners : "takes part"
-    projects ||--|{ project_producers : "at least one"
-    producers ||--o{ project_producers : enrolled
+    projects ||--|{ project_farms : "at least one"
+    farms ||--o{ project_farms : enrolled
+    farms ||--o{ farm_transfers : "handed over"
+    producers |o--o{ farm_transfers : "from, to"
     organizations ||--o{ practices : "catalogue"
     farms ||--o{ farm_practices : adopts
     practices ||--o{ farm_practices : "which practice"
-    project_producers |o--o{ farm_practices : "under the project"
+    project_farms |o--o{ farm_practices : "under the project"
     farm_practices ||--o{ farm_practice_years : "year by year"
     farm_practices ||--o{ farm_practice_notes : notes
     farm_practices |o--o{ documents : "documents of"
@@ -288,7 +308,7 @@ erDiagram
     partners |o--o{ memberships : "partner users"
 ```
 
-Every child table also carries `organization_id` (and `producer_id` below the producer), copied from its parent by a trigger, so a record can never be filed under another organization.
+Every child table also carries `organization_id` (and `producer_id` below the producer), copied from its parent by a trigger, so a record can never be filed under another organization. Below a farm, the producer is part of the key to the farm (`(farm_id, producer_id)`, ON UPDATE CASCADE): when the farm changes hands, every row filed under it follows in the same statement, and none can name another producer than its farm's.
 
 ## 3. How an estimate is made
 
@@ -433,8 +453,9 @@ The database checks roles on every request (row-level security), so a role chang
 
 | | Admin | Manager | Advisor | Viewer | Partner |
 |---|---|---|---|---|---|
-| Producers | all, read and write | all, read and write | only those assigned to them, and those they create | all, read only | those enrolled in their partner's projects, read only |
-| Farms, livestock, inputs, documents, estimates | write | write | write, for their producers | read only | farms, their practices under those projects (years, documents) and carbon assessments; nothing else |
+| Producers | all, read and write | all, read and write | only those assigned to them, and those they create | all, read only | those whose farms are enrolled in their partner's projects, read only |
+| Farms, livestock, inputs, documents, estimates | write | write | write, for their producers | read only | the enrolled farms, their practices under those projects (years, documents), carbon assessments and handovers; nothing else |
+| Hand a farm over | yes | yes | when they follow both producers | no | no |
 | Partners and projects | manage | manage | read | read | their projects and co-partners |
 | Practice catalogue | edit | read | read | read | read |
 | Delete a producer | yes | no | no | no | no |

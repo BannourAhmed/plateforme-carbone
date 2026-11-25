@@ -1,0 +1,833 @@
+import { useRef, useState, type ReactNode } from 'react';
+import {
+    Box,
+    Button,
+    Chip,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    IconButton,
+    LinearProgress,
+    Stack,
+    Tab,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableRow,
+    Tabs,
+    Tooltip,
+    Typography,
+    useMediaQuery,
+    useTheme,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import CloseIcon from '@mui/icons-material/Close';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import {
+    RecordContextProvider,
+    ReferenceManyField,
+    useCanAccess,
+    useCreate,
+    useDelete,
+    useGetList,
+    useLocaleState,
+    useNotify,
+    usePermissions,
+    useRefresh,
+    useTranslate,
+    useUpdate,
+    type RaRecord,
+} from 'react-admin';
+import { Link } from 'react-router-dom';
+import { TriStateDot } from '../common/fields';
+import { Info, InfoGrid } from '../common/SectionCard';
+import { DocumentsTable } from '../documents/DocumentsGrid';
+import { UploadDocumentsButton } from '../documents/UploadDocumentsButton';
+import type { PracticeStatus } from '../domain';
+import { ProjectsIcon } from '../icons';
+import { formatNumber, formatPercent, yearsBetween } from '../lib/format';
+import { PracticeChip } from '../practices/PracticeChip';
+import { tokens } from '../theme';
+import { FarmPracticeDialog } from './FarmPracticeDialog';
+import { asNumber, estimatedTotal, followedYears, observedTotal, type FarmPractice, type PracticeYear } from './incentives';
+import { NotesThread } from './NotesThread';
+import { PracticeStatusChip, PracticeSteps } from './parts';
+import { YearDialog } from './YearDialog';
+
+type TabKey = 'years' | 'details' | 'notes' | 'documents';
+
+type ProofDocument = RaRecord & {
+    title: string;
+    year: number | null;
+    document_date: string | null;
+    created_at: string;
+};
+
+/** The year a proof is for: the one it was filed under, else (older proofs) the year of its date. */
+const proofYear = (proof: ProofDocument) => proof.year ?? Number((proof.document_date ?? proof.created_at).slice(0, 4));
+
+const Dash = () => (
+    <Box component="span" sx={{ color: 'text.disabled' }}>
+        —
+    </Box>
+);
+
+// Suivi annuel -------------------------------------------------------------------------------------
+
+const Figure = ({ label, value, caption, children }: { label: string; value: ReactNode; caption?: ReactNode; children?: ReactNode }) => (
+    <Box
+        sx={{
+            p: 1.75,
+            borderRadius: 2.5,
+            bgcolor: tokens.surface,
+            border: `1px solid ${tokens.divider}`,
+            minWidth: 0,
+        }}
+    >
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ fontWeight: 600 }}>
+            {label}
+        </Typography>
+        <Typography component="div" sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.35 }}>
+            {value}
+        </Typography>
+        {children}
+        {caption && (
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.25 }}>
+                {caption}
+            </Typography>
+        )}
+    </Box>
+);
+
+/** Where the practice stands: estimated against observed, and the years that earned the adoption incentive. */
+const YearFigures = ({ practice }: { practice: FarmPractice }) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const estimated = estimatedTotal(practice);
+    const observed = observedTotal(practice);
+    const ratio = estimated > 0 ? observed / estimated : null;
+    const eligible = (practice.years ?? [])
+        .filter((row) => row.adoption_eligible === 'yes')
+        .map((row) => row.year)
+        .sort((a, b) => a - b);
+    const tonnes = (value: number) => (
+        <>
+            {formatNumber(value, locale, 1)}
+            <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary', ml: 0.5 }}>
+                t CO₂e
+            </Box>
+        </>
+    );
+    return (
+        <Box
+            sx={{
+                display: 'grid',
+                gap: 1.5,
+                gridTemplateColumns: {
+                    xs: 'minmax(0, 1fr)',
+                    sm: 'repeat(3, minmax(0, 1fr))',
+                },
+                mb: 2.5,
+            }}
+        >
+            <Figure
+                label={translate('app.farm_practices.estimated_total')}
+                value={practice.estimated_total_t != null ? tonnes(estimated) : '—'}
+                caption={
+                    practice.estimated_reduction_t != null && practice.duration_years
+                        ? translate('app.farm_practices.per_year_times', {
+                              yearly: formatNumber(asNumber(practice.estimated_reduction_t), locale, 2),
+                              years: translate('app.farm_practices.years', {
+                                  smart_count: practice.duration_years,
+                              }),
+                          })
+                        : undefined
+                }
+            />
+            <Figure
+                label={translate('app.farm_practices.observed_total')}
+                value={tonnes(observed)}
+                caption={
+                    ratio !== null
+                        ? translate('app.farm_practices.of_estimate', {
+                              pct: formatPercent(ratio, locale),
+                          })
+                        : undefined
+                }
+            >
+                {ratio !== null && (
+                    <LinearProgress
+                        variant="determinate"
+                        value={Math.min(100, ratio * 100)}
+                        aria-label={translate('app.farm_practices.observed_total')}
+                        sx={{
+                            mt: 0.75,
+                            height: 6,
+                            borderRadius: 3,
+                            bgcolor: tokens.surfaceSunken,
+                            '& .MuiLinearProgress-bar': { borderRadius: 3 },
+                        }}
+                    />
+                )}
+            </Figure>
+            <Figure
+                label={translate('resources.farm_practice_years.fields.adoption_eligible')}
+                value={
+                    eligible.length > 0
+                        ? translate('app.farm_practices.adoption_years', {
+                              smart_count: eligible.length,
+                          })
+                        : '—'
+                }
+                caption={eligible.length > 0 ? eligible.join(', ') : translate('app.farm_practices.eligible_none')}
+            />
+        </Box>
+    );
+};
+
+/**
+ * The sheet's year columns for one practice, one row per year: every year of
+ * its project (or of its duration), the same columns on every row. A year not
+ * filled in yet offers "Ajouter"; a filled one, edit and delete. The years
+ * before the practice was in place read "not in place yet".
+ */
+const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: boolean }) => {
+    const translate = useTranslate();
+    const notify = useNotify();
+    const refresh = useRefresh();
+    const [locale] = useLocaleState();
+    const [remove] = useDelete();
+    const [create] = useCreate();
+    const [update] = useUpdate();
+    const [editing, setEditing] = useState<{
+        row: PracticeYear | null;
+        year: number | null;
+    } | null>(null);
+    const { data: proofs = [] } = useGetList<ProofDocument>('documents', {
+        filter: { farm_practice_id: practice.id, category: 'proof' },
+        pagination: { page: 1, perPage: 200 },
+        sort: { field: 'document_date', order: 'ASC' },
+    });
+    const projectYears = yearsBetween(practice.project?.start_date, practice.project?.end_date);
+    const recorded = new Map((practice.years ?? []).map((row) => [row.year, row]));
+    // A proof filed under a year outside the project still gets its row, so it is never hidden.
+    const allYears = [...new Set([...followedYears(practice, projectYears), ...recorded.keys(), ...proofs.map(proofYear)])].sort((a, b) => a - b);
+    const failed = (error: unknown) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
+
+    // A proof saved for a year: that year's proof is received.
+    const proofReceived = (year: number | null) => {
+        if (year == null) return;
+        const row = recorded.get(year);
+        if (!row)
+            create(
+                'farm_practice_years',
+                {
+                    data: { farm_practice_id: practice.id, year, proof_received: 'yes' },
+                },
+                { onSuccess: () => refresh(), onError: failed },
+            );
+        else if (row.proof_received !== 'yes') {
+            update(
+                'farm_practice_years',
+                { id: row.id, data: { proof_received: 'yes' }, previousData: row },
+                {
+                    mutationMode: 'pessimistic',
+                    onSuccess: () => refresh(),
+                    onError: failed,
+                },
+            );
+        }
+    };
+
+    const proofLinks = (year: number) =>
+        proofs
+            .filter((proof) => proofYear(proof) === year)
+            .map((proof) => (
+                <Tooltip key={proof.id} title={proof.title}>
+                    <IconButton size="small" component={Link} to={`/documents/${proof.id}/show`} aria-label={proof.title}>
+                        <DescriptionOutlinedIcon sx={{ fontSize: 18 }} />
+                    </IconButton>
+                </Tooltip>
+            ));
+
+    const attach = (year: number) =>
+        canEdit && (
+            <UploadDocumentsButton
+                producerId={practice.producer_id}
+                organizationId={practice.organization_id}
+                farmId={practice.farm_id}
+                farmPracticeId={String(practice.id)}
+                initialCategory="proof"
+                year={year}
+                label="app.farm_practices.attach_proof"
+                iconOnly
+                icon={<AttachFileIcon sx={{ fontSize: 18 }} />}
+                onUploaded={proofReceived}
+            />
+        );
+
+    const deleteYear = (row: PracticeYear) => {
+        if (!window.confirm(translate('app.farm_practices.confirm_delete_year', { year: row.year }))) return;
+        remove(
+            'farm_practice_years',
+            { id: row.id, previousData: row },
+            {
+                mutationMode: 'pessimistic',
+                onSuccess: () => refresh(),
+                onError: failed,
+            },
+        );
+    };
+
+    return (
+        <>
+            {allYears.length === 0 ? (
+                <Box
+                    sx={{
+                        py: 4,
+                        textAlign: 'center',
+                        border: `1px dashed ${tokens.divider}`,
+                        borderRadius: 2.5,
+                    }}
+                >
+                    <Typography variant="body2" color="text.secondary">
+                        {translate('app.farm_practices.no_years')}
+                    </Typography>
+                    {canEdit && (
+                        <Button variant="outlined" size="small" startIcon={<AddIcon />} onClick={() => setEditing({ row: null, year: null })} sx={{ mt: 1.5 }}>
+                            {translate('app.farm_practices.add_year')}
+                        </Button>
+                    )}
+                </Box>
+            ) : (
+                <Box
+                    sx={{
+                        overflowX: 'auto',
+                        border: `1px solid ${tokens.divider}`,
+                        borderRadius: 2.5,
+                    }}
+                >
+                    <Table size="small">
+                        <TableHead>
+                            <TableRow sx={{ bgcolor: tokens.surface }}>
+                                <TableCell>{translate('resources.farm_practice_years.fields.year')}</TableCell>
+                                <TableCell align="right">{translate('resources.farm_practice_years.fields.reduction_t')}</TableCell>
+                                <TableCell>{translate('resources.farm_practice_years.fields.proof_received')}</TableCell>
+                                <TableCell>{translate('resources.farm_practice_years.fields.advisor_verified')}</TableCell>
+                                <TableCell>
+                                    <Tooltip title={translate('app.farm_practices.eligibility_auto')}>
+                                        <span>{translate('resources.farm_practice_years.fields.adoption_eligible')} ⓘ</span>
+                                    </Tooltip>
+                                </TableCell>
+                                {canEdit && <TableCell sx={{ width: '1%' }} />}
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {allYears.map((year) => {
+                                const row = recorded.get(year) ?? null;
+                                const before = practice.implemented_year != null && year < practice.implemented_year;
+                                if (!row && before) {
+                                    return (
+                                        <TableRow key={year} sx={{ bgcolor: tokens.surface }}>
+                                            <TableCell sx={{ fontWeight: 800, color: 'text.secondary' }}>{year}</TableCell>
+                                            <TableCell colSpan={4} sx={{ color: 'text.secondary' }}>
+                                                <Stack direction="row" alignItems="center" gap={1}>
+                                                    <TriStateDot value="na" />
+                                                    <span>{translate('app.farm_practices.not_in_place')}</span>
+                                                    {proofLinks(year)}
+                                                </Stack>
+                                            </TableCell>
+                                            {canEdit && <TableCell />}
+                                        </TableRow>
+                                    );
+                                }
+                                return (
+                                    <TableRow key={year} hover>
+                                        <TableCell sx={{ fontWeight: 800 }}>{year}</TableCell>
+                                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                            {row?.reduction_t != null ? `${formatNumber(asNumber(row.reduction_t), locale, 2)} t` : <Dash />}
+                                            {row?.reduction_pct != null && (
+                                                <Box component="span" sx={{ color: 'text.secondary', ml: 0.75 }}>
+                                                    ({formatNumber(asNumber(row.reduction_pct), locale, 1)} %)
+                                                </Box>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Stack direction="row" alignItems="center" gap={0.25}>
+                                                <TriStateDot value={row?.proof_received} />
+                                                <Box sx={{ ml: 0.5, display: 'inline-flex' }}>
+                                                    {proofLinks(year)}
+                                                    {attach(year)}
+                                                </Box>
+                                            </Stack>
+                                        </TableCell>
+                                        <TableCell>
+                                            <TriStateDot value={row?.advisor_verified} />
+                                        </TableCell>
+                                        <TableCell>
+                                            <TriStateDot value={row?.adoption_eligible} />
+                                            {row?.notes && (
+                                                <Tooltip title={row.notes}>
+                                                    <Box component="span" sx={{ ml: 1, cursor: 'help' }}>
+                                                        💬
+                                                    </Box>
+                                                </Tooltip>
+                                            )}
+                                        </TableCell>
+                                        {canEdit && (
+                                            <TableCell align="right" sx={{ whiteSpace: 'nowrap', width: '1%' }}>
+                                                {row ? (
+                                                    <>
+                                                        <Tooltip title={translate('app.farm_practices.edit_year_hint', { year })}>
+                                                            <IconButton
+                                                                size="small"
+                                                                onClick={() => setEditing({ row, year })}
+                                                                aria-label={translate('app.farm_practices.edit_year_hint', { year })}
+                                                            >
+                                                                <EditOutlinedIcon sx={{ fontSize: 18 }} />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                        <Tooltip title={translate('app.farm_practices.delete_year_hint', { year })}>
+                                                            <IconButton
+                                                                size="small"
+                                                                onClick={() => deleteYear(row)}
+                                                                aria-label={translate('app.farm_practices.delete_year_hint', { year })}
+                                                            >
+                                                                <DeleteOutlineIcon sx={{ fontSize: 18 }} />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    </>
+                                                ) : (
+                                                    <Button
+                                                        size="small"
+                                                        startIcon={<AddIcon />}
+                                                        onClick={() => setEditing({ row: null, year })}
+                                                        aria-label={translate('app.farm_practices.fill_year_hint', { year })}
+                                                    >
+                                                        {translate('app.farm_practices.fill_year')}
+                                                    </Button>
+                                                )}
+                                            </TableCell>
+                                        )}
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                </Box>
+            )}
+            {editing && (
+                <YearDialog
+                    practice={practice}
+                    row={editing.row}
+                    year={editing.year}
+                    onClose={() => {
+                        setEditing(null);
+                        refresh();
+                    }}
+                />
+            )}
+        </>
+    );
+};
+
+// Détails -------------------------------------------------------------------------------------------
+
+const Group = ({ title, children }: { title: string; children: ReactNode }) => {
+    const translate = useTranslate();
+    return (
+        <Box>
+            <Typography variant="overline" color="text.secondary" component="h3" sx={{ display: 'block', lineHeight: 1.8, mb: 0.75 }}>
+                {translate(title)}
+            </Typography>
+            <InfoGrid columns={3}>{children}</InfoGrid>
+        </Box>
+    );
+};
+
+/** The plan, grouped: when, how much, where (field practices only), and the support around it. */
+const DetailsPanel = ({ practice }: { practice: FarmPractice }) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const inFields = practice.practice?.scope === 'fields' || Boolean(practice.fields) || practice.area_ha != null;
+    return (
+        <Stack gap={2.5} divider={<Box sx={{ borderTop: `1px solid ${tokens.divider}` }} />}>
+            {practice.practice?.description && (
+                <Typography variant="body2" color="text.secondary">
+                    {practice.practice.description}
+                </Typography>
+            )}
+            <Group title="app.farm_practices.group_when">
+                <Info label="resources.farm_practices.fields.planned_year">{practice.planned_year}</Info>
+                <Info label="resources.farm_practices.fields.implemented_year">{practice.implemented_year}</Info>
+                <Info label="resources.farm_practices.fields.duration_years">
+                    {practice.duration_years
+                        ? translate('app.farm_practices.years', {
+                              smart_count: practice.duration_years,
+                          })
+                        : null}
+                </Info>
+            </Group>
+            <Group title="app.farm_practices.estimated">
+                <Info label="resources.farm_practices.fields.estimated_reduction_t">
+                    {practice.estimated_reduction_t != null
+                        ? `${formatNumber(asNumber(practice.estimated_reduction_t), locale, 2)} ${translate('app.units.t_co2e')}`
+                        : null}
+                </Info>
+                <Info label="resources.farm_practices.fields.estimated_reduction_pct">
+                    {practice.estimated_reduction_pct != null ? `${formatNumber(asNumber(practice.estimated_reduction_pct), locale, 1)} %` : null}
+                </Info>
+                <Info label="app.farm_practices.estimated_total">
+                    {practice.estimated_total_t != null ? `${formatNumber(estimatedTotal(practice), locale, 1)} t CO₂e` : null}
+                </Info>
+            </Group>
+            {inFields && (
+                <Group title="app.farm_practices.group_fields">
+                    <Info label="resources.farm_practices.fields.fields">{practice.fields}</Info>
+                    <Info label="resources.farm_practices.fields.area_ha">
+                        {practice.area_ha != null ? `${formatNumber(asNumber(practice.area_ha), locale, 2)} ha` : null}
+                    </Info>
+                </Group>
+            )}
+            <Group title="app.farm_practices.group_support">
+                <Info label="resources.farm_practices.fields.follow_up">
+                    <TriStateDot value={practice.follow_up} />
+                </Info>
+                <Info label="resources.farm_practices.fields.cost_level">
+                    {practice.cost_level ? translate(`app.cost_level.${practice.cost_level}`) : null}
+                </Info>
+                <Info label="resources.farm_practices.fields.subsidy">
+                    <TriStateDot value={practice.subsidy} />
+                </Info>
+                <Info label="resources.farm_practices.fields.performance_eligible">
+                    <TriStateDot value={practice.performance_eligible} />
+                </Info>
+            </Group>
+        </Stack>
+    );
+};
+
+// The dialog -------------------------------------------------------------------------------------------
+
+const TabLabel = ({ label, count }: { label: string; count?: number }) => (
+    <Stack direction="row" alignItems="center" gap={0.75} component="span">
+        <span>{label}</span>
+        {count ? (
+            <Box
+                component="span"
+                sx={{
+                    minWidth: 20,
+                    height: 20,
+                    px: 0.75,
+                    borderRadius: 10,
+                    bgcolor: tokens.surfaceSunken,
+                    color: 'text.secondary',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    lineHeight: '20px',
+                    textAlign: 'center',
+                }}
+            >
+                {count}
+            </Box>
+        ) : null}
+    </Stack>
+);
+
+const PracticeContent = ({ practice, onClose, phone }: { practice: FarmPractice; onClose: () => void; phone: boolean }) => {
+    const translate = useTranslate();
+    const notify = useNotify();
+    const refresh = useRefresh();
+    const [tab, setTab] = useState<TabKey>('years');
+    const [editing, setEditing] = useState(false);
+    const [update] = useUpdate();
+    const [remove] = useDelete();
+    const { canAccess: canEdit = false } = useCanAccess({
+        resource: 'farm_practices',
+        action: 'edit',
+    });
+    // Notes are the team's working notes: partner users do not read them (RLS), so no tab either.
+    const { permissions } = usePermissions<string[]>();
+    const readsNotes = Array.isArray(permissions) && permissions.some((permission) => permission.startsWith('producers.read'));
+    const counting = {
+        pagination: { page: 1, perPage: 1 },
+        sort: { field: 'created_at', order: 'DESC' as const },
+    };
+    const { total: notes } = useGetList('farm_practice_notes', { filter: { farm_practice_id: practice.id }, ...counting }, { enabled: readsNotes });
+    const { total: documents } = useGetList('documents', {
+        filter: { farm_practice_id: practice.id },
+        ...counting,
+    });
+
+    const failed = (error: unknown) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
+    const setStatus = (status: PracticeStatus) => {
+        if (status === practice.status) return;
+        // Back to planned or in progress: it is not in place, so no actual year (the database
+        // would otherwise move it back to implemented).
+        const data = (status === 'planned' || status === 'in_progress') && practice.implemented_year != null ? { status, implemented_year: null } : { status };
+        update(
+            'farm_practices',
+            { id: practice.id, data, previousData: practice },
+            {
+                mutationMode: 'pessimistic',
+                onSuccess: () => refresh(),
+                onError: failed,
+            },
+        );
+    };
+    const removePractice = () => {
+        if (
+            !window.confirm(
+                translate('app.farm_practices.confirm_delete', {
+                    code: practice.practice?.code ?? '',
+                }),
+            )
+        )
+            return;
+        remove(
+            'farm_practices',
+            { id: practice.id, previousData: practice },
+            {
+                mutationMode: 'pessimistic',
+                onSuccess: () => {
+                    notify('app.farm_practices.deleted', { type: 'success' });
+                    onClose();
+                    refresh();
+                },
+                onError: failed,
+            },
+        );
+    };
+
+    const header = (
+        <Box sx={{ px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 2.5 } }}>
+            <Stack direction="row" alignItems="flex-start" gap={1}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
+                        <Box sx={{ flexShrink: 0, display: 'inline-flex' }}>
+                            <PracticeChip practice={practice.practice} withName={false} tooltip={false} />
+                        </Box>
+                        <Typography id="practice-dialog-title" variant="h6" component="h2" sx={{ fontWeight: 800, lineHeight: 1.25, minWidth: 0 }}>
+                            {practice.practice?.name}
+                        </Typography>
+                    </Stack>
+                    <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1 }}>
+                        {practice.farm && (
+                            <Chip
+                                size="small"
+                                variant="outlined"
+                                label={`🏡 ${practice.farm.name}`}
+                                component={Link}
+                                to={`/farms/${practice.farm_id}/show/practices`}
+                                clickable
+                            />
+                        )}
+                        {practice.project ? (
+                            <Chip
+                                size="small"
+                                variant="outlined"
+                                icon={<ProjectsIcon size={16} />}
+                                label={practice.project.code ? `${practice.project.code} · ${practice.project.name}` : practice.project.name}
+                                component={Link}
+                                to={`/projects/${practice.project_id}/show`}
+                                clickable
+                            />
+                        ) : (
+                            <Chip size="small" label={translate('app.farm_practices.no_project')} />
+                        )}
+                        <PracticeStatusChip status={practice.status} />
+                    </Stack>
+                </Box>
+                {canEdit &&
+                    (phone ? (
+                        <IconButton onClick={() => setEditing(true)} aria-label={translate('app.farm_practices.edit')} sx={{ mt: -0.5 }}>
+                            <EditOutlinedIcon />
+                        </IconButton>
+                    ) : (
+                        <Button variant="outlined" size="small" startIcon={<EditOutlinedIcon />} onClick={() => setEditing(true)} sx={{ flexShrink: 0 }}>
+                            {translate('app.inline.edit')}
+                        </Button>
+                    ))}
+                <IconButton onClick={onClose} aria-label={translate('ra.action.close')} sx={{ mt: -0.5, mr: -1 }}>
+                    <CloseIcon />
+                </IconButton>
+            </Stack>
+
+            <Box
+                sx={{
+                    mt: 2,
+                    px: 1.5,
+                    py: 1.25,
+                    borderRadius: 2.5,
+                    bgcolor: tokens.surface,
+                    border: `1px solid ${tokens.divider}`,
+                }}
+            >
+                <PracticeSteps status={practice.status} onChange={canEdit ? setStatus : undefined} />
+                {canEdit && (
+                    <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 0.5 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+                            {translate('app.farm_practices.steps_hint')}
+                        </Typography>
+                        <Button
+                            size="small"
+                            color={practice.status === 'abandoned' ? 'primary' : 'inherit'}
+                            onClick={() => setStatus(practice.status === 'abandoned' ? 'planned' : 'abandoned')}
+                        >
+                            {translate(practice.status === 'abandoned' ? 'app.farm_practices.resume' : 'app.farm_practices.abandon')}
+                        </Button>
+                    </Stack>
+                )}
+            </Box>
+        </Box>
+    );
+
+    const tabBar = (
+        <Tabs value={tab} onChange={(_event, value: TabKey) => setTab(value)} variant="scrollable" allowScrollButtonsMobile sx={{ mb: '-1px' }}>
+            <Tab value="years" label={translate('app.farm_practices.yearly')} />
+            <Tab value="details" label={translate('app.farm_practices.details')} />
+            {readsNotes && <Tab value="notes" label={<TabLabel label={translate('app.farm_practices.notes')} count={notes} />} />}
+            <Tab value="documents" label={<TabLabel label={translate('app.tabs.documents')} count={documents} />} />
+        </Tabs>
+    );
+
+    const body = (
+        <>
+            {tab === 'years' && (
+                <>
+                    <YearFigures practice={practice} />
+                    <YearsTable practice={practice} canEdit={canEdit} />
+                </>
+            )}
+            {tab === 'details' && <DetailsPanel practice={practice} />}
+            {tab === 'notes' && readsNotes && <NotesThread farmPracticeId={String(practice.id)} />}
+            {tab === 'documents' && (
+                <>
+                    <Stack direction="row" alignItems="center" gap={2} sx={{ mb: 1.5 }}>
+                        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+                            {translate('app.farm_practices.documents_hint')}
+                        </Typography>
+                        <UploadDocumentsButton
+                            producerId={practice.producer_id}
+                            organizationId={practice.organization_id}
+                            farmId={practice.farm_id}
+                            farmPracticeId={String(practice.id)}
+                            variant="outlined"
+                            size="small"
+                        />
+                    </Stack>
+                    <RecordContextProvider value={practice}>
+                        <ReferenceManyField
+                            reference="documents"
+                            target="farm_practice_id"
+                            sort={{ field: 'created_at', order: 'DESC' }}
+                            perPage={50}
+                            label={false}
+                        >
+                            <DocumentsTable />
+                        </ReferenceManyField>
+                    </RecordContextProvider>
+                </>
+            )}
+        </>
+    );
+
+    return (
+        <>
+            {phone ? (
+                // On a phone the header scrolls away with the content; only the tabs stay on top.
+                <DialogContent sx={{ p: 0 }}>
+                    {header}
+                    <Box
+                        sx={{
+                            position: 'sticky',
+                            top: 0,
+                            zIndex: 2,
+                            mt: 0.5,
+                            px: 1,
+                            bgcolor: 'background.paper',
+                            borderBottom: `1px solid ${tokens.divider}`,
+                        }}
+                    >
+                        {tabBar}
+                    </Box>
+                    <Box sx={{ px: 2, py: 2 }}>{body}</Box>
+                </DialogContent>
+            ) : (
+                <>
+                    <Box sx={{ flexShrink: 0, borderBottom: `1px solid ${tokens.divider}` }}>
+                        {header}
+                        <Box sx={{ px: 3, mt: 0.5 }}>{tabBar}</Box>
+                    </Box>
+                    <DialogContent sx={{ px: 3, py: 2.5 }}>{body}</DialogContent>
+                </>
+            )}
+
+            <DialogActions
+                sx={{
+                    px: { xs: 2, sm: 3 },
+                    py: 1.5,
+                    borderTop: `1px solid ${tokens.divider}`,
+                }}
+            >
+                {canEdit && (
+                    <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={removePractice}>
+                        {translate('app.farm_practices.remove')}
+                    </Button>
+                )}
+                <Box sx={{ flex: 1 }} />
+                <Button onClick={onClose}>{translate('ra.action.close')}</Button>
+            </DialogActions>
+
+            {editing && (
+                <FarmPracticeDialog
+                    farm={{ id: practice.farm_id, producer_id: practice.producer_id }}
+                    practice={practice}
+                    onClose={() => {
+                        setEditing(false);
+                        refresh();
+                    }}
+                />
+            )}
+        </>
+    );
+};
+
+/**
+ * Everything about one practice of a farm, in a dialog over the list: who and
+ * where in the header with its progress (a click on a step changes it), then
+ * one tab each for the yearly follow-up, the details of the plan, the notes
+ * and the documents.
+ */
+export const PracticeDialog = ({ practice, onClose }: { practice: FarmPractice | null; onClose: () => void }) => {
+    const theme = useTheme();
+    const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+    // Keeps the last practice while the dialog fades out, so it does not go blank.
+    const last = useRef<FarmPractice | null>(practice);
+    if (practice) last.current = practice;
+    const shown = practice ?? last.current;
+    return (
+        <Dialog
+            open={Boolean(practice)}
+            onClose={onClose}
+            fullWidth
+            maxWidth="md"
+            fullScreen={fullScreen}
+            scroll="paper"
+            aria-labelledby="practice-dialog-title"
+            slotProps={{
+                paper: {
+                    sx: {
+                        height: fullScreen ? undefined : 'min(860px, calc(100% - 64px))',
+                    },
+                },
+            }}
+        >
+            {shown && <PracticeContent key={shown.id} practice={shown} onClose={onClose} phone={fullScreen} />}
+        </Dialog>
+    );
+};

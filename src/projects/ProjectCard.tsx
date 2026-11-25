@@ -23,13 +23,24 @@ export type ProjectRecord = RaRecord & {
     performance_incentive: number | null;
     notes: string | null;
     partners?: { id: string; partner_id: string; partner: PartnerLike | null }[];
-    producers?: {
+    /** The farms taking part, each with its producer (public.project_farms). */
+    farms?: {
         id: string;
         status: EnrollmentStatus;
+        farm_id: string;
         producer_id: string;
+        farm: { id: string; name: string } | null;
         producer: { id: string; organization_id: string; display_name: string; avatar_path: string | null } | null;
     }[];
 };
+
+/** The producers taking part: those of the project's farms, each once. */
+export const projectProducerIds = (project: Pick<ProjectRecord, 'farms'>) => [...new Set((project.farms ?? []).map((row) => row.producer_id))];
+
+/** Each producer once, with their picture, for the bubbles. */
+export const projectProducers = (project: Pick<ProjectRecord, 'farms'>) => [
+    ...new Map((project.farms ?? []).filter((row) => row.producer).map((row) => [row.producer_id, row.producer])).values(),
+];
 
 /** "Du 1 janv. 2027 au 31 déc. 2031", "Depuis le …", "Dates à préciser". */
 export const usePeriodText = () => {
@@ -47,11 +58,12 @@ export const ProjectStatusChip = ({ status, size }: { status: ProjectStatus; siz
     return <ToneChip color={PROJECT_STATUS_COLORS[status]} label={translate(`app.project_status.${status}`)} size={size} />;
 };
 
-/** Who takes part, as bubbles: the partners' logos, then the producers' pictures. */
+/** Who takes part, as bubbles: the partners' logos, then the pictures of the farms' producers. */
 export const ProjectPeople = ({ project, size = 30, linked = true }: { project: ProjectRecord; size?: number; linked?: boolean }) => {
     const translate = useTranslate();
     const partners = (project.partners ?? []).map((row) => row.partner);
-    const producers = (project.producers ?? []).map((row) => row.producer);
+    const producers = projectProducers(project);
+    const farmCount = (project.farms ?? []).length;
     return (
         <Stack direction="row" gap={{ xs: 2, sm: 3 }} flexWrap="wrap" alignItems="center">
             <Box sx={{ minWidth: 0 }}>
@@ -62,7 +74,7 @@ export const ProjectPeople = ({ project, size = 30, linked = true }: { project: 
             </Box>
             <Box sx={{ minWidth: 0 }}>
                 <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                    {translate('app.projects.producer_count', { smart_count: producers.filter(Boolean).length })}
+                    {`${translate('app.projects.producer_count', { smart_count: producers.length })} · ${translate('app.projects.farm_count', { smart_count: farmCount })}`}
                 </Typography>
                 <Bubbles items={producerBubbles(producers)} size={size} max={5} linked={linked} />
             </Box>

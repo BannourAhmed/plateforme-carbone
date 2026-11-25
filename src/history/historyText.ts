@@ -1,5 +1,6 @@
 import type { RaRecord } from 'react-admin';
-import { formatNumber, formatTonnes } from '../lib/format';
+import { countryName } from '../address/countries';
+import { formatNumber, formatPercent, formatTonnes } from '../lib/format';
 
 export type AuditRow = RaRecord & {
     table_name: string;
@@ -15,10 +16,11 @@ export type AuditRow = RaRecord & {
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-/** Names for the ids a history row holds: the practices of the catalogue, the projects. */
+/** Names for the ids a history row holds: the practices of the catalogue, the projects, the farms. */
 export type HistoryLookups = {
     practices?: Map<string, { code: string; name: string }>;
     projects?: Map<string, { name: string; code: string | null }>;
+    farms?: Map<string, string>;
 };
 
 /** Columns whose values are codes, shown through their labels. */
@@ -27,7 +29,6 @@ const CODE_GROUPS: Record<string, string> = {
     kind: 'kind',
     category_code: 'category',
     category: 'document_category',
-    country_code: 'country',
     production_types: 'production_type',
     role: 'role',
     manure_system: 'manure_system',
@@ -36,8 +37,11 @@ const CODE_GROUPS: Record<string, string> = {
 
 /** The same column name can hold different codes from one table to another. */
 const TABLE_CODE_GROUPS: Record<string, Record<string, string>> = {
+    producer_contacts: { role: 'contact_role' },
     farms: { client_type: 'client_type', decarbonization_plan: 'tri_state', reduction_practices: 'tri_state' },
     project_producers: { status: 'enrollment_status' },
+    project_farms: { status: 'enrollment_status' },
+    farm_transfers: { reason: 'transfer_reason' },
     farm_practices: {
         status: 'practice_status',
         follow_up: 'tri_state',
@@ -55,7 +59,7 @@ const groupOf = (table: string, field: string) => TABLE_CODE_GROUPS[table]?.[fie
 const HIDDEN_FIELDS = new Set([
     'id', 'organization_id', 'producer_id', 'farm_id', 'document_id', 'user_id', 'created_by', 'created_at', 'updated_at',
     'display_name', 'details', 'file_path', 'thumbnail_path', 'file_kind', 'mime_type', 'image_width', 'image_height',
-    'farm_practice_id', 'estimated_total_t',
+    'farm_practice_id', 'estimated_total_t', 'seq', 'from_producer_id', 'to_producer_id',
 ]);
 
 /** Shown as "changed", without values (paths mean nothing to a reader). */
@@ -73,6 +77,7 @@ const formatValue = (table: string, field: string, value: unknown, translate: Tr
         const project = lookups.projects?.get(String(value));
         if (project) return project.code || project.name;
     }
+    if (field === 'country_code') return countryName(String(value), locale);
     const group = groupOf(table, field);
     if (Array.isArray(value)) {
         if (value.length === 0) return '—';
@@ -80,6 +85,7 @@ const formatValue = (table: string, field: string, value: unknown, translate: Tr
     }
     if (group) return translate(`app.${group}.${value}`, { _: String(value) });
     if (typeof value === 'boolean') return translate(value ? 'app.common.yes' : 'app.common.no');
+    if (field === 'ownership_share') return formatPercent(Number(value) / 100, locale, 2);
     if (typeof value === 'number') return formatNumber(value, locale, 3);
     if (field === 'size_bytes') return String(value);
     const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
@@ -107,6 +113,8 @@ const subjectOf = (row: AuditRow, translate: Translate, locale: string, lookups:
     switch (row.table_name) {
         case 'producers':
             return String(data.display_name ?? '');
+        case 'producer_contacts':
+            return String(data.full_name ?? '');
         case 'farms':
             return String(data.name ?? '');
         case 'livestock_inventories':
@@ -125,6 +133,10 @@ const subjectOf = (row: AuditRow, translate: Translate, locale: string, lookups:
             return `v${data.version_number ?? '?'} · ${data.file_name ?? ''}`;
         case 'project_producers':
             return project ? project.code || project.name : '';
+        case 'project_farms':
+            return [project ? project.code || project.name : '', lookups.farms?.get(String(data.farm_id))].filter(Boolean).join(' · ');
+        case 'farm_transfers':
+            return `${data.farm_name ?? ''} (${data.from_name ?? ''} → ${data.to_name ?? ''})`;
         case 'farm_practices': {
             const practice = lookups.practices?.get(String(data.practice_id));
             return practice ? `${practice.code} · ${practice.name}` : '';

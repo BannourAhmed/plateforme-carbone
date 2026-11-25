@@ -31,7 +31,6 @@ import {
     SelectInput,
     TextInput,
     maxLength,
-    maxValue,
     minValue,
     required,
     useCanAccess,
@@ -51,6 +50,7 @@ import { DecimalInput } from '../common/DecimalInput';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { FormGrid, Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { TriStateDot } from '../common/fields';
+import { YearInput } from '../common/YearInput';
 import { UploadDocumentsButton } from '../documents/UploadDocumentsButton';
 import { ASSESSMENT_KINDS, CLIENT_TYPES, TRI_STATE_COLORS, TRI_STATES, choices, type AssessmentKind, type TriState } from '../domain';
 import { asNumber, type FarmPractice } from '../farmPractices/incentives';
@@ -59,7 +59,8 @@ import { DocumentsIcon, EmissionsIcon, NotesIcon, PartnersIcon, PracticesIcon, P
 import { formatCalendarDate, formatNumber, formatPercent, yearsBetween } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
 import { tokens } from '../theme';
-import { useProducerProjects } from './useProducerProjects';
+import { FarmProjectsCard } from './FarmProjectsCard';
+import { useFarmProjects } from './useFarmProjects';
 
 type Farm = RaRecord & {
     organization_id: string;
@@ -83,17 +84,10 @@ type Assessment = RaRecord & {
     notes: string | null;
 };
 
-type DocumentRow = RaRecord & { title: string; category: string; document_date: string | null; created_at: string; version_number: number };
+type DocumentRow = RaRecord & { title: string; category: string; year: number | null; document_date: string | null; created_at: string; version_number: number };
 
-/** A document's year: its own date if it has one, else when it was saved. */
+/** An older document's year, filed before it could carry one: its own date, else when it was saved. */
 const documentYear = (document: DocumentRow) => Number((document.document_date ?? document.created_at).slice(0, 4));
-
-/** "YYYY-12-31", or today for the current year: a sensible date for a year's paper. */
-const endOfYear = (year: number) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const end = `${year}-12-31`;
-    return end > today ? today : end;
-};
 
 /** Links to documents, each opening its page (with its versions). */
 const DocumentLinks = ({ documents }: { documents: DocumentRow[] }) => {
@@ -456,8 +450,8 @@ const AssessmentDialog = ({
                 <DialogContent>
                     <RadioButtonGroupInput source="kind" choices={choices(ASSESSMENT_KINDS, 'app.assessment_kind')} validate={required()} sx={{ mt: 0 }} />
                     <FormGrid>
-                        <DecimalInput source="year" integer validate={[required(), minValue(1990), maxValue(2100)]} helperText="app.program.year_hint" />
-                        <DecimalInput source="collection_year" integer validate={[minValue(1990), maxValue(2100)]} helperText="app.program.collection_hint" />
+                        <YearInput source="year" validate={required()} helperText="app.program.year_hint" />
+                        <YearInput source="collection_year" helperText="app.program.collection_hint" />
                     </FormGrid>
                     <FormGrid>
                         <DecimalInput source="total_t_co2e" unit="t CO₂e" validate={minValue(0)} helperText="app.program.total_hint" />
@@ -487,7 +481,7 @@ type Row = { key: string; kind: AssessmentKind; year: number; assessment: Assess
 
 /**
  * The "Bilan carbone - Réf" and "Bilans carbone - Projet" columns: the
- * reference, then one row per year of the producer's projects, filled or
+ * reference, then one row per year of the farm's projects, filled or
  * waiting to be, each with its GHG reports and its change from the reference.
  */
 const AssessmentsCard = () => {
@@ -500,7 +494,7 @@ const AssessmentsCard = () => {
     const [remove] = useDelete();
     const [update] = useUpdate();
     const { canAccess } = useCanAccess({ resource: 'farm_carbon_assessments', action: 'create' });
-    const { enrollments } = useProducerProjects(farm?.producer_id);
+    const { enrollments } = useFarmProjects(farm?.id);
     const { data: rows = [] } = useGetList<Assessment>(
         'farm_carbon_assessments',
         { filter: { farm_id: farm?.id }, pagination: { page: 1, perPage: 200 }, sort: { field: 'year', order: 'ASC' } },
@@ -513,7 +507,7 @@ const AssessmentsCard = () => {
     );
     if (!farm) return null;
 
-    // The years the producer's current projects ask for (2027 … 2031), and their reference year.
+    // The years the farm's current projects ask for (2027 … 2031), and their reference year.
     const active = enrollments.filter((row) => row.status !== 'withdrawn');
     const projectYears = [...new Set(active.flatMap((row) => yearsBetween(row.project?.start_date, row.project?.end_date)))];
     const references = rows.filter((row) => row.kind === 'reference').sort((a, b) => b.year - a.year);
@@ -534,9 +528,10 @@ const AssessmentsCard = () => {
             }),
     ];
 
+    // A report filed under a year belongs to that row; an older one, by its date, to the row or its collection year.
     const reportsFor = (row: Row) => {
         const years = new Set([row.year, row.assessment?.collection_year].filter((year): year is number => year != null));
-        return reports.filter((document) => years.has(documentYear(document)));
+        return reports.filter((document) => (document.year != null ? document.year === row.year : years.has(documentYear(document))));
     };
 
     const markReceived = (row: Row) => () => {
@@ -650,12 +645,11 @@ const AssessmentsCard = () => {
                                                     organizationId={farm.organization_id}
                                                     farmId={String(farm.id)}
                                                     initialCategory="ghg_report"
-                                                    initialDate={endOfYear(assessment?.collection_year ?? row.year)}
+                                                    year={row.year}
                                                     label="app.program.attach_report"
-                                                    variant="text"
-                                                    size="small"
-                                                    icon={<AttachFileIcon />}
-                                                    onUploaded={markReceived(row)}
+                                                    iconOnly
+                                                    icon={<AttachFileIcon sx={{ fontSize: 17 }} />}
+                                                    onUploaded={(filed) => filed === row.year && markReceived(row)()}
                                                 />
                                                 {assessment && (
                                                     <IconButton
@@ -713,6 +707,7 @@ export const FarmProgramPanel = () => {
     return (
         <Stack gap={2.5}>
             <ApproachCard />
+            <FarmProjectsCard />
             <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start' }}>
                 <InlineEditSection title="app.program.coop" icon={<PartnersIcon />} view={<CoopView />} form={<CoopInputs />} resource="farms" />
                 <InlineEditSection title="app.program.experts" icon={<TeamIcon />} view={<ExpertsView />} form={<ExpertsInputs />} resource="farms" />

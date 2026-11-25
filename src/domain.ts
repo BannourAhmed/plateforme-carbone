@@ -20,6 +20,10 @@ export const STATUS_COLORS: Record<ProducerStatus, string> = {
 export const PRODUCER_KINDS = ['individual', 'company'] as const;
 export type ProducerKind = (typeof PRODUCER_KINDS)[number];
 
+/** What a producer's contact person is to the farm (producer_contacts.role). Only an owner holds a share. */
+export const CONTACT_ROLES = ['owner', 'successor', 'manager', 'employee', 'family', 'accountant', 'agronomist', 'other'] as const;
+export type ContactRole = (typeof CONTACT_ROLES)[number];
+
 export const PRODUCTION_TYPES = [
     'dairy', 'beef', 'swine', 'poultry', 'sheep_goats', 'crops', 'horticulture', 'mixed', 'other',
 ] as const;
@@ -96,8 +100,6 @@ export const FARM_INPUT_FIELDS = [
     { source: 'gasoline_l', unit: 'L' },
     { source: 'propane_l', unit: 'L' },
 ] as const;
-
-export const COUNTRIES = ['CA', 'US', 'FR'] as const;
 
 export const DOCUMENT_CATEGORIES = [
     'ghg_report', 'decarbonization_plan', 'proof', 'contract', 'invoice', 'certificate', 'lab_analysis',
@@ -234,6 +236,19 @@ export const ENROLLMENT_STATUS_COLORS: Record<EnrollmentStatus, string> = {
     enrolled: '#1baf7a',
     withdrawn: '#c2416b',
     completed: '#5b6b7f',
+};
+
+/** Why a farm changed hands (farm_transfers.reason). */
+export const TRANSFER_REASONS = ['succession', 'sale', 'incorporation', 'lease', 'correction', 'other'] as const;
+export type TransferReason = (typeof TRANSFER_REASONS)[number];
+
+export const TRANSFER_REASON_EMOJI: Record<TransferReason, string> = {
+    succession: '👪',
+    sale: '🤝',
+    incorporation: '🏢',
+    lease: '📝',
+    correction: '✏️',
+    other: '🔁',
 };
 
 /** The program's incentives (guide of the program): adoption per year, performance at the end. */

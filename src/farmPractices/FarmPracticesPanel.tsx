@@ -11,15 +11,17 @@ import {
     useUpdate,
     type RaRecord,
 } from 'react-admin';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { SectionCard } from '../common/SectionCard';
+import { usePracticesView, ViewToggle } from '../common/ViewToggle';
 import type { TriState } from '../domain';
 import { FarmsIcon, PracticesIcon, ProjectsIcon } from '../icons';
 import { areaTint, tokens } from '../theme';
 import { PracticePicker } from './PracticePicker';
 import type { FarmPractice, ProjectIncentives } from './incentives';
 import { IncentivesCard, PracticeSummary } from './parts';
-import { PracticeDrawer } from './PracticeDrawer';
+import { PracticeDialog } from './PracticeDialog';
+import { practiceColumns, PracticesTable, type PracticeGroup } from './PracticesTable';
 
 type Farm = RaRecord & { producer_id: string; organization_id: string; name: string; reduction_practices: TriState | null };
 type ProjectRow = RaRecord & ProjectIncentives & { name: string; code: string | null };
@@ -49,14 +51,36 @@ const useCounters = (filter: Record<string, unknown>, enabled: boolean) => {
     return { notes: count(notes), documents: count(documents) };
 };
 
-/** Practices grouped by project (those without a project last), in the order they were planned. */
+/** Practices in code order (A1, A2 … A10, B1), as the program lists them. */
+const byCode = (a: FarmPractice, b: FarmPractice) => (a.practice?.code ?? '').localeCompare(b.practice?.code ?? '', 'fr', { numeric: true });
+
+/** Practices grouped by project (those without a project last), each in code order. */
 const groupByProject = (practices: FarmPractice[]) => {
     const groups = new Map<string | null, FarmPractice[]>();
     for (const practice of practices) {
         const key = practice.project_id ?? null;
         groups.set(key, [...(groups.get(key) ?? []), practice]);
     }
+    for (const rows of groups.values()) rows.sort(byCode);
     return [...groups.entries()].sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : 0));
+};
+
+/** The `practice` search parameter: which practice is open over the page. */
+const useOpenPractice = () => {
+    const [params, setParams] = useSearchParams();
+    const open = (id: RaRecord['id']) =>
+        setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.set('practice', String(id));
+            return next;
+        });
+    const close = () =>
+        setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.delete('practice');
+            return next;
+        });
+    return { openedId: params.get('practice'), open, close };
 };
 
 /** "Pratiques de réduction: non": the farm does not follow practices yet. */
@@ -103,13 +127,15 @@ const PracticesGate = ({ farm }: { farm: Farm }) => {
 
 /**
  * The farm's reduction practices (the program's "Pratiques de réduction"
- * sheet): one card per practice, grouped by project with the farm's totals
- * and incentives; a click opens everything about the practice.
+ * sheet), grouped by project with the farm's totals and incentives: a table
+ * by default, one card per practice in the detailed view; a click opens
+ * everything about the practice.
  */
 export const FarmPracticesPanel = () => {
     const farm = useRecordContext<Farm>();
     const translate = useTranslate();
-    const [params, setParams] = useSearchParams();
+    const [view, setView] = usePracticesView();
+    const { openedId, open, close } = useOpenPractice();
     const [picking, setPicking] = useState(false);
     const { canAccess: canCreate } = useCanAccess({ resource: 'farm_practices', action: 'create' });
     const { data: practices = [], isPending } = useGetList<FarmPractice>(
@@ -125,17 +151,19 @@ export const FarmPracticesPanel = () => {
     const enabled = farm.reduction_practices === 'yes' || farm.reduction_practices === 'pending';
     if (!enabled && practices.length === 0) return <PracticesGate farm={farm} />;
 
-    const selectedId = params.get('practice');
-    const selected = practices.find((practice) => String(practice.id) === selectedId) ?? null;
-    const open = (id: RaRecord['id']) => setParams((current) => {
-        const next = new URLSearchParams(current);
-        next.set('practice', String(id));
-        return next;
-    });
-    const close = () => setParams((current) => {
-        const next = new URLSearchParams(current);
-        next.delete('practice');
-        return next;
+    const selected = practices.find((practice) => String(practice.id) === openedId) ?? null;
+    const byProject = groupByProject(practices);
+    const projectOf = (projectId: string | null) => (projectId ? (projects.find((entry) => entry.id === projectId) ?? null) : null);
+    const groups: PracticeGroup[] = byProject.map(([projectId, rows]) => {
+        const project = projectOf(projectId);
+        return {
+            id: projectId ?? 'none',
+            title: projectId ? (project ? (project.code ? `${project.code} · ${project.name}` : project.name) : '…') : translate('app.farm_practices.no_project'),
+            to: projectId ? `/projects/${projectId}/show/practices` : undefined,
+            toLabel: translate('app.farm_practices.table.open_project'),
+            practices: rows,
+            project,
+        };
     });
 
     return (
@@ -144,11 +172,14 @@ export const FarmPracticesPanel = () => {
             icon={<PracticesIcon />}
             subtitle={translate('app.farm_practices.subtitle')}
             action={
-                canCreate ? (
-                    <Button variant="contained" startIcon={<PracticesIcon size={18} />} onClick={() => setPicking(true)}>
-                        {translate('app.farm_practices.choose')}
-                    </Button>
-                ) : null
+                <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" justifyContent="flex-end">
+                    {practices.length > 0 && <ViewToggle value={view} views={['simple', 'detailed']} onChange={setView} />}
+                    {canCreate && (
+                        <Button variant="contained" startIcon={<PracticesIcon size={18} />} onClick={() => setPicking(true)}>
+                            {translate('app.farm_practices.choose')}
+                        </Button>
+                    )}
+                </Stack>
             }
         >
             {farm.reduction_practices === 'pending' && (
@@ -165,10 +196,17 @@ export const FarmPracticesPanel = () => {
                         {translate('app.farm_practices.empty')}
                     </Typography>
                 </Box>
+            ) : view === 'simple' ? (
+                <PracticesTable
+                    groups={groups}
+                    years={practiceColumns(practices)}
+                    counters={counters}
+                    onOpen={(practice) => open(practice.id)}
+                />
             ) : (
                 <Stack gap={3}>
-                    {groupByProject(practices).map(([projectId, rows]) => {
-                        const project = projects.find((entry) => entry.id === projectId) ?? null;
+                    {byProject.map(([projectId, rows]) => {
+                        const project = projectOf(projectId);
                         return (
                             <Box key={projectId ?? 'none'}>
                                 <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.25 }}>
@@ -206,16 +244,17 @@ export const FarmPracticesPanel = () => {
                 </Stack>
             )}
             {picking && <PracticePicker farm={farm} onClose={() => setPicking(false)} />}
-            <PracticeDrawer practice={selected} onClose={close} />
+            <PracticeDialog practice={selected} onClose={close} />
         </SectionCard>
     );
 };
 
-/** All the practices of a producer's farms, by farm; a click opens the practice on its farm. */
+/** All the practices of a producer's farms, by farm (a table, or cards in the detailed view); a click opens the practice. */
 export const ProducerPracticesPanel = () => {
     const producer = useRecordContext();
     const translate = useTranslate();
-    const navigate = useNavigate();
+    const [view, setView] = usePracticesView();
+    const { openedId, open, close } = useOpenPractice();
     const { data: practices = [], isPending } = useGetList<FarmPractice>(
         'farm_practices',
         { filter: { producer_id: producer?.id }, pagination: { page: 1, perPage: 1000 }, sort: { field: 'created_at', order: 'ASC' } },
@@ -230,9 +269,25 @@ export const ProducerPracticesPanel = () => {
         entry.rows.push(practice);
         farms.set(practice.farm_id, entry);
     }
+    for (const farm of farms.values()) farm.rows.sort(byCode);
+    const selected = practices.find((practice) => String(practice.id) === openedId) ?? null;
+    // Several projects at once: the totals per farm, no incentives (they are counted per project).
+    const groups: PracticeGroup[] = [...farms.entries()].map(([farmId, { name, rows }]) => ({
+        id: farmId,
+        title: name,
+        to: `/farms/${farmId}/show/practices`,
+        toLabel: translate('app.tracking.simple.open_farm'),
+        practices: rows,
+        project: null,
+    }));
 
     return (
-        <SectionCard title="app.farm_practices.title" icon={<PracticesIcon />} subtitle={translate('app.farm_practices.producer_subtitle')}>
+        <SectionCard
+            title="app.farm_practices.title"
+            icon={<PracticesIcon />}
+            subtitle={translate('app.farm_practices.producer_subtitle')}
+            action={practices.length > 0 ? <ViewToggle value={view} views={['simple', 'detailed']} onChange={setView} /> : undefined}
+        >
             {practices.length === 0 ? (
                 <Box sx={{ py: 5, textAlign: 'center' }}>
                     <Typography sx={{ fontSize: 34, lineHeight: 1 }} aria-hidden>
@@ -242,6 +297,14 @@ export const ProducerPracticesPanel = () => {
                         {translate('app.farm_practices.empty')}
                     </Typography>
                 </Box>
+            ) : view === 'simple' ? (
+                <PracticesTable
+                    groups={groups}
+                    years={practiceColumns(practices)}
+                    counters={counters}
+                    showProject
+                    onOpen={(practice) => open(practice.id)}
+                />
             ) : (
                 <Stack gap={3}>
                     {[...farms.entries()].map(([farmId, { name, rows }]) => (
@@ -265,7 +328,7 @@ export const ProducerPracticesPanel = () => {
                                         showProject
                                         notes={counters.notes.get(String(practice.id))}
                                         documents={counters.documents.get(String(practice.id))}
-                                        onClick={() => navigate(`/farms/${farmId}/show/practices?practice=${practice.id}`)}
+                                        onClick={() => open(practice.id)}
                                     />
                                 ))}
                             </Stack>
@@ -273,6 +336,7 @@ export const ProducerPracticesPanel = () => {
                     ))}
                 </Stack>
             )}
+            <PracticeDialog practice={selected} onClose={close} />
         </SectionCard>
     );
 };

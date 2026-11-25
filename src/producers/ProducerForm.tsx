@@ -1,7 +1,8 @@
 import { DateInput, RadioButtonGroupInput, SelectInput, TextInput, email, maxLength, required } from 'react-admin';
 import { useWatch } from 'react-hook-form';
+import { AddressFields } from '../address/AddressFields';
 import { FormGrid } from '../common/SectionCard';
-import { COUNTRIES, PRODUCER_KINDS, PRODUCER_STATUSES, choices } from '../domain';
+import { PRODUCER_KINDS, PRODUCER_STATUSES, choices } from '../domain';
 
 const isBlank = (value: unknown) => typeof value !== 'string' || value.trim() === '';
 
@@ -11,7 +12,10 @@ export const validateProducer = (values: Record<string, unknown>) =>
         ? { last_name: 'app.validation.name_required' }
         : {};
 
-/** A person is named by first and last name; a company by its legal and trade names. */
+/**
+ * A person is named by first and last name; a company by its legal and trade
+ * names. The people to deal with are the producer's contacts (ProducerContacts).
+ */
 const NameFields = () => {
     const kind = useWatch({ name: 'kind' });
 
@@ -24,7 +28,6 @@ const NameFields = () => {
                 </FormGrid>
                 <FormGrid>
                     <TextInput source="business_number" validate={maxLength(50)} />
-                    <TextInput source="contact_name" validate={maxLength(200)} />
                 </FormGrid>
             </>
         );
@@ -63,19 +66,6 @@ export const ContactInputs = () => (
     </>
 );
 
-export const AddressInputs = () => (
-    <>
-        <TextInput source="address_line1" validate={maxLength(200)} />
-        <TextInput source="address_line2" validate={maxLength(200)} />
-        <FormGrid>
-            <TextInput source="city" validate={maxLength(100)} />
-            <TextInput source="region" validate={maxLength(100)} />
-        </FormGrid>
-        <FormGrid>
-            <TextInput source="postal_code" validate={maxLength(20)} />
-            <SelectInput source="country_code" choices={choices(COUNTRIES, 'app.country')} validate={required()} />
-        </FormGrid>
-    </>
-);
+export const AddressInputs = () => <AddressFields />;
 
 export const NotesInputs = () => <TextInput source="notes" multiline minRows={4} validate={maxLength(5000)} />;

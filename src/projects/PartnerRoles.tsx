@@ -12,9 +12,8 @@ import { PARTNER_TYPE_EMOJI, PARTNER_TYPES, type PartnerType } from '../domain';
 export const rolesInOrder = (roles: readonly string[] | null | undefined): PartnerType[] =>
     PARTNER_TYPES.filter((type) => roles?.includes(type) ?? false);
 
-/** A project_partners row's roles. A row read before migration 20261124214500 has a single `role`. */
-export const rolesOf = (row: { roles?: readonly string[] | null; role?: string | null } | null | undefined): PartnerType[] =>
-    rolesInOrder(row?.roles ?? (row?.role ? [row.role] : []));
+/** A project_partners row's roles. */
+export const rolesOf = (row: { roles?: readonly string[] | null } | null | undefined): PartnerType[] => rolesInOrder(row?.roles);
 
 const useRoleLabel = () => {
     const translate = useTranslate();
@@ -63,7 +62,7 @@ export const RolePicker = ({ value, onChange, status, sx }: PickerProps) => {
     );
 };
 
-type PartnerLink = { id: Identifier; roles?: readonly string[] | null; role?: string | null };
+type PartnerLink = { id: Identifier; roles?: readonly string[] | null };
 
 /**
  * The roles of a partner already in the project, saved as they are ticked.

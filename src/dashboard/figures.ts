@@ -6,10 +6,11 @@ import type { Practice } from '../practices/PracticeChip';
 import type { ProjectRecord } from '../projects/ProjectCard';
 
 // The overview's figures, from the lists the "Suivi du programme" page loads.
-// The program is every project that is not cancelled; its farms are those of
-// the producers taking part (enrolled or done, not withdrawn), as in the
-// workbook's "Tableau de bord". Reductions and incentives are summed project
-// by project with the project page's own rules (src/farmPractices/incentives).
+// The program is every project that is not cancelled; its farms are the farms
+// enrolled in them (enrolled or done, not withdrawn), as in the workbook's
+// "Tableau de bord", and its producers those farms' producers. Reductions and
+// incentives are summed project by project with the project page's own rules
+// (src/farmPractices/incentives).
 
 export type OverviewFarm = RaRecord & {
     producer_id: string;
@@ -122,14 +123,16 @@ const groupBy = <Row>(rows: Row[], key: (row: Row) => string) => {
     return groups;
 };
 
-const takingPart = (project: ProjectRecord) => (project.producers ?? []).filter((row) => row.status !== 'withdrawn');
+const takingPart = (project: ProjectRecord) => (project.farms ?? []).filter((row) => row.status !== 'withdrawn');
 
 const emptySteps = (): StepCounts => ({ yes: 0, pending: 0, no: 0, none: 0 });
 
 /** One project: who takes part, where it stands, its reductions and incentives (as on its page). */
 export const projectFigures = (project: ProjectRecord, farms: OverviewFarm[], practices: FarmPractice[], today: Date): ProjectFigures => {
-    const producers = new Set(takingPart(project).map((row) => row.producer_id));
-    const projectFarms = farms.filter((farm) => producers.has(farm.producer_id));
+    const enrolled = takingPart(project);
+    const farmIds = new Set(enrolled.map((row) => row.farm_id));
+    const producers = new Set(enrolled.map((row) => row.producer_id));
+    const projectFarms = farms.filter((farm) => farmIds.has(String(farm.id)));
     const rows = practices.filter((practice) => practice.project_id === String(project.id));
     let adoption = 0;
     let performance = 0;
@@ -145,7 +148,7 @@ export const projectFigures = (project: ProjectRecord, farms: OverviewFarm[], pr
         project,
         farms: projectFarms,
         producers: producers.size,
-        withdrawn: (project.producers ?? []).filter((row) => row.status === 'withdrawn').length,
+        withdrawn: (project.farms ?? []).filter((row) => row.status === 'withdrawn').length,
         time: projectTime(project, today),
         observed: rows.reduce((sum, row) => sum + observedTotal(row), 0),
         estimated: rows.reduce((sum, row) => sum + estimatedTotal(row), 0),

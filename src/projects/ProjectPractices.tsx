@@ -1,11 +1,14 @@
 import { Box, Chip, Stack, Typography } from '@mui/material';
-import { useGetList, useLocaleState, useRecordContext, useTranslate } from 'react-admin';
-import { Link, useNavigate } from 'react-router-dom';
+import { useGetList, useRecordContext, useTranslate } from 'react-admin';
+import { Link, useSearchParams } from 'react-router-dom';
 import { SectionCard } from '../common/SectionCard';
+import { usePracticesView, ViewToggle } from '../common/ViewToggle';
 import { farmIncentives, practiceTotals, type FarmPractice } from '../farmPractices/incentives';
 import { IncentivesCard, PracticeSummary } from '../farmPractices/parts';
+import { PracticeDialog } from '../farmPractices/PracticeDialog';
+import { practiceColumns, PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { FarmsIcon, PracticesIcon } from '../icons';
-import { formatMoney, formatNumber, formatPercent } from '../lib/format';
+import { yearsBetween } from '../lib/format';
 import { areaTint, tokens } from '../theme';
 import type { ProjectRecord } from './ProjectCard';
 
@@ -17,6 +20,9 @@ export const useProjectPractices = (projectId: ProjectRecord['id'] | undefined) 
         { enabled: Boolean(projectId) },
     );
 
+/** Practices in code order (A1, A2 … A10, B1), as the program lists them. */
+const byCode = (a: FarmPractice, b: FarmPractice) => (a.practice?.code ?? '').localeCompare(b.practice?.code ?? '', 'fr', { numeric: true });
+
 const byFarm = (practices: FarmPractice[]) => {
     const farms = new Map<string, { name: string; producerId: string; rows: FarmPractice[] }>();
     for (const practice of practices) {
@@ -24,6 +30,7 @@ const byFarm = (practices: FarmPractice[]) => {
         entry.rows.push(practice);
         farms.set(practice.farm_id, entry);
     }
+    for (const farm of farms.values()) farm.rows.sort(byCode);
     return [...farms.entries()].sort(([, a], [, b]) => a.name.localeCompare(b.name));
 };
 
@@ -42,75 +49,93 @@ export const useProjectFigures = (project: ProjectRecord | undefined) => {
     return { practices, totals, farms, incentives };
 };
 
+/**
+ * The project's practices, farm by farm: a table with each farm's totals and
+ * incentives by default, or one card per practice ("Vue détaillée"). A
+ * practice opens over the page.
+ */
 export const ProjectPracticesPanel = () => {
     const project = useRecordContext<ProjectRecord>();
     const translate = useTranslate();
-    const navigate = useNavigate();
-    const [locale] = useLocaleState();
-    const { practices, totals, farms, incentives } = useProjectFigures(project);
+    const [view, setView] = usePracticesView();
+    const [params, setParams] = useSearchParams();
+    const { practices, farms } = useProjectFigures(project);
     if (!project) return null;
-    const producers = new Map((project.producers ?? []).map((row) => [row.producer_id, row.producer?.display_name ?? '']));
+    const producers = new Map((project.farms ?? []).map((row) => [row.producer_id, row.producer?.display_name ?? '']));
+    const groups: PracticeGroup[] = farms.map(([farmId, farm]) => ({
+        id: farmId,
+        title: farm.name,
+        subtitle: producers.get(farm.producerId) || undefined,
+        to: `/farms/${farmId}/show/practices`,
+        toLabel: translate('app.tracking.simple.open_farm'),
+        practices: farm.rows,
+        project,
+    }));
+    const projectYears = yearsBetween(project.start_date, project.end_date);
+    const practiceId = params.get('practice');
+    const selected = practiceId ? (practices.find((practice) => String(practice.id) === practiceId) ?? null) : null;
+    const open = (practice: FarmPractice) =>
+        setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.set('practice', String(practice.id));
+            return next;
+        });
+    const close = () =>
+        setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.delete('practice');
+            return next;
+        });
 
     return (
-        <SectionCard title="app.tabs.practices" icon={<PracticesIcon />} subtitle={translate('app.projects.practices_hint')}>
+        <SectionCard
+            title="app.tabs.practices"
+            icon={<PracticesIcon />}
+            subtitle={translate('app.projects.practices_hint')}
+            action={practices.length > 0 ? <ViewToggle value={view} views={['simple', 'detailed']} onChange={setView} /> : undefined}
+        >
             {practices.length === 0 ? (
                 <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
                     {translate('app.projects.no_practices')}
                 </Typography>
             ) : (
-                <Stack gap={3}>
-                    <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}>
-                        {[
-                            { label: translate('app.farm_practices.estimated_total'), value: `${formatNumber(totals.estimated, locale, 1)} t` },
-                            {
-                                label: translate('app.farm_practices.observed_total'),
-                                value: `${formatNumber(totals.observed, locale, 1)} t${totals.ratio !== null ? ` · ${formatPercent(totals.ratio, locale)}` : ''}`,
-                            },
-                            { label: translate('app.farm_practices.adoption_incentive'), value: formatMoney(incentives.adoption, locale) },
-                            { label: translate('app.farm_practices.performance_incentive'), value: formatMoney(incentives.performance, locale) },
-                        ].map((figure) => (
-                            <Box key={figure.label} sx={{ p: 1.5, borderRadius: 3, bgcolor: tokens.surface, border: `1px solid ${tokens.divider}` }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                                    {figure.label}
-                                </Typography>
-                                <Typography sx={{ fontSize: 19, fontWeight: 800 }}>{figure.value}</Typography>
-                            </Box>
-                        ))}
-                    </Box>
-                    {farms.map(([farmId, farm]) => (
-                        <Box key={farmId}>
-                            <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.25 }} flexWrap="wrap">
-                                <Chip
-                                    icon={<FarmsIcon size={18} />}
-                                    label={farm.name}
-                                    component={Link}
-                                    to={`/farms/${farmId}/show/practices`}
-                                    clickable
-                                    sx={{ fontWeight: 800, bgcolor: areaTint('farms') }}
-                                />
-                                {producers.get(farm.producerId) && (
-                                    <Typography variant="body2" color="text.secondary">
-                                        {producers.get(farm.producerId)}
-                                    </Typography>
-                                )}
-                                <Box sx={{ flex: 1, borderTop: `1px dashed ${tokens.divider}` }} />
-                            </Stack>
-                            <Stack gap={1.25}>
-                                {farm.rows.map((practice) => (
-                                    <PracticeSummary
-                                        key={practice.id}
-                                        practice={practice}
-                                        onClick={() => navigate(`/farms/${farmId}/show/practices?practice=${practice.id}`)}
+                <Stack gap={2.5}>
+                    <PracticeStats groups={groups} />
+                    {view === 'simple' ? (
+                        <PracticesTable groups={groups} years={projectYears.length > 0 ? projectYears : practiceColumns(practices)} onOpen={open} />
+                    ) : (
+                        farms.map(([farmId, farm]) => (
+                            <Box key={farmId}>
+                                <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.25 }} flexWrap="wrap">
+                                    <Chip
+                                        icon={<FarmsIcon size={18} />}
+                                        label={farm.name}
+                                        component={Link}
+                                        to={`/farms/${farmId}/show/practices`}
+                                        clickable
+                                        sx={{ fontWeight: 800, bgcolor: areaTint('farms') }}
                                     />
-                                ))}
-                            </Stack>
-                            <Box sx={{ mt: 1.25 }}>
-                                <IncentivesCard practices={farm.rows} project={project} />
+                                    {producers.get(farm.producerId) && (
+                                        <Typography variant="body2" color="text.secondary">
+                                            {producers.get(farm.producerId)}
+                                        </Typography>
+                                    )}
+                                    <Box sx={{ flex: 1, borderTop: `1px dashed ${tokens.divider}` }} />
+                                </Stack>
+                                <Stack gap={1.25}>
+                                    {farm.rows.map((practice) => (
+                                        <PracticeSummary key={practice.id} practice={practice} onClick={() => open(practice)} />
+                                    ))}
+                                </Stack>
+                                <Box sx={{ mt: 1.25 }}>
+                                    <IncentivesCard practices={farm.rows} project={project} />
+                                </Box>
                             </Box>
-                        </Box>
-                    ))}
+                        ))
+                    )}
                 </Stack>
             )}
+            <PracticeDialog practice={selected} onClose={close} />
         </SectionCard>
     );
 };

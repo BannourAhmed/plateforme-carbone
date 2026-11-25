@@ -3,7 +3,6 @@ import {
     AutocompleteInput,
     FieldTitle,
     ReferenceInput,
-    SelectInput,
     TextInput,
     maxLength,
     maxValue,
@@ -12,9 +11,10 @@ import {
     useInput,
     useTranslate,
 } from 'react-admin';
+import { AddressFields } from '../address/AddressFields';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid } from '../common/SectionCard';
-import { COUNTRIES, PRODUCTION_EMOJI, PRODUCTION_TYPES, choices } from '../domain';
+import { PRODUCTION_EMOJI, PRODUCTION_TYPES } from '../domain';
 import { tint, tokens } from '../theme';
 
 /** The farm's productions as tiles that toggle on and off. */
@@ -100,17 +100,10 @@ export const FarmGeneralInputs = ({ isCreate = false }: { isCreate?: boolean }) 
     </>
 );
 
+// A farm has a single address line.
 export const FarmLocationInputs = () => (
     <>
-        <TextInput source="address_line1" validate={maxLength(200)} />
-        <FormGrid>
-            <TextInput source="city" validate={maxLength(100)} />
-            <TextInput source="region" validate={maxLength(100)} />
-        </FormGrid>
-        <FormGrid>
-            <TextInput source="postal_code" validate={maxLength(20)} />
-            <SelectInput source="country_code" choices={choices(COUNTRIES, 'app.country')} validate={required()} />
-        </FormGrid>
+        <AddressFields line2={false} />
         <FormGrid>
             <DecimalInput source="latitude" allowNegative unit="°" validate={[minValue(-90), maxValue(90)]} />
             <DecimalInput source="longitude" allowNegative unit="°" validate={[minValue(-180), maxValue(180)]} />

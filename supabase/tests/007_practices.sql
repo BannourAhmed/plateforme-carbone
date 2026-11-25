@@ -81,9 +81,9 @@ insert into public.partners (id, organization_id, name) values (test.id('partner
 insert into public.projects (id, organization_id, name, start_date, end_date, adoption_incentive, performance_incentive)
 values (test.id('project'), test.id('org_a'), 'Projet 2027-2031', '2027-01-01', '2031-12-31', 1500, 8500);
 insert into public.project_partners (project_id, partner_id) values (test.id('project'), test.id('partner'));
-insert into public.project_producers (project_id, producer_id) values
-    (test.id('project'), test.id('p1')),
-    (test.id('project'), test.id('p2'));
+insert into public.project_farms (project_id, farm_id) values
+    (test.id('project'), test.id('f1')),
+    (test.id('project'), test.id('f2'));
 
 -- The catalogue -----------------------------------------------------------------------------
 
@@ -409,25 +409,36 @@ end
 $$;
 reset role;
 
--- The project link follows the enrollment ------------------------------------------------------------
+-- The project link follows the farm's enrollment ------------------------------------------------------
 
 do $$ begin perform test.become('manager'); end $$;
 set local role authenticated;
 do $$
+declare
+    v_site2 uuid;
 begin
-    -- A third producer outside the project cannot have practices under it.
     begin
         insert into public.farm_practices (farm_id, practice_id, project_id)
         values (test.id('f2'), test.practice('org_a', 'A4'), gen_random_uuid());
-        raise exception 'a practice was filed under a project the producer is not in';
+        raise exception 'a practice was filed under a project that does not exist';
     exception when foreign_key_violation then null;
     end;
 
-    -- When p2 leaves the project, its practice stays, without the project.
-    delete from public.project_producers where project_id = test.id('project') and producer_id = test.id('p2');
+    -- A farm outside the project cannot have practices under it, even when
+    -- another farm of its producer takes part.
+    insert into public.farms (producer_id, name) values (test.id('p1'), 'Ferme Test, site 2') returning id into v_site2;
+    begin
+        insert into public.farm_practices (farm_id, practice_id, project_id)
+        values (v_site2, test.practice('org_a', 'A4'), test.id('project'));
+        raise exception 'a practice was filed under a project its farm is not in';
+    exception when foreign_key_violation then null;
+    end;
+
+    -- When f2 leaves the project, its practice stays, without the project.
+    delete from public.project_farms where project_id = test.id('project') and farm_id = test.id('f2');
     assert (select project_id from public.farm_practices where farm_id = test.id('f2')) is null,
-        'the practice of a producer who left keeps going without the project';
-    raise notice 'ok: practices under a project belong to its producers';
+        'the practice of a farm that left keeps going without the project';
+    raise notice 'ok: practices under a project belong to its farms';
 end
 $$;
 reset role;
@@ -480,7 +491,7 @@ do $$ begin perform test.become('admin'); end $$;
 set local role authenticated;
 do $$
 begin
-    -- p1 is the project's last producer: the cascade is let through.
+    -- p1's farm is the project's last one: the cascade is let through.
     delete from public.producers where id = test.id('p1');
     assert not exists (select 1 from public.farm_practices where producer_id = test.id('p1')), 'practices go with the producer';
     assert not exists (select 1 from public.farm_practice_years where producer_id = test.id('p1')), 'and their years';

@@ -15,7 +15,8 @@ export const LivestockPanel = () => {
     const farm = useRecordContext();
     const translate = useTranslate();
     const [locale] = useLocaleState();
-    const [editing, setEditing] = useState<LivestockRow | null | undefined>(undefined);
+    // A row to edit, or the year to add animals to.
+    const [editing, setEditing] = useState<{ row: LivestockRow | null; year?: number } | null>(null);
     const { canAccess } = useCanAccess({ resource: 'livestock_inventories', action: 'create' });
     const { data: rows = [] } = useGetList<LivestockRow>(
         'livestock_inventories',
@@ -34,7 +35,7 @@ export const LivestockPanel = () => {
             subtitle={translate('app.livestock.subtitle')}
             action={
                 canAccess && (
-                    <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing(null)}>
+                    <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing({ row: null })}>
                         {translate('app.livestock.add')}
                     </Button>
                 )
@@ -63,12 +64,23 @@ export const LivestockPanel = () => {
                                     <Typography variant="body2" color="text.secondary">
                                         {translate('app.livestock.heads', { count: formatNumber(heads, locale, 1) })}
                                     </Typography>
+                                    {canAccess && (
+                                        <Button
+                                            size="small"
+                                            startIcon={<AddIcon />}
+                                            onClick={() => setEditing({ row: null, year })}
+                                            aria-label={translate('app.livestock.add_to_year', { year })}
+                                            sx={{ ml: 'auto', alignSelf: 'center' }}
+                                        >
+                                            {translate('ra.action.add')}
+                                        </Button>
+                                    )}
                                 </Stack>
                                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))', gap: 1.25 }}>
                                     {ofYear.map((row) => (
                                         <ButtonBase
                                             key={row.id}
-                                            onClick={() => canAccess && setEditing(row)}
+                                            onClick={() => canAccess && setEditing({ row })}
                                             disabled={!canAccess}
                                             sx={{
                                                 justifyContent: 'flex-start',
@@ -121,8 +133,14 @@ export const LivestockPanel = () => {
                     })}
                 </Stack>
             )}
-            {editing !== undefined && (
-                <LivestockDialog farmId={String(farm.id)} row={editing} defaultYear={suggestedYears.livestock} onClose={() => setEditing(undefined)} />
+            {editing && (
+                <LivestockDialog
+                    farmId={String(farm.id)}
+                    row={editing.row}
+                    existing={rows}
+                    defaultYear={editing.year ?? suggestedYears.livestock}
+                    onClose={() => setEditing(null)}
+                />
             )}
         </SectionCard>
     );

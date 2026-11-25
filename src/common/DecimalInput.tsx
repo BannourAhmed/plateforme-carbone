@@ -115,6 +115,8 @@ export const DecimalInput = ({
             slotProps={{
                 htmlInput: { inputMode: integer ? 'numeric' : 'decimal', autoComplete: 'off' },
                 input: unit ? { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> } : undefined,
+                // A label resting inside an empty field would run into the unit: keep it on the border.
+                inputLabel: unit ? { shrink: true } : undefined,
             }}
         />
     );

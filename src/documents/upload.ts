@@ -12,6 +12,8 @@ export type DocumentDetails = {
     category: string;
     description: string;
     documentDate: string | null;
+    /** The follow-up year the document is about (a practice's proof, a GHG report). */
+    year?: number | null;
 };
 
 export type UploadStep = 'waiting' | 'preparing' | 'uploading' | 'saving' | 'done' | 'failed';
@@ -91,6 +93,7 @@ export async function uploadDocument(
             title: title.trim() || titleFromFileName(file.name),
             description: details.description.trim() || null,
             document_date: details.documentDate,
+            year: details.year ?? null,
             file_path: filePath,
             thumbnail_path: thumbnailPath,
             file_name: prepared.name.slice(0, 255),

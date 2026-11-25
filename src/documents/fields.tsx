@@ -31,6 +31,8 @@ export type DocumentRecord = RaRecord & {
     description: string | null;
     category: string;
     document_date: string | null;
+    /** The follow-up year the document is about; null: the year of document_date. */
+    year: number | null;
     file_path: string;
     thumbnail_path: string | null;
     file_name: string;
@@ -43,6 +45,9 @@ export type DocumentRecord = RaRecord & {
     created_by: string | null;
     created_at: string;
 };
+
+/** Categories filed under one year of the follow-up (a practice's proof, a GHG report). */
+export const YEARLY_CATEGORIES = new Set(['proof', 'ghg_report']);
 
 type FieldProps = { source?: string; label?: string };
 

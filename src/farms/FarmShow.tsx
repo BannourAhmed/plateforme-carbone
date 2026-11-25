@@ -12,6 +12,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { countryName } from '../address/countries';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { LatestDocumentsCard, PhotoCarousel, DocumentsTab } from '../documents';
@@ -32,14 +33,13 @@ import {
     LocationIcon,
     NotesIcon,
     PracticesIcon,
-    ProducersIcon,
     ProgramIcon,
 } from '../icons';
 import { formatNumber, formatTonnes } from '../lib/format';
 import { FarmInputsPanel, LivestockPanel } from '../livestock';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { FarmProgramPanel } from '../program';
-import { StatusDot } from '../common/fields';
+import { FarmOwnerCard } from './FarmHandovers';
 import { FarmClimateInputs, FarmGeneralInputs, FarmLocationInputs, FarmNotesInputs } from './FarmForm';
 import { tint, tokens } from '../theme';
 
@@ -208,7 +208,7 @@ const GeneralView = () => {
 
 const LocationView = () => {
     const farm = useRecordContext();
-    const translate = useTranslate();
+    const [locale] = useLocaleState();
     if (!farm) return null;
     const hasPoint = farm.latitude != null && farm.longitude != null;
     return (
@@ -219,7 +219,7 @@ const LocationView = () => {
                     .join(', ') || null}
             </Info>
             <Info label="resources.farms.fields.country_code">
-                {farm.country_code ? translate(`app.country.${farm.country_code}`, { _: farm.country_code }) : null}
+                {countryName(farm.country_code, locale) || null}
             </Info>
             <Info label="app.farm.coordinates">
                 {hasPoint ? (
@@ -274,31 +274,6 @@ const NotesView = () => {
     );
 };
 
-const ProducerCard = () => {
-    const farm = useRecordContext<Farm>();
-    const translate = useTranslate();
-    const { data: producer } = useGetOne('producers', { id: farm?.producer_id ?? '' }, { enabled: Boolean(farm) });
-    if (!producer) return null;
-    return (
-        <SectionCard title="resources.farms.fields.producer_id" icon={<ProducersIcon size={20} />}>
-            <Stack direction="row" gap={1.5} alignItems="center" component={Link} to={`/producers/${producer.id}/show`} sx={{ textDecoration: 'none', color: 'inherit' }}>
-                <ProducerAvatar producer={producer as never} size={48} />
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ fontWeight: 700 }} noWrap>
-                        {producer.display_name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" component="div">
-                        <StatusDot status={producer.status} />
-                    </Typography>
-                    <Typography variant="caption" color="primary" sx={{ fontWeight: 700 }}>
-                        {translate('app.farm.open_producer')}
-                    </Typography>
-                </Box>
-            </Stack>
-        </SectionCard>
-    );
-};
-
 const FarmProfile = () => {
     const farm = useRecordContext<Farm>();
     if (!farm) return null;
@@ -317,7 +292,7 @@ const FarmProfile = () => {
                 <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<NotesView />} form={<FarmNotesInputs />} />
             </Stack>
             <Stack gap={2.5}>
-                <ProducerCard />
+                <FarmOwnerCard />
                 <LatestDocumentsCard filter={{ farm_id: String(farm.id) }} documentsPath={`/farms/${farm.id}/show/documents`} />
                 <DeleteButton
                     mutationMode="pessimistic"

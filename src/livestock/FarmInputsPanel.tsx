@@ -23,7 +23,6 @@ import {
     Form,
     TextInput,
     maxLength,
-    maxValue,
     minValue,
     required,
     useCanAccess,
@@ -38,8 +37,10 @@ import {
     useUpdate,
     type RaRecord,
 } from 'react-admin';
+import { AddAnotherSwitch, SavedChips, useAddAnother } from '../common/AddAnother';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid, SectionCard } from '../common/SectionCard';
+import { YearInput } from '../common/YearInput';
 import { FARM_INPUT_FIELDS } from '../domain';
 import { InputsIcon } from '../icons';
 import { formatNumber } from '../lib/format';
@@ -55,11 +56,12 @@ const GROUPS = [
 
 const unitOf = (source: string) => FARM_INPUT_FIELDS.find((field) => field.source === source)?.unit ?? '';
 
-const SaveActions = ({ onClose }: { onClose: () => void }) => {
+const SaveActions = ({ onClose, addAnother }: { onClose: () => void; addAnother?: { on: boolean; set: (on: boolean) => void } }) => {
     const translate = useTranslate();
     const { isSubmitting } = useFormState();
     return (
         <DialogActions sx={{ px: 3, pb: 2 }}>
+            {addAnother && <AddAnotherSwitch checked={addAnother.on} onChange={addAnother.set} label="app.inputs.add_another" />}
             <Button onClick={onClose} color="inherit">
                 {translate('ra.action.cancel')}
             </Button>
@@ -70,12 +72,36 @@ const SaveActions = ({ onClose }: { onClose: () => void }) => {
     );
 };
 
-const InputsDialog = ({ farmId, row, defaultYear, onClose }: { farmId: string; row: InputsRow | null; defaultYear: number; onClose: () => void }) => {
+/** The first year after this one that has no inputs yet. */
+const nextFreeYear = (year: number, taken: Set<number>) => {
+    let next = year + 1;
+    while (taken.has(next) && next < 2100) next += 1;
+    return next;
+};
+
+const InputsDialog = ({
+    farmId,
+    row,
+    defaultYear,
+    takenYears,
+    onClose,
+}: {
+    farmId: string;
+    row: InputsRow | null;
+    defaultYear: number;
+    /** The years that already have inputs: the next one proposed skips them. */
+    takenYears: number[];
+    onClose: () => void;
+}) => {
     const translate = useTranslate();
     const notify = useNotify();
     const refresh = useRefresh();
     const [create] = useCreate();
     const [update] = useUpdate();
+    const [addAnother, setAddAnother] = useAddAnother('farm_inputs');
+    // Years saved since the dialog opened, and the fresh form for the next one.
+    const [saved, setSaved] = useState<number[]>([]);
+    const [start, setStart] = useState({ round: 0, year: defaultYear });
 
     const handleSubmit = (values: Record<string, unknown>) =>
         new Promise<void>((resolve) => {
@@ -87,9 +113,13 @@ const InputsDialog = ({ farmId, row, defaultYear, onClose }: { farmId: string; r
             );
             const done = {
                 onSuccess: () => {
-                    notify('ra.notification.updated', { type: 'success', messageArgs: { smart_count: 1 } });
+                    notify(row ? 'ra.notification.updated' : 'ra.notification.created', { type: 'success', messageArgs: { smart_count: 1 } });
                     refresh();
-                    onClose();
+                    if (!row && addAnother) {
+                        const year = Number(cleaned.year);
+                        setSaved((years) => [...years, year]);
+                        setStart((current) => ({ round: current.round + 1, year: nextFreeYear(year, new Set([...takenYears, ...saved, year])) }));
+                    } else onClose();
                     resolve();
                 },
                 onError: (error: unknown) => {
@@ -103,11 +133,12 @@ const InputsDialog = ({ farmId, row, defaultYear, onClose }: { farmId: string; r
 
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="md">
-            <Form record={row ?? { year: defaultYear }} onSubmit={handleSubmit} resource="farm_inputs">
+            <Form key={start.round} record={row ?? { year: start.year }} onSubmit={handleSubmit} resource="farm_inputs">
                 <DialogTitle>{translate(row ? 'app.inputs.edit' : 'app.inputs.add')}</DialogTitle>
                 <DialogContent>
+                    <SavedChips labels={saved.map(String)} />
                     <FormGrid columns={3}>
-                        <DecimalInput source="year" integer validate={[required(), minValue(1990), maxValue(2100)]} />
+                        <YearInput source="year" validate={required()} />
                     </FormGrid>
                     {GROUPS.map((group) => (
                         <Box key={group.key} sx={{ mt: 1 }}>
@@ -126,7 +157,7 @@ const InputsDialog = ({ farmId, row, defaultYear, onClose }: { farmId: string; r
                         {translate('app.inputs.hint')}
                     </Typography>
                 </DialogContent>
-                <SaveActions onClose={onClose} />
+                <SaveActions onClose={onClose} addAnother={row ? undefined : { on: addAnother, set: setAddAnother }} />
             </Form>
         </Dialog>
     );
@@ -227,6 +258,7 @@ export const FarmInputsPanel = () => {
                     farmId={String(farm.id)}
                     row={editing}
                     defaultYear={suggestedYears.inputs}
+                    takenYears={rows.map((row) => Number(row.year))}
                     onClose={() => setEditing(undefined)}
                 />
             )}

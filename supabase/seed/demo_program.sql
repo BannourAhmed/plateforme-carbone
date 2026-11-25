@@ -10,7 +10,11 @@
 --     advisory, cooperative; one inactive);
 --   four projects: active (2027–2031, 1 500 $ and 8 500 $ as in the guide),
 --     planned, completed (a pilot with its final results) and cancelled;
---   enrollments enrolled, withdrawn and completed;
+--   farm enrollments enrolled, withdrawn and completed (one site of a
+--     two-site producer only, both sites of another);
+--   a handover: Ferme Lavoie, withdrawn from its project during the family
+--     succession, taken over by Sophie Lavoie's son on 15 November 2026, with
+--     its data and its enrollment;
 --   practices in every progress state, with every yes / no / pending value,
 --     every cost level, a field practice with its fields and area, and one
 --     without project;
@@ -24,6 +28,7 @@ declare
     v_org uuid;
     v_admin uuid;
     v_daniel uuid;
+    v_gabriel uuid;
 begin
     select id into v_org from public.organizations where name = 'Sollio AG';
     select m.user_id into v_admin
@@ -127,7 +132,7 @@ begin
          null, null, null, null, null, null, null, null, 'Victoriaville', 'Québec', null,
          'Ancien partenaire, inactif depuis 2025.');
 
-    -- Projects, each with its partners and producers ------------------------------------------------------
+    -- Projects, each with its partners and farms ----------------------------------------------------------
     insert into public.projects (organization_id, name, code, status, description, start_date, end_date, reference_year, adoption_incentive, performance_incentive, notes)
     values
         (v_org, 'Lait carboneutre 2027-2031', 'LC-2027', 'active',
@@ -154,22 +159,24 @@ begin
     join public.projects pj on pj.code = v.project and pj.organization_id = v_org
     join public.partners pa on pa.reference = v.partner and pa.organization_id = v_org;
 
-    insert into public.project_producers (project_id, producer_id, status, enrolled_on, notes)
-    select pj.id, pr.id, v.status, v.enrolled_on, v.notes
+    insert into public.project_farms (project_id, farm_id, status, enrolled_on, notes)
+    select pj.id, f.id, v.status, v.enrolled_on, v.notes
     from (values
-        ('LC-2027', 'DEMO-13', 'enrolled', date '2026-10-01', null::text),
-        ('LC-2027', 'DEMO-01', 'enrolled', date '2026-10-15', null),
-        ('LC-2027', 'DEMO-05', 'enrolled', date '2026-11-01', 'Deux sites inscrits.'),
-        ('LC-2027', 'DEMO-06', 'withdrawn', date '2026-10-20', 'Retirée pendant la relève familiale.'),
-        ('LC-2027', 'DEMO-10', 'enrolled', date '2026-11-10', null),
-        ('EC-2027', 'DEMO-03', 'enrolled', date '2026-11-05', null),
-        ('EC-2027', 'DEMO-02', 'enrolled', date '2026-11-05', null),
-        ('PP-2024', 'DEMO-01', 'completed', date '2023-11-20', null),
-        ('PP-2024', 'DEMO-11', 'completed', date '2023-11-20', null),
-        ('BM-2026', 'DEMO-05', 'withdrawn', date '2026-03-15', null)
-    ) as v (project, producer, status, enrolled_on, notes)
+        ('LC-2027', 'Ferme Test', 'enrolled', date '2026-10-01', null::text),
+        ('LC-2027', 'Ferme Tremblay', 'enrolled', date '2026-10-15', null),
+        ('LC-2027', 'Coop du Lac, Roberval', 'enrolled', date '2026-11-01', 'Site principal de la coopérative.'),
+        ('LC-2027', 'Coop du Lac, Saint-Prime', 'enrolled', date '2026-11-01', 'Deuxième site, inscrit avec le premier.'),
+        ('LC-2027', 'Ferme Lavoie', 'withdrawn', date '2026-10-20', 'Retirée pendant la relève familiale.'),
+        ('LC-2027', 'Ferme Pelletier', 'enrolled', date '2026-11-10', null),
+        -- Élevages Bouchard enrolls its finishing site; the farrowing site stays out.
+        ('EC-2027', 'Élevages Bouchard, engraissement', 'enrolled', date '2026-11-05', 'Le site de maternité n’est pas inscrit.'),
+        ('EC-2027', 'Ferme Gagnon', 'enrolled', date '2026-11-05', null),
+        ('PP-2024', 'Ferme Tremblay', 'completed', date '2023-11-20', null),
+        ('PP-2024', 'Chèvrerie Fortin', 'completed', date '2023-11-20', null),
+        ('BM-2026', 'Coop du Lac, Roberval', 'withdrawn', date '2026-03-15', null)
+    ) as v (project, farm, status, enrolled_on, notes)
     join public.projects pj on pj.code = v.project and pj.organization_id = v_org
-    join public.producers pr on pr.reference = v.producer and pr.organization_id = v_org;
+    join public.farms f on f.name = v.farm and f.organization_id = v_org;
 
     -- Practices (the "Pratiques de réduction" columns) -------------------------------------------------------
     -- An actual year promotes a practice to implemented; a verified year to verified (see the rules migration).
@@ -271,6 +278,16 @@ begin
         ('Chèvrerie Fortin', 'follow_up', 2025, 2026, 381, 1.31, 'yes', null)
     ) as v (farm, kind, year, collection, total, intensity, report, notes)
     join public.farms f on f.name = v.farm and f.organization_id = v_org;
+
+    -- A handover: the next generation takes Ferme Lavoie over, with its data and enrollment --------------
+    insert into public.producers (organization_id, reference, kind, status, first_name, last_name, city, region, postal_code, joined_on, notes)
+    values (v_org, 'DEMO-14', 'individual', 'onboarding', 'Gabriel', 'Lavoie', 'Rimouski', 'Québec', 'G5L 1A1', date '2026-11-15',
+            'Relève de Sophie Lavoie : a repris la ferme familiale le 15 novembre 2026.')
+    returning id into v_gabriel;
+    perform public.transfer_farm(
+        (select id from public.farms where organization_id = v_org and name = 'Ferme Lavoie'),
+        v_gabriel, date '2026-11-15', 'succession',
+        'Sophie Lavoie cède la ferme à son fils Gabriel. La réinscription au projet Lait carboneutre sera discutée en 2027.');
 
     raise notice 'program demo data loaded: % partners, % projects, % farm practices',
         (select count(*) from public.partners where organization_id = v_org),

@@ -3,11 +3,11 @@ import { Box, Card, Chip, Stack, Typography } from '@mui/material';
 import { DeleteButton, Show, TabbedShowLayout, TabbedShowLayoutTabs, useLocaleState, useRecordContext, useTranslate } from 'react-admin';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
-import { NotesIcon, PartnersIcon, PracticesIcon, ProducersIcon, ProgramIcon, ProjectsIcon } from '../icons';
+import { FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
 import { formatCalendarDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
-import { ProjectPeople, ProjectStatusChip, usePeriodText, type ProjectRecord } from './ProjectCard';
+import { ProjectPeople, ProjectStatusChip, projectProducerIds, usePeriodText, type ProjectRecord } from './ProjectCard';
 import { ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
-import { ProjectPartnersPanel, ProjectProducersPanel } from './ProjectMembers';
+import { ProjectFarmsPanel, ProjectPartnersPanel } from './ProjectMembers';
 import { ProjectPracticesPanel, useProjectFigures } from './ProjectPractices';
 import { tint, tokens } from '../theme';
 
@@ -68,7 +68,11 @@ const ProjectHero = () => {
                     </Box>
                     <Stack direction="row" gap={1} flexWrap="wrap">
                         <Stat label={translate('app.tabs.partners')} value={(project.partners ?? []).length} />
-                        <Stat label={translate('app.tabs.producers')} value={(project.producers ?? []).length} />
+                        <Stat
+                            label={translate('app.tabs.farms')}
+                            value={(project.farms ?? []).length}
+                            hint={translate('app.projects.producer_count', { smart_count: projectProducerIds(project).length })}
+                        />
                         <Stat
                             label={translate('app.farm_practices.observed_total')}
                             value={`${formatNumber(totals.observed, locale, 0)} t`}
@@ -195,8 +199,8 @@ export const ProjectShow = () => (
             <TabbedShowLayout.Tab label="app.tabs.partners" path="partners" icon={<PartnersIcon size={20} />} iconPosition="start">
                 <ProjectPartnersPanel />
             </TabbedShowLayout.Tab>
-            <TabbedShowLayout.Tab label="app.tabs.producers" path="producers" icon={<ProducersIcon size={20} />} iconPosition="start">
-                <ProjectProducersPanel />
+            <TabbedShowLayout.Tab label="app.tabs.farms" path="farms" icon={<FarmsIcon size={20} />} iconPosition="start">
+                <ProjectFarmsPanel />
             </TabbedShowLayout.Tab>
             <TabbedShowLayout.Tab label="app.tabs.practices" path="practices" icon={<PracticesIcon size={20} />} iconPosition="start">
                 <ProjectPracticesPanel />
