@@ -1,6 +1,7 @@
 import { Typography } from '@mui/material';
 import { Edit, SaveButton, SelectInput, SimpleForm, Toolbar, required, useRecordContext } from 'react-admin';
 import { MEMBERSHIP_STATUSES, choices } from '../domain';
+import { MemberSecuritySection } from './MemberSecurity';
 import { RoleInputs } from './RoleInputs';
 import type { MemberRecord } from './types';
 
@@ -38,6 +39,7 @@ export const MemberEdit = () => (
             }
         >
             <MemberIdentity />
+            <MemberSecuritySection />
             <RoleInputs />
             <SelectInput
                 source="status"

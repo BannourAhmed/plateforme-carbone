@@ -231,3 +231,103 @@ export const StatTile = ({ label, value, unit, hint }: { label: string; value: R
 export const StatGrid = ({ children }: { children: ReactNode }) => (
     <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(auto-fit, minmax(190px, 1fr))' } }}>{children}</Box>
 );
+
+// A table on a phone (src/compact): the same lines as a list, nothing that
+// scrolls sideways. Each line keeps its main cell (the name) on top, the other
+// cells as one wrapping line of details under it, its actions at the end.
+
+/** The frame of a phone list: the table's hairline and rounded corners. */
+export const PhoneList = ({ children, sx }: { children: ReactNode; sx?: SxProps<Theme> }) => (
+    <Box
+        sx={[
+            {
+                border: `1px solid ${tokens.divider}`,
+                borderRadius: '12px',
+                overflow: 'hidden',
+                bgcolor: 'background.paper',
+                '& > * + *': { borderTop: `1px solid ${tokens.divider}` },
+            },
+            ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
+    >
+        {children}
+    </Box>
+);
+
+/** A group's line (a producer over its farms): tinted, its name bold, a count or a total beside it. */
+export const PhoneGroup = ({ title, subtitle, start, end }: { title: ReactNode; subtitle?: ReactNode; start?: ReactNode; end?: ReactNode }) => (
+    <Stack direction="row" alignItems="center" gap={1} sx={{ px: 1.5, py: 1, bgcolor: tint(tokens.primary, 5, tokens.paper), minHeight: 48 }}>
+        {start}
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography sx={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.3 }} noWrap>
+                {title}
+            </Typography>
+            {subtitle && (
+                <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }} noWrap>
+                    {subtitle}
+                </Typography>
+            )}
+        </Box>
+        {end}
+    </Stack>
+);
+
+/** One line: its main content, the details under it (wrapping), its actions at the end. */
+export const PhoneRow = ({
+    main,
+    details,
+    end,
+    onClick,
+    indent = false,
+}: {
+    main: ReactNode;
+    details?: ReactNode;
+    end?: ReactNode;
+    onClick?: () => void;
+    /** Under a group's line. */
+    indent?: boolean;
+}) => (
+    <Stack
+        direction="row"
+        alignItems="flex-start"
+        gap={1}
+        onClick={onClick}
+        sx={{
+            px: 1.5,
+            pl: indent ? 2.5 : 1.5,
+            py: 1.25,
+            minHeight: 52,
+            cursor: onClick ? 'pointer' : undefined,
+            '&:active': onClick ? { bgcolor: tokens.surface } : undefined,
+        }}
+    >
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+            {main}
+            {details && (
+                <Stack
+                    direction="row"
+                    columnGap={1.25}
+                    rowGap={0.5}
+                    flexWrap="wrap"
+                    alignItems="center"
+                    sx={{ mt: 0.75, fontSize: 13, color: 'text.secondary', '& > *': { minWidth: 0 } }}
+                >
+                    {details}
+                </Stack>
+            )}
+        </Box>
+        {end && <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', mt: -0.25, mr: -0.5 }}>{end}</Box>}
+    </Stack>
+);
+
+/** A detail's label before its value, on a phone line: "Inscrite le 1 oct. 2026". */
+export const PhoneDetail = ({ label, children }: { label: string; children: ReactNode }) => (
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+        <Box component="span" sx={{ color: 'text.secondary' }}>
+            {label}
+        </Box>
+        <Box component="span" sx={{ color: 'text.primary', fontWeight: 500, minWidth: 0 }}>
+            {children}
+        </Box>
+    </Box>
+);

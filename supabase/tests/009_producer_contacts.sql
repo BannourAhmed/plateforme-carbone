@@ -24,12 +24,19 @@ language sql immutable as $$
     end::uuid
 $$;
 
+-- A password-and-code (aal2) token of a live session, as the second-factor rule
+-- (20261126120000) requires: the session row is the user's own id.
 create function test.become(p_name text) returns void
-language plpgsql as $$
+language plpgsql security definer as $$
 begin
+    if exists (select 1 from auth.users u where u.id = test.id(p_name)) then
+        insert into auth.sessions (id, user_id, created_at) values (test.id(p_name), test.id(p_name), now())
+        on conflict (id) do nothing;
+    end if;
     perform set_config(
         'request.jwt.claims',
-        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com')::text,
+        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com',
+                          'aal', 'aal2', 'session_id', test.id(p_name))::text,
         true
     );
 end
@@ -237,7 +244,7 @@ end
 $$;
 reset role;
 
--- Viewers read, partner users read their projects' producers, neither writes ---------------
+-- Viewers read, partner users read none, neither writes -----------------------------------------
 
 do $$ begin perform test.become('viewer'); end $$;
 set local role authenticated;
@@ -265,9 +272,8 @@ do $$
 declare
     v_rows integer;
 begin
-    assert (select count(*) from public.producer_contacts) = 3
-       and not exists (select 1 from public.producer_contacts where producer_id <> test.id('p1')),
-        'a partner user reads the contacts of their project''s producer only';
+    assert (select count(*) from public.producer_contacts) = 0,
+        'a partner user reads no contact, not even of their project''s producer (the portal names the producer only)';
     delete from public.producer_contacts where id = test.contact('Marc Tremblay');
     get diagnostics v_rows = row_count;
     assert v_rows = 0, 'and deletes none';
@@ -276,7 +282,7 @@ begin
         raise exception 'a partner user added a contact';
     exception when insufficient_privilege then null;
     end;
-    raise notice 'ok: a partner user reads their producer''s contacts and changes nothing';
+    raise notice 'ok: a partner user reads no contact and changes nothing';
 end
 $$;
 reset role;

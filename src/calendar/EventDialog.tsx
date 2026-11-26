@@ -21,7 +21,8 @@ import {
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { addDays, startOfDay } from 'date-fns';
 import { useDataProvider, useGetIdentity, useGetList, useNotify, useTranslate, type RaRecord } from 'react-admin';
-import { EVENT_STATUSES, EVENT_TYPE_COLORS, EVENT_TYPE_EMOJI, EVENT_TYPES, type EventStatus, type EventType } from '../domain';
+import { EVENT_STATUSES, type EventStatus, type EventType } from '../domain';
+import { useEventTypes } from './useEventTypes';
 import { colorFor, initials } from '../lib/people';
 import { supabase } from '../lib/supabase';
 import { raise } from '../providers/dataProvider';
@@ -43,7 +44,8 @@ export type CalendarEventRecord = RaRecord & {
     members?: { user_id: string }[];
 };
 
-export type Colleague = { id: string; name: string };
+/** Someone to invite: a colleague, or a partner user (`partner` names their partner). */
+export type Colleague = { id: string; name: string; partner?: string | null };
 
 type Props = {
     /** The event to edit, or the slot a new one starts from. */
@@ -80,7 +82,10 @@ export const EventDialog = ({
     const isNew = !event;
 
     const [title, setTitle] = useState(event?.title ?? '');
-    const [type, setType] = useState<EventType>(event?.event_type ?? 'producer_meeting');
+    const eventTypes = useEventTypes();
+    // A new meeting starts as "Rencontre producteur", or as the first type offered if that one is archived.
+    const [chosenType, setType] = useState<EventType | null>(event?.event_type ?? null);
+    const type: EventType = chosenType ?? (eventTypes.has('producer_meeting') ? 'producer_meeting' : (eventTypes.offered[0]?.code ?? 'producer_meeting'));
     const [status, setStatus] = useState<EventStatus>(event?.status ?? 'scheduled');
     const [allDay, setAllDay] = useState(event?.all_day ?? initialAllDay);
     const [start, setStart] = useState(() => toLocalInput(event ? new Date(event.starts_at) : (initialStart ?? new Date())));
@@ -220,8 +225,9 @@ export const EventDialog = ({
                     {translate('app.calendar.type')}
                 </Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(150px, 100%), 1fr))', gap: 1 }}>
-                    {EVENT_TYPES.map((code) => {
-                        const color = EVENT_TYPE_COLORS[code];
+                    {eventTypes.pickable([type]).map((code) => {
+                        const color = eventTypes.swatchOf(code);
+                        const kind = eventTypes.view(code);
                         const on = type === code;
                         return (
                             <ButtonBase
@@ -245,9 +251,9 @@ export const EventDialog = ({
                                 }}
                             >
                                 <Box component="span" sx={{ fontSize: 18 }} aria-hidden>
-                                    {EVENT_TYPE_EMOJI[code]}
+                                    {kind.emoji}
                                 </Box>
-                                {translate(`app.event_type.${code}`)}
+                                {kind.name}
                             </ButtonBase>
                         );
                     })}
@@ -335,7 +341,8 @@ export const EventDialog = ({
                     options={colleagues}
                     value={members}
                     disabled={disabled}
-                    getOptionLabel={(option) => option.name}
+                    getOptionLabel={(option) => (option.partner ? `${option.name} · ${option.partner}` : option.name)}
+                    groupBy={(option) => (option.partner ? translate('app.calendar.group_partners') : translate('app.calendar.group_team'))}
                     isOptionEqualToValue={(option, value) => option.id === value.id}
                     onChange={(_changeEvent, value) => setMemberIds(value.map((item) => item.id))}
                     renderTags={(value, getTagProps) =>
@@ -350,7 +357,8 @@ export const EventDialog = ({
                                             {initials(option.name)}
                                         </Avatar>
                                     }
-                                    label={option.name}
+                                    label={option.partner ? `${option.name} · ${option.partner}` : option.name}
+                                    variant={option.partner ? 'outlined' : 'filled'}
                                 />
                             );
                         })
@@ -359,7 +367,7 @@ export const EventDialog = ({
                         <TextField
                             {...params}
                             label={translate(type === 'out_of_office' ? 'app.calendar.who_is_away' : 'app.calendar.participants')}
-                            helperText={translate('app.calendar.participants_hint')}
+                            helperText={translate(members.some((member) => member.partner) ? 'app.calendar.partners_invited_hint' : 'app.calendar.participants_hint')}
                         />
                     )}
                 />

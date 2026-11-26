@@ -1,44 +1,53 @@
 import { forwardRef } from 'react';
 import { Box, ListItemIcon, ListItemText, MenuItem, Typography } from '@mui/material';
-import LockIcon from '@mui/icons-material/Lock';
 import { Link } from 'react-router-dom';
 import {
     AppBar,
     Layout,
     Logout,
+    Sidebar,
     TitlePortal,
     UserMenu,
     useGetIdentity,
+    usePermissions,
     useTranslate,
     useUserMenu,
     type LayoutProps,
+    type SidebarProps,
 } from 'react-admin';
 import { ForcedPasswordChange } from '../account/ChangePassword';
+import { SessionGuard } from '../auth/SessionGuard';
+import { COMPACT_SEL } from '../compact/compactSx';
+import { MobileLayoutBanner } from '../compact/MobileLayoutBanner';
+import { useCompact } from '../compact/useCompact';
+import { SettingsIcon } from '../icons';
 import { PageTrail } from '../navigation';
 import { NotificationsBell } from '../notifications/NotificationsBell';
+import { PortalMenu } from '../portal/PortalMenu';
+import { isPartnerUser } from '../providers/access';
 import { ProducerSearch, SearchButton } from '../search';
-import { ThemeDialogProvider, ThemeMenuItem } from '../themes/ThemePicker';
 import { AppMenu } from './AppMenu';
-import { LanguageSwitch } from './LanguageSwitch';
+import { CompactAppBar } from './compact/CompactAppBar';
+import { CompactChrome } from './compact/CompactChrome';
 
-const ChangePasswordMenuItem = forwardRef<HTMLAnchorElement>((_props, ref) => {
+// Language, theme and password are in Paramètres; the user menu leads there.
+const SettingsMenuItem = forwardRef<HTMLAnchorElement>((_props, ref) => {
     const translate = useTranslate();
     const userMenu = useUserMenu();
     return (
-        <MenuItem component={Link} to="/account/password" ref={ref} onClick={() => userMenu?.onClose()}>
+        <MenuItem component={Link} to="/settings" ref={ref} onClick={() => userMenu?.onClose()}>
             <ListItemIcon>
-                <LockIcon fontSize="small" />
+                <SettingsIcon size={20} />
             </ListItemIcon>
-            <ListItemText>{translate('app.account.menu')}</ListItemText>
+            <ListItemText>{translate('app.menu.settings')}</ListItemText>
         </MenuItem>
     );
 });
-ChangePasswordMenuItem.displayName = 'ChangePasswordMenuItem';
+SettingsMenuItem.displayName = 'SettingsMenuItem';
 
 const AppUserMenu = () => (
     <UserMenu>
-        <ThemeMenuItem />
-        <ChangePasswordMenuItem />
+        <SettingsMenuItem />
         <Logout />
     </UserMenu>
 );
@@ -75,44 +84,92 @@ const Brand = () => {
     );
 };
 
+const usePartnerUser = () => {
+    const { permissions } = usePermissions<string[]>();
+    return isPartnerUser(permissions);
+};
+
 // No refresh button: lists and pages refetch on their own. The producer
-// search, the bell and the language switch take its place.
-const AppAppBar = () => (
-    <AppBar
-        userMenu={<AppUserMenu />}
-        toolbar={
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <SearchButton />
-                <NotificationsBell />
-                <LanguageSwitch />
-            </Box>
-        }
-    >
-        <Brand />
-        <TitlePortal sx={{ fontWeight: 600 }} />
-    </AppBar>
-);
+// search (not for partner users) and the bell take its place.
+const AppAppBar = () => {
+    const partner = usePartnerUser();
+    return (
+        <AppBar
+            userMenu={<AppUserMenu />}
+            // Installed on a phone's home screen, the status bar sits over the page: keep clear of it.
+            sx={{ pt: 'env(safe-area-inset-top)' }}
+            toolbar={
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    {!partner && <SearchButton />}
+                    <NotificationsBell />
+                </Box>
+            }
+        >
+            <Brand />
+            <TitlePortal sx={{ fontWeight: 600 }} />
+        </AppBar>
+    );
+};
+
+/** The team's menu, or a partner user's portal menu. */
+const SideMenu = () => (usePartnerUser() ? <PortalMenu /> : <AppMenu />);
+
+// On a phone (src/compact): no sidebar, the bottom bar and its "Plus" sheet
+// hold the menu, and the top bar is the phone's own.
+const ResponsiveAppBar = () => (useCompact() ? <CompactAppBar /> : <AppAppBar />);
+const ResponsiveSidebar = (props: SidebarProps) => (useCompact() ? null : <Sidebar {...props} />);
+
+const layoutSx = {
+    // react-admin sizes the layout to fit its widest child; a calendar
+    // or a table would then widen the whole app past a phone's screen.
+    minWidth: 0,
+    '& .RaLayout-content': { pt: 2, px: { xs: 1.5, md: 3 }, pb: 4, minWidth: 0 },
+    // react-admin's own offsets under its bar (56 px on a phone-sized screen, 48 px above), plus the status bar's
+    // height when the app is installed on a phone (0 everywhere else).
+    '& .RaLayout-appFrame': { mt: { xs: 'calc(56px + env(safe-area-inset-top))', sm: 'calc(48px + env(safe-area-inset-top))' } },
+    [COMPACT_SEL]: {
+        minWidth: 0,
+        // The app bar stays put on a phone (CompactAppBar), 56 px high.
+        '& .RaLayout-appFrame': { mt: 'calc(56px + env(safe-area-inset-top))' },
+        '& .RaAppBar-toolbar': { minHeight: 56 },
+        '& .RaLayout-content': {
+            minWidth: 0,
+            maxWidth: '100vw',
+            pt: 1.5,
+            px: 1.25,
+            // Room under the last card for the bottom bar.
+            pb: 'calc(var(--app-bottom-nav-h, 60px) + env(safe-area-inset-bottom) + 20px)',
+        },
+        // Show/Create cards are flex items: the same widest-child trap.
+        '& .RaShow-main, & .RaEdit-main, & .RaCreate-main, & .RaList-main': { minWidth: 0 },
+        '& .RaShow-card, & .RaEdit-card, & .RaCreate-card': { minWidth: 0, maxWidth: '100%' },
+    },
+} as const;
 
 /** The usual layout, or the password screen while a temporary password is in use. */
 export const AppLayout = ({ children }: LayoutProps) => {
     const { identity, refetch } = useGetIdentity();
-    if (identity?.mustChangePassword) return <ForcedPasswordChange onDone={() => refetch()} />;
+    const partner = usePartnerUser();
+    const compact = useCompact();
+    if (identity?.mustChangePassword) {
+        return (
+            <>
+                <ForcedPasswordChange onDone={() => refetch()} />
+                <SessionGuard />
+            </>
+        );
+    }
     return (
-        <ThemeDialogProvider>
-            <Layout
-                appBar={AppAppBar}
-                menu={AppMenu}
-                sx={{
-                    // react-admin sizes the layout to fit its widest child; a calendar
-                    // or a table would then widen the whole app past a phone's screen.
-                    minWidth: 0,
-                    '& .RaLayout-content': { pt: 2, px: { xs: 1.5, md: 3 }, pb: 4, minWidth: 0 },
-                }}
-            >
-                <PageTrail />
+        <>
+            {/* Idle and 12-hour sign-outs, sessions ended elsewhere (src/auth/SessionGuard.tsx). */}
+            <SessionGuard />
+            <Layout appBar={ResponsiveAppBar} menu={SideMenu} sidebar={ResponsiveSidebar} sx={layoutSx}>
+                {!partner && <PageTrail />}
                 {children}
-                <ProducerSearch />
+                {!partner && <ProducerSearch />}
             </Layout>
-        </ThemeDialogProvider>
+            {compact && <CompactChrome />}
+            <MobileLayoutBanner />
+        </>
     );
 };

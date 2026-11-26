@@ -12,7 +12,11 @@
         "db:apply": "./scripts/db-apply.sh",
         "db:test": "./scripts/db-test.sh",
         "og-image": "./scripts/og-image.sh",
-        "demo:documents": "node scripts/demo-documents.mjs upload"
+        "demo:documents": "node scripts/demo-documents.mjs upload",
+        "console": "vite --config console/vite.config.ts",
+        "console:build": "tsc -p console/tsconfig.json && vite build --config console/vite.config.ts",
+        "console:package": "pnpm console:build && rm -f plateforme-carbone-console.zip && cd console/dist && zip -qr ../../plateforme-carbone-console.zip . && echo 'plateforme-carbone-console.zip is ready to upload'",
+        "console:typecheck": "tsc -p console/tsconfig.json"
     },
     "dependencies": {
         "@mui/icons-material": "^6.3.1",
@@ -21,6 +25,7 @@
         "@tanstack/react-query": "^5.90.21",
         "date-fns": "4.4.0",
         "heic2any": "^0.0.4",
+        "qrcode.react": "^4.2.0",
         "ra-i18n-polyglot": "^5.4.3",
         "ra-language-english": "^5.4.3",
         "ra-language-french": "^5.4.3",

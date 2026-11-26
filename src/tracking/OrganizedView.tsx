@@ -14,6 +14,7 @@ import { formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
 import { tint, tokens } from '../theme';
 import { eligibilityOf, isFieldPractice, practiceYear, type Assessment, type Farm, type FarmGroup, type Project, type Tracking } from './data';
+import { OptionValue } from '../orgLists/orgLists';
 
 // The sheets made readable without scrolling sideways: one card per farm
 // (or per practice), the years of the project as a strip of small tiles,
@@ -304,7 +305,7 @@ const FarmCard = ({ farm, tracking, practiceCount }: { farm: Farm; tracking: Tra
                     </Typography>
                     <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 0.75 }}>
                         {farm.cooperative && <Chip size="small" label={`🤝 ${farm.cooperative}`} title={col('coop')} />}
-                        {farm.client_type && <Chip size="small" variant="outlined" label={translate(`app.client_type.${farm.client_type}`)} title={col('client_type')} />}
+                        {farm.client_type && <OptionValue list="client_types" code={farm.client_type} />}
                         {(farm.production_types ?? []).map((code) => (
                             <Chip
                                 key={code}

@@ -13,14 +13,18 @@ import {
     useTranslate,
 } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
-import { CodeField } from '../common/fields';
+import { PhoneList, PhoneRow } from '../common/DataTable';
 import { CalendarDateField, LocalDateField } from '../common/localized';
 import { SectionCard } from '../common/SectionCard';
+import { useCompact } from '../compact/useCompact';
 import { DocumentsIcon } from '../icons';
-import { formatBytes, formatDate } from '../lib/format';
+import { formatBytes, formatCalendarDate, formatDate } from '../lib/format';
 import { tokens } from '../theme';
+import { SharedField, SharedMark } from '../sharing/SharedMark';
 import { DocumentFilterBar, useDocumentsView } from './DocumentFilterBar';
+import { DownloadIconButton } from './FileActions';
 import {
+    DocumentThumbnail,
     DocumentThumbnailField,
     FILE_KIND_COLORS,
     FileButtonsField,
@@ -31,6 +35,7 @@ import {
 } from './fields';
 import { useSignedUrl } from './storage';
 import { UploadDocumentsButton } from './UploadDocumentsButton';
+import { OptionValue, useOrgList } from '../orgLists/orgLists';
 
 const EmptyDocuments = () => {
     const translate = useTranslate();
@@ -46,12 +51,19 @@ const EmptyDocuments = () => {
     );
 };
 
+/** A document's category as the chip of its colour (sorted and titled by its source, in a table). */
+const CategoryField = (_props: { source: string; label?: string }) => {
+    const record = useRecordContext<DocumentRecord>();
+    return <OptionValue list="document_categories" code={record?.category} />;
+};
+
 export const DocumentsTable = ({ showProducer = false, showFarm = false }: { showProducer?: boolean; showFarm?: boolean }) => (
     <Datagrid rowClick="show" bulkActionButtons={false} empty={<EmptyDocuments />} resource="documents">
         <DocumentThumbnailField label="" />
         <TitleField source="title" />
         {showProducer && <ReferenceField source="producer_id" reference="producers" link={false} />}
-        <CodeField source="category" group="document_category" />
+        <CategoryField source="category" />
+        <SharedField label="app.sharing.column" />
         <CalendarDateField source="document_date" emptyText="—" />
         {showFarm && <ReferenceField source="farm_id" reference="farms" link={false} emptyText="—" />}
         <FileSizeField source="size_bytes" />
@@ -62,7 +74,7 @@ export const DocumentsTable = ({ showProducer = false, showFarm = false }: { sho
 
 const DocumentCard = () => {
     const document = useRecordContext<DocumentRecord>();
-    const translate = useTranslate();
+    const categories = useOrgList('document_categories');
     const [locale] = useLocaleState();
     const navigate = useNavigate();
     const { data: url } = useSignedUrl(document?.thumbnail_path);
@@ -83,9 +95,14 @@ const DocumentCard = () => {
                         {document.title}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" component="p" noWrap>
-                        {translate(`app.document_category.${document.category}`)}
+                        {categories.label(document.category)}
                         {document.version_number > 1 ? ` · v${document.version_number}` : ''}
                     </Typography>
+                    {(document.shares?.length ?? 0) > 0 && (
+                        <Box sx={{ mt: 0.5 }}>
+                            <SharedMark count={document.shares?.length ?? 0} />
+                        </Box>
+                    )}
                     <Typography variant="caption" color="text.secondary" component="p" noWrap>
                         {formatDate(document.created_at, locale)}
                         {document.size_bytes ? ` · ${formatBytes(document.size_bytes, locale)}` : ''}
@@ -115,9 +132,74 @@ const ReferenceRecord = ({ record }: { record: DocumentRecord }) => (
     </RecordContextProvider>
 );
 
-/** Table or cards, as the user last chose. */
+/** One document on a phone: its thumbnail, title and details; a tap opens its page, the arrow downloads it. */
+const PhoneDocumentRow = ({ document, showProducer, showFarm }: { document: DocumentRecord; showProducer?: boolean; showFarm?: boolean }) => {
+    const categories = useOrgList('document_categories');
+    const [locale] = useLocaleState();
+    const navigate = useNavigate();
+    return (
+        <RecordContextProvider value={document}>
+            <PhoneRow
+                onClick={() => navigate(`/documents/${document.id}/show`)}
+                main={
+                    <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                        <Box onClick={(event) => event.stopPropagation()} sx={{ flexShrink: 0 }}>
+                            <DocumentThumbnail document={document} size={46} />
+                        </Box>
+                        <Box sx={{ minWidth: 0 }}>
+                            <Typography sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                {document.title}
+                            </Typography>
+                            <Typography component="div" sx={{ fontSize: 12.5, color: 'text.secondary', mt: 0.25 }}>
+                                {[
+                                    categories.label(document.category),
+                                    document.document_date ? formatCalendarDate(document.document_date, locale) : formatDate(document.created_at, locale),
+                                    document.size_bytes ? formatBytes(document.size_bytes, locale) : null,
+                                    document.version_number > 1 ? `v${document.version_number}` : null,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </Typography>
+                            {(showProducer || (showFarm && document.farm_id) || (document.shares?.length ?? 0) > 0) && (
+                                <Stack
+                                    direction="row"
+                                    columnGap={1}
+                                    flexWrap="wrap"
+                                    alignItems="center"
+                                    sx={{ fontSize: 12.5, color: 'text.secondary', '& .RaReferenceField-link, & span': { fontSize: '12.5px !important', color: `${tokens.textSecondary} !important` } }}
+                                >
+                                    {showProducer && <ReferenceField source="producer_id" reference="producers" link={false} />}
+                                    {showFarm && document.farm_id && <ReferenceField source="farm_id" reference="farms" link={false} />}
+                                    {(document.shares?.length ?? 0) > 0 && <SharedMark count={document.shares?.length ?? 0} />}
+                                </Stack>
+                            )}
+                        </Box>
+                    </Stack>
+                }
+                end={<DownloadIconButton document={document} />}
+            />
+        </RecordContextProvider>
+    );
+};
+
+/** The documents on a phone: one line each, nothing that scrolls sideways. */
+export const DocumentsPhoneList = ({ showProducer, showFarm }: { showProducer?: boolean; showFarm?: boolean }) => {
+    const { data = [], isPending } = useListContext<DocumentRecord>();
+    if (!isPending && data.length === 0) return <EmptyDocuments />;
+    return (
+        <PhoneList>
+            {data.map((document) => (
+                <PhoneDocumentRow key={document.id} document={document} showProducer={showProducer} showFarm={showFarm} />
+            ))}
+        </PhoneList>
+    );
+};
+
+/** Table or cards, as the user last chose; on a phone, the list of lines. */
 export const DocumentsView = (props: { showProducer?: boolean; showFarm?: boolean }) => {
     const [view] = useDocumentsView();
+    const phone = useCompact();
+    if (phone) return view === 'cards' ? <DocumentCards /> : <DocumentsPhoneList {...props} />;
     return view === 'cards' ? <DocumentCards /> : <DocumentsTable {...props} />;
 };
 
@@ -159,6 +241,7 @@ export const DocumentsTab = ({ of }: { of: 'producer' | 'farm' }) => {
 /** Right-hand block of a profile: the latest documents, each with its title. */
 export const LatestDocumentsCard = ({ filter, documentsPath }: { filter: Record<string, string>; documentsPath: string }) => {
     const translate = useTranslate();
+    const categories = useOrgList('document_categories');
     const [locale] = useLocaleState();
     const navigate = useNavigate();
     return (
@@ -214,7 +297,7 @@ export const LatestDocumentsCard = ({ filter, documentsPath }: { filter: Record<
                                                 {document.title}
                                             </Typography>
                                             <Typography variant="caption" color="text.secondary" noWrap component="p">
-                                                {translate(`app.document_category.${document.category}`)} · {formatDate(document.created_at, locale)}
+                                                {categories.label(document.category)} · {formatDate(document.created_at, locale)}
                                             </Typography>
                                         </Box>
                                     </Box>

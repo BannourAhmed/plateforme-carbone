@@ -1,26 +1,34 @@
 import { useMemo } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Box, Button, ButtonBase, Card, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, ButtonBase, Card, Link, Stack, Typography } from '@mui/material';
 import { LinearProgress, Title, useCanAccess, useGetIdentity, useGetList, useLocaleState, usePermissions, useTranslate, type RaRecord } from 'react-admin';
-import { EVENT_TYPE_COLORS, EVENT_TYPE_EMOJI, type EventType } from '../domain';
+import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
+import { useCompact } from '../compact/useCompact';
+import type { EventType } from '../domain';
 import type { FarmPractice } from '../farmPractices/incentives';
 import { CalendarIcon, EmissionsIcon, FarmsIcon, IncentivesIcon, PracticesIcon, ProjectsIcon } from '../icons';
 import { formatDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
-import type { ProjectRecord } from '../projects/ProjectCard';
+import { ProjectGrid, type ProjectRecord } from '../projects/ProjectCard';
 import { SectionCard } from '../common/SectionCard';
+import { PortalHome } from '../portal/PortalHome';
+import { isPartnerUser } from '../providers/access';
 import { callRpc } from '../providers/dataProvider';
 import { tokens } from '../theme';
 import { programFigures, type OverviewAssessment, type OverviewFarm, type ProgramFigures } from './figures';
+import { KeyFigures, type KeyFigure } from './KeyFigures';
 import { SectionHeading, StatTile } from './parts';
+import { ProjectList } from './ProjectList';
 import { ProjectProgressCard } from './ProjectProgressCard';
 import { LeversCard, StepsCard, TodoCard } from './ProgramCards';
+import { useEventTypes } from '../calendar/useEventTypes';
 
 type Summary = { producers_total: number; farms_total: number };
 
 // The same lists as "Suivi du programme": both pages share what is loaded.
 const MANY = { pagination: { page: 1, perPage: 5000 } };
 const SHOWN_PROJECTS = 6;
+const SHOWN_EVENTS_PHONE = 3;
 
 /** The program as the overview tells it, from what the user may see (RLS decides). */
 const useProgram = () => {
@@ -57,12 +65,13 @@ const HeroStat = ({ label, value, to }: { label: string; value: number; to: stri
                 minWidth: 112,
                 bgcolor: 'rgba(255,255,255,0.14)',
                 '&:hover, &:focus-visible': { bgcolor: 'rgba(255,255,255,0.22)' },
+                [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.75, borderRadius: '12px' },
             }}
         >
-            <Typography variant="caption" sx={{ opacity: 0.85, fontWeight: 600, display: 'block' }}>
+            <Typography variant="caption" noWrap sx={{ opacity: 0.85, fontWeight: 600, display: 'block' }}>
                 {label}
             </Typography>
-            <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25 }}>{formatNumber(value, locale)}</Typography>
+            <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, [COMPACT_SEL]: { fontSize: 18 } }}>{formatNumber(value, locale)}</Typography>
         </ButtonBase>
     );
 };
@@ -81,22 +90,23 @@ const Hero = ({ summary, partners }: { summary: Summary; partners: number | unde
                 position: 'relative',
                 overflow: 'hidden',
                 background: tokens.hero,
+                [COMPACT_SEL]: { mb: 1.5, p: 2, borderRadius: '16px' },
             }}
         >
-            <Box aria-hidden sx={{ position: 'absolute', right: 24, bottom: -8, fontSize: 92, opacity: 0.16 }}>
+            <Box aria-hidden sx={{ position: 'absolute', right: 24, bottom: -8, fontSize: 92, opacity: 0.16, [COMPACT_SEL]: { right: 12, top: 4, bottom: 'auto', fontSize: 56 } }}>
                 🌾
             </Box>
-            <Stack direction={{ xs: 'column', md: 'row' }} gap={2} alignItems={{ md: 'flex-end' }} sx={{ position: 'relative' }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} gap={2} alignItems={{ md: 'flex-end' }} sx={{ position: 'relative', [COMPACT_SEL]: { gap: 1.5 } }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="h5" sx={{ fontWeight: 800 }}>
+                    <Typography variant="h5" sx={{ fontWeight: 800, [COMPACT_SEL]: { fontSize: 20, lineHeight: 1.3, pr: 6 } }}>
                         {translate('app.dashboard.hello', { name: String(identity?.fullName ?? '') })}
                     </Typography>
-                    <Typography sx={{ opacity: 0.85, mt: 0.5, '&::first-letter': { textTransform: 'uppercase' } }}>
+                    <Typography sx={{ opacity: 0.85, mt: 0.5, '&::first-letter': { textTransform: 'uppercase' }, [COMPACT_SEL]: { fontSize: 13, mt: 0.25 } }}>
                         {formatDate(new Date(), locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                         {identity?.organizationName ? ` · ${identity.organizationName}` : ''}
                     </Typography>
                 </Box>
-                <Stack direction="row" gap={1} flexWrap="wrap">
+                <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
                     <HeroStat label={translate('app.dashboard.producers')} value={summary.producers_total} to="/producers" />
                     <HeroStat label={translate('app.dashboard.farms')} value={summary.farms_total} to="/farms" />
                     {partners !== undefined && <HeroStat label={translate('app.dashboard.partners')} value={partners} to="/partners" />}
@@ -107,92 +117,121 @@ const Hero = ({ summary, partners }: { summary: Summary; partners: number | unde
 };
 
 /** The program in four numbers: its farms, the emissions they start from, the reductions and incentives so far. */
-const Headline = ({ figures }: { figures: ProgramFigures }) => {
+const useKeyFigures = (figures: ProgramFigures): KeyFigure[] => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
     const { reference, reductions, incentives } = figures;
     const earned = incentives.adoption + incentives.performance;
     const change = reference.change;
+    const seeTracking = translate('app.dashboard.see_tracking');
+    const count = (value: number) => formatNumber(value, locale);
+    return [
+        {
+            key: 'farms',
+            Icon: FarmsIcon,
+            label: translate('app.dashboard.farms_program'),
+            short: translate('app.dashboard.short.farms'),
+            value: figures.farms,
+            format: count,
+            detail: `${translate('app.projects.producer_count', { smart_count: figures.producers })} · ${translate('app.projects.partner_count', { smart_count: figures.partners })}`,
+            hint: translate('app.dashboard.farms_program_hint'),
+            to: '/tracking',
+            link: seeTracking,
+        },
+        {
+            key: 'reference',
+            Icon: EmissionsIcon,
+            label: translate('app.dashboard.reference'),
+            short: translate('app.dashboard.short.reference'),
+            value: reference.total,
+            format: count,
+            unit: translate('app.units.t_co2e'),
+            hint: translate('app.dashboard.reference_hint', { smart_count: reference.assessed, farms: figures.farms }),
+            to: '/tracking',
+            link: seeTracking,
+            detail: (
+                <>
+                    {reference.intensity !== null && (
+                        <Box component="span" sx={{ display: 'block' }}>
+                            {formatNumber(reference.intensity, locale, 2)} {translate('app.units.kg_per_kg_milk')}
+                        </Box>
+                    )}
+                    {change && (
+                        <Box component="span" sx={{ display: 'block', fontWeight: 600, color: change.ratio <= 0 ? 'success.dark' : 'error.main' }}>
+                            {change.ratio <= 0 ? '▼' : '▲'}{' '}
+                            {translate('app.dashboard.reference_change', {
+                                change: formatPercent(Math.abs(change.ratio), locale, 1),
+                                smart_count: change.farms,
+                            })}
+                        </Box>
+                    )}
+                </>
+            ),
+        },
+        {
+            key: 'reductions',
+            Icon: PracticesIcon,
+            label: translate('app.dashboard.reductions_observed'),
+            short: translate('app.dashboard.short.reductions'),
+            value: reductions.observed,
+            format: (value) => formatNumber(value, locale, reductions.observed < 100 ? 1 : 0),
+            unit: 't CO₂e',
+            hint: translate('app.dashboard.reductions_hint'),
+            meter: reductions.estimated > 0 ? { value: reductions.observed / reductions.estimated, label: translate('app.projects.achievement') } : null,
+            detail:
+                reductions.estimated > 0
+                    ? translate('app.dashboard.reductions_detail', {
+                          share: formatPercent(reductions.observed / reductions.estimated, locale),
+                          target: formatNumber(reductions.estimated, locale),
+                      })
+                    : translate('app.dashboard.no_practices'),
+            to: '/tracking',
+            link: seeTracking,
+        },
+        {
+            key: 'incentives',
+            Icon: IncentivesIcon,
+            label: translate('app.dashboard.incentives'),
+            short: translate('app.dashboard.short.incentives'),
+            value: earned,
+            format: (value) => formatMoney(value, locale),
+            hint: translate('app.dashboard.incentives_hint', {
+                adoption: formatMoney(incentives.adoption, locale),
+                performance: formatMoney(incentives.performance, locale),
+            }),
+            meter: incentives.max ? { value: earned / incentives.max, label: translate('app.dashboard.incentives') } : null,
+            detail: incentives.max
+                ? translate('app.dashboard.incentives_detail', { share: formatPercent(earned / incentives.max, locale), max: formatMoney(incentives.max, locale) })
+                : undefined,
+            to: '/projects',
+            link: translate('app.dashboard.see_projects'),
+        },
+    ];
+};
+
+/** The four figures: side by side on a computer, small tiles that open on a phone. */
+const Headline = ({ figures }: { figures: ProgramFigures }) => {
+    const compact = useCompact();
+    const items = useKeyFigures(figures);
+    if (compact) return <KeyFigures figures={items} />;
     return (
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }, mb: 3 }}>
-            <StatTile
-                icon={<FarmsIcon size={26} />}
-                label={translate('app.dashboard.farms_program')}
-                value={formatNumber(figures.farms, locale)}
-                detail={`${translate('app.projects.producer_count', { smart_count: figures.producers })} · ${translate('app.projects.partner_count', { smart_count: figures.partners })}`}
-                hint={translate('app.dashboard.farms_program_hint')}
-                to="/tracking"
-            />
-            <StatTile
-                icon={<EmissionsIcon size={26} />}
-                label={translate('app.dashboard.reference')}
-                value={formatNumber(reference.total, locale)}
-                unit={translate('app.units.t_co2e')}
-                hint={translate('app.dashboard.reference_hint', { smart_count: reference.assessed, farms: figures.farms })}
-                to="/tracking"
-                detail={
-                    <>
-                        {reference.intensity !== null && (
-                            <Box component="span" sx={{ display: 'block' }}>
-                                {formatNumber(reference.intensity, locale, 2)} {translate('app.units.kg_per_kg_milk')}
-                            </Box>
-                        )}
-                        {change && (
-                            <Box component="span" sx={{ display: 'block', fontWeight: 700, color: change.ratio <= 0 ? 'success.dark' : 'error.main' }}>
-                                {change.ratio <= 0 ? '▼' : '▲'}{' '}
-                                {translate('app.dashboard.reference_change', {
-                                    change: formatPercent(Math.abs(change.ratio), locale, 1),
-                                    smart_count: change.farms,
-                                })}
-                            </Box>
-                        )}
-                    </>
-                }
-            />
-            <StatTile
-                icon={<PracticesIcon size={26} />}
-                label={translate('app.dashboard.reductions_observed')}
-                value={formatNumber(reductions.observed, locale, reductions.observed < 100 ? 1 : 0)}
-                unit="t CO₂e"
-                hint={translate('app.dashboard.reductions_hint')}
-                meter={reductions.estimated > 0 ? { value: reductions.observed / reductions.estimated, label: translate('app.projects.achievement') } : null}
-                detail={
-                    reductions.estimated > 0
-                        ? translate('app.dashboard.reductions_detail', {
-                              share: formatPercent(reductions.observed / reductions.estimated, locale),
-                              target: formatNumber(reductions.estimated, locale),
-                          })
-                        : translate('app.dashboard.no_practices')
-                }
-                to="/tracking"
-            />
-            <StatTile
-                icon={<IncentivesIcon size={26} />}
-                label={translate('app.dashboard.incentives')}
-                value={formatMoney(earned, locale)}
-                hint={translate('app.dashboard.incentives_hint', {
-                    adoption: formatMoney(incentives.adoption, locale),
-                    performance: formatMoney(incentives.performance, locale),
-                })}
-                meter={incentives.max ? { value: earned / incentives.max, label: translate('app.dashboard.incentives') } : null}
-                detail={
-                    incentives.max
-                        ? translate('app.dashboard.incentives_detail', { share: formatPercent(earned / incentives.max, locale), max: formatMoney(incentives.max, locale) })
-                        : undefined
-                }
-                to="/projects"
-            />
+            {items.map(({ key, Icon, label, value, format, unit, detail, hint, to, meter }) => (
+                <StatTile key={key} icon={<Icon size={26} />} label={label} value={format(value)} unit={unit} detail={detail} hint={hint} to={to} meter={meter} />
+            ))}
         </Box>
     );
 };
 
 const ProjectsSection = ({ figures }: { figures: ProgramFigures }) => {
     const translate = useTranslate();
+    const compact = useCompact();
     const statuses = (['active', 'planned', 'completed'] as const)
         .filter((status) => (figures.byStatus[status] ?? 0) > 0)
         .map((status) => translate(`app.dashboard.projects_${status}`, { smart_count: figures.byStatus[status] ?? 0 }));
+    const shown = figures.projects.slice(0, SHOWN_PROJECTS);
     return (
-        <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: compact ? 2 : 3 }}>
             <SectionHeading
                 icon={<ProjectsIcon />}
                 title={translate('app.dashboard.projects')}
@@ -203,11 +242,15 @@ const ProjectsSection = ({ figures }: { figures: ProgramFigures }) => {
                     </Button>
                 }
             />
-            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))' }}>
-                {figures.projects.slice(0, SHOWN_PROJECTS).map((entry) => (
-                    <ProjectProgressCard key={entry.project.id} figures={entry} />
-                ))}
-            </Box>
+            {compact ? (
+                <ProjectList projects={shown} />
+            ) : (
+                <ProjectGrid>
+                    {shown.map((entry) => (
+                        <ProjectProgressCard key={entry.project.id} figures={entry} />
+                    ))}
+                </ProjectGrid>
+            )}
         </Box>
     );
 };
@@ -216,18 +259,23 @@ type EventRow = RaRecord & { title: string; event_type: EventType; starts_at: st
 
 const UpcomingEvents = () => {
     const translate = useTranslate();
+    const eventTypes = useEventTypes();
     const [locale] = useLocaleState();
+    const compact = useCompact();
     // Fixed once per visit: a window recomputed on every render would refetch forever.
     const window = useMemo(() => {
         const now = new Date();
         now.setSeconds(0, 0);
         return { from: now.toISOString(), until: new Date(now.getTime() + 14 * 86_400_000).toISOString() };
     }, []);
-    const { data: events = [] } = useGetList<EventRow>('calendar_events', {
+    const { data = [], total } = useGetList<EventRow>('calendar_events', {
         filter: { 'ends_at@gte': window.from, 'starts_at@lte': window.until, 'status@neq': 'cancelled' },
         pagination: { page: 1, perPage: 6 },
         sort: { field: 'starts_at', order: 'ASC' },
     });
+    // A phone shows the next three; the calendar has the rest.
+    const events = compact ? data.slice(0, SHOWN_EVENTS_PHONE) : data;
+    const more = Math.max(total ?? data.length, data.length) - events.length;
     return (
         <SectionCard
             title="app.dashboard.upcoming"
@@ -245,7 +293,7 @@ const UpcomingEvents = () => {
             ) : (
                 <Stack component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }} gap={0.75}>
                     {events.map((event) => {
-                        const color = EVENT_TYPE_COLORS[event.event_type] ?? EVENT_TYPE_COLORS.other;
+                        const color = eventTypes.swatchOf(event.event_type);
                         const start = new Date(event.starts_at);
                         return (
                             <li key={event.id}>
@@ -261,8 +309,8 @@ const UpcomingEvents = () => {
                                         <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>{start.getDate()}</Typography>
                                     </Box>
                                     <Box sx={{ minWidth: 0, flex: 1 }}>
-                                        <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
-                                            {EVENT_TYPE_EMOJI[event.event_type]} {event.title}
+                                        <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                                            {eventTypes.view(event.event_type).emoji} {event.title}
                                         </Typography>
                                         <Typography variant="caption" color="text.secondary" noWrap component="p">
                                             {event.all_day
@@ -275,6 +323,13 @@ const UpcomingEvents = () => {
                             </li>
                         );
                     })}
+                    {compact && more > 0 && (
+                        <li>
+                            <Link component={RouterLink} to="/calendar" variant="body2" underline="hover" sx={{ display: 'inline-block', px: 1, py: 0.5, fontWeight: 600 }}>
+                                {translate('app.dashboard.upcoming_more', { smart_count: more })}
+                            </Link>
+                        </li>
+                    )}
                 </Stack>
             )}
         </SectionCard>
@@ -301,15 +356,13 @@ const EmptyCard = ({ emoji, title, body, action }: { emoji: string; title: strin
 );
 
 /**
- * The overview: the program first (its projects and their farms, the
+ * The team's overview: the program first (its projects and their farms, the
  * emissions they start from, the reductions and incentives so far, where the
  * farms stand and what is waiting), then the coming meetings.
  */
-export const Dashboard = () => {
+const TeamDashboard = () => {
     const translate = useTranslate();
-    // Partner users have no calendar (organization.read is the team's).
-    const { permissions } = usePermissions<string[]>();
-    const team = Array.isArray(permissions) && permissions.includes('organization.read');
+    const compact = useCompact();
     const { canAccess: canAddProducer } = useCanAccess({ resource: 'producers', action: 'create' });
     const { canAccess: canAddProject } = useCanAccess({ resource: 'projects', action: 'create' });
     const summary = useQuery({ queryKey: ['dashboard_summary'], queryFn: () => callRpc<Summary>('dashboard_summary') });
@@ -353,22 +406,20 @@ export const Dashboard = () => {
                     <Box
                         sx={{
                             display: 'grid',
-                            gap: 2.5,
+                            gap: compact ? 2 : 2.5,
                             alignItems: 'start',
                             gridTemplateColumns: {
                                 xs: 'minmax(0, 1fr)',
                                 md: 'repeat(2, minmax(0, 1fr))',
-                                lg: `repeat(${inProgram && team ? 3 : 2}, minmax(0, 1fr))`,
+                                lg: `repeat(${inProgram ? 3 : 2}, minmax(0, 1fr))`,
                             },
                         }}
                     >
                         {inProgram && <StepsCard figures={figures} />}
                         {inProgram && <TodoCard figures={figures} />}
-                        {team && (
-                            <Box sx={{ gridColumn: inProgram ? { md: '1 / -1', lg: 'auto' } : undefined, minWidth: 0 }}>
-                                <UpcomingEvents />
-                            </Box>
-                        )}
+                        <Box sx={{ gridColumn: inProgram ? { md: '1 / -1', lg: 'auto' } : undefined, minWidth: 0 }}>
+                            <UpcomingEvents />
+                        </Box>
                         {inProgram && (
                             <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
                                 <LeversCard figures={figures} />
@@ -379,4 +430,11 @@ export const Dashboard = () => {
             )}
         </Box>
     );
+};
+
+/** The home page: the partner portal's for partner users, the team's overview for everyone else. */
+export const Dashboard = () => {
+    const { permissions, isPending } = usePermissions<string[]>();
+    if (isPending) return <LinearProgress />;
+    return isPartnerUser(permissions) ? <PortalHome /> : <TeamDashboard />;
 };

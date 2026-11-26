@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Dialog, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import LockResetIcon from '@mui/icons-material/LockReset';
-import { Title, useLogout, useNotify, useRedirect, useTranslate } from 'react-admin';
+import { useLogout, useNotify, useTranslate } from 'react-admin';
 import { MIN_PASSWORD_LENGTH } from '../lib/passwords';
 import { supabase } from '../lib/supabase';
 import { loadAccess } from '../providers/access';
 
-/** Sets the signed-in user's password through Supabase Auth. */
-const ChangePasswordForm = ({ onDone }: { onDone: () => void }) => {
+/** Sets the signed-in user's password through Supabase Auth. With onCancel, the buttons sit side by side (dialog). */
+const ChangePasswordForm = ({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) => {
     const translate = useTranslate();
     const [password, setPassword] = useState('');
     const [confirmation, setConfirmation] = useState('');
@@ -58,9 +58,20 @@ const ChangePasswordForm = ({ onDone }: { onDone: () => void }) => {
                     autoComplete="new-password"
                     fullWidth
                 />
-                <Button type="submit" variant="contained" disabled={saving}>
-                    {translate('app.account.save')}
-                </Button>
+                {onCancel ? (
+                    <Stack direction="row" gap={1} justifyContent="flex-end">
+                        <Button color="inherit" onClick={onCancel} disabled={saving}>
+                            {translate('ra.action.cancel')}
+                        </Button>
+                        <Button type="submit" variant="contained" disabled={saving}>
+                            {translate('app.account.save')}
+                        </Button>
+                    </Stack>
+                ) : (
+                    <Button type="submit" variant="contained" disabled={saving}>
+                        {translate('app.account.save')}
+                    </Button>
+                )}
             </Stack>
         </form>
     );
@@ -93,23 +104,22 @@ export const ForcedPasswordChange = ({ onDone }: { onDone: () => void }) => {
     );
 };
 
-/** From the user menu, for anyone who wants a new password. */
-export const AccountPasswordPage = () => {
+/** From Paramètres > Mon compte, for anyone who wants a new password. */
+export const ChangePasswordDialog = ({ onClose }: { onClose: () => void }) => {
+    const translate = useTranslate();
     const notify = useNotify();
-    const redirect = useRedirect();
     return (
-        <Box sx={{ mt: 2, maxWidth: 440 }}>
-            <Title title="app.account.title" />
-            <Card>
-                <CardContent>
-                    <ChangePasswordForm
-                        onDone={() => {
-                            notify('app.account.changed', { type: 'success' });
-                            redirect('/');
-                        }}
-                    />
-                </CardContent>
-            </Card>
-        </Box>
+        <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="change-password-title">
+            <DialogTitle id="change-password-title">{translate('app.account.title')}</DialogTitle>
+            <DialogContent sx={{ pt: '8px !important' }}>
+                <ChangePasswordForm
+                    onCancel={onClose}
+                    onDone={() => {
+                        notify('app.account.changed', { type: 'success' });
+                        onClose();
+                    }}
+                />
+            </DialogContent>
+        </Dialog>
     );
 };

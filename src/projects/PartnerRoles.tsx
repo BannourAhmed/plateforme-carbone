@@ -1,39 +1,34 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Button, Chip, CircularProgress, Stack, Typography, type SxProps, type Theme } from '@mui/material';
+import { Box, Button, CircularProgress, Stack, Typography, type SxProps, type Theme } from '@mui/material';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { useDataProvider, useNotify, useTranslate, type Identifier } from 'react-admin';
 import { ToggleChip } from '../common/FilterBar';
-import { PARTNER_TYPE_EMOJI, PARTNER_TYPES, type PartnerType } from '../domain';
+import { PartnerTypeChips, usePartnerTypes } from '../partnerTypes/partnerTypes';
 
 // What a partner does in a project (project_partners.roles): any of the
-// partner types, several at once, or none at all ("no specific role").
+// organization's partner types (Paramètres > Types de partenaire), several at
+// once, or none at all ("no specific role").
 
-/** Roles in the usual order, once each, known codes only. */
-export const rolesInOrder = (roles: readonly string[] | null | undefined): PartnerType[] =>
-    PARTNER_TYPES.filter((type) => roles?.includes(type) ?? false);
-
-/** A project_partners row's roles. */
-export const rolesOf = (row: { roles?: readonly string[] | null } | null | undefined): PartnerType[] => rolesInOrder(row?.roles);
-
-const useRoleLabel = () => {
-    const translate = useTranslate();
-    return (type: PartnerType) => `${PARTNER_TYPE_EMOJI[type]} ${translate(`app.partner_type.${type}`)}`;
-};
+/** A project_partners row's roles: its codes, once each. */
+export const rolesOf = (row: { roles?: readonly string[] | null } | null | undefined): string[] => [...new Set(row?.roles ?? [])];
 
 type PickerProps = {
-    value: PartnerType[];
-    onChange: (roles: PartnerType[]) => void;
+    value: string[];
+    onChange: (roles: string[]) => void;
     /** Shown after the title, e.g. whether the change is saved. */
     status?: ReactNode;
     sx?: SxProps<Theme>;
 };
 
-/** Every role as a chip to tick, several at once; all of them, or none, in one click. */
+/** Every role offered as a chip of its colour to tick, several at once; all of them, or none, in one click. */
 export const RolePicker = ({ value, onChange, status, sx }: PickerProps) => {
     const translate = useTranslate();
-    const label = useRoleLabel();
+    const { offered, order, view } = usePartnerTypes();
     const picked = new Set(value);
-    const toggle = (type: PartnerType) => onChange(PARTNER_TYPES.filter((item) => (item === type ? !picked.has(item) : picked.has(item))));
+    const offeredCodes = offered.map((type) => type.code);
+    // The roles offered, then those the partner holds that are no longer offered (archived).
+    const shown = [...offeredCodes, ...order(value).filter((code) => !offeredCodes.includes(code))];
+    const toggle = (code: string) => onChange(order(picked.has(code) ? value.filter((item) => item !== code) : [...value, code]));
 
     return (
         <Box role="group" aria-label={translate('app.projects.roles')} sx={sx}>
@@ -46,7 +41,12 @@ export const RolePicker = ({ value, onChange, status, sx }: PickerProps) => {
                     {status}
                 </Box>
                 <Box sx={{ flex: 1 }} />
-                <Button size="small" onClick={() => onChange([...PARTNER_TYPES])} disabled={value.length === PARTNER_TYPES.length} sx={{ minWidth: 0, py: 0 }}>
+                <Button
+                    size="small"
+                    onClick={() => onChange(order([...value, ...offeredCodes]))}
+                    disabled={offeredCodes.every((code) => picked.has(code))}
+                    sx={{ minWidth: 0, py: 0 }}
+                >
                     {translate('app.projects.roles_all')}
                 </Button>
                 <Button size="small" onClick={() => onChange([])} disabled={value.length === 0} sx={{ minWidth: 0, py: 0 }}>
@@ -54,9 +54,10 @@ export const RolePicker = ({ value, onChange, status, sx }: PickerProps) => {
                 </Button>
             </Stack>
             <Stack direction="row" flexWrap="wrap" gap={0.75}>
-                {PARTNER_TYPES.map((type) => (
-                    <ToggleChip key={type} label={label(type)} dot={false} on={picked.has(type)} onClick={() => toggle(type)} />
-                ))}
+                {shown.map((code) => {
+                    const type = view(code);
+                    return <ToggleChip key={code} label={`${type.emoji} ${type.name}`} color={type.color} dot={false} on={picked.has(code)} onClick={() => toggle(code)} />;
+                })}
             </Stack>
         </Box>
     );
@@ -77,13 +78,13 @@ export const SavedRolePicker = ({ row, sx }: { row: PartnerLink; sx?: SxProps<Th
     const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
     // What the database holds, as far as this page knows; the provider only sends what differs from it.
     const saved = useRef(roles);
-    const queued = useRef<PartnerType[] | null>(null);
+    const queued = useRef<string[] | null>(null);
     const busy = useRef(false);
 
     // The row was read again (another tab, a refresh): follow it, unless a change is on its way.
     useEffect(() => {
         if (busy.current) return;
-        const stored = rolesInOrder(storedKey ? storedKey.split(',') : []);
+        const stored = storedKey ? storedKey.split(',') : [];
         saved.current = stored;
         setRoles(stored);
     }, [storedKey]);
@@ -139,22 +140,8 @@ export const SavedRolePicker = ({ row, sx }: { row: PartnerLink; sx?: SxProps<Th
     );
 };
 
-/** The roles, read-only. */
-export const RoleChips = ({ roles }: { roles: PartnerType[] }) => {
+/** The roles, read-only, in the list's order. */
+export const RoleChips = ({ roles }: { roles: readonly string[] | null | undefined }) => {
     const translate = useTranslate();
-    const label = useRoleLabel();
-    if (roles.length === 0) {
-        return (
-            <Typography variant="body2" color="text.secondary">
-                {translate('app.projects.no_role')}
-            </Typography>
-        );
-    }
-    return (
-        <Stack direction="row" flexWrap="wrap" gap={0.5}>
-            {roles.map((type) => (
-                <Chip key={type} size="small" variant="outlined" label={label(type)} />
-            ))}
-        </Stack>
-    );
+    return <PartnerTypeChips codes={roles} empty={translate('app.projects.no_role')} />;
 };

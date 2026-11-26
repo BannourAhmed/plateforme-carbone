@@ -46,17 +46,21 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { PhoneList, PhoneRow } from '../common/DataTable';
 import { DecimalInput } from '../common/DecimalInput';
+import { useCompact } from '../compact/useCompact';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { FormGrid, Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { TriStateDot } from '../common/fields';
 import { YearInput } from '../common/YearInput';
 import { UploadDocumentsButton } from '../documents/UploadDocumentsButton';
-import { ASSESSMENT_KINDS, CLIENT_TYPES, TRI_STATE_COLORS, TRI_STATES, choices, type AssessmentKind, type TriState } from '../domain';
+import { ASSESSMENT_KINDS, TRI_STATE_COLORS, TRI_STATES, choices, type AssessmentKind, type TriState } from '../domain';
 import { asNumber, type FarmPractice } from '../farmPractices/incentives';
 import { PracticePicker } from '../farmPractices/PracticePicker';
 import { DocumentsIcon, EmissionsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, TeamIcon } from '../icons';
 import { formatCalendarDate, formatNumber, formatPercent, yearsBetween } from '../lib/format';
+import { OptionTilesInput } from '../orgLists/OptionTiles';
+import { OptionValue } from '../orgLists/orgLists';
 import { PracticeChip } from '../practices/PracticeChip';
 import { tokens } from '../theme';
 import { FarmProjectsCard } from './FarmProjectsCard';
@@ -122,22 +126,31 @@ const DocumentLinks = ({ documents }: { documents: DocumentRow[] }) => {
 
 const CoopView = () => {
     const farm = useRecordContext();
-    const translate = useTranslate();
     if (!farm) return null;
     return (
         <InfoGrid>
             <Info label="resources.farms.fields.cooperative">{farm.cooperative}</Info>
-            <Info label="resources.farms.fields.client_type">{farm.client_type ? translate(`app.client_type.${farm.client_type}`) : null}</Info>
+            <Info label="resources.farms.fields.client_type">{farm.client_type ? <OptionValue list="client_types" code={farm.client_type} /> : null}</Info>
         </InfoGrid>
     );
 };
 
-const CoopInputs = () => (
-    <FormGrid>
-        <TextInput source="cooperative" validate={maxLength(200)} helperText="app.program.coop_hint" />
-        <SelectInput source="client_type" choices={choices(CLIENT_TYPES, 'app.client_type')} emptyText="—" helperText="app.program.client_type_hint" />
-    </FormGrid>
-);
+/** The coop, then the client type as tiles of the organization's list (one, or none: click it again). */
+const CoopInputs = () => {
+    const translate = useTranslate();
+    return (
+        <>
+            <TextInput source="cooperative" validate={maxLength(200)} helperText="app.program.coop_hint" />
+            <OptionTilesInput
+                list="client_types"
+                source="client_type"
+                single
+                label={translate('resources.farms.fields.client_type')}
+                helper={translate('app.program.client_type_hint')}
+            />
+        </>
+    );
+};
 
 const ExpertsView = () => {
     const farm = useRecordContext();
@@ -495,6 +508,7 @@ const AssessmentsCard = () => {
     const [update] = useUpdate();
     const { canAccess } = useCanAccess({ resource: 'farm_carbon_assessments', action: 'create' });
     const { enrollments } = useFarmProjects(farm?.id);
+    const phone = useCompact();
     const { data: rows = [] } = useGetList<Assessment>(
         'farm_carbon_assessments',
         { filter: { farm_id: farm?.id }, pagination: { page: 1, perPage: 200 }, sort: { field: 'year', order: 'ASC' } },
@@ -544,6 +558,59 @@ const AssessmentsCard = () => {
         }
     };
 
+    // Enter (or change) the year's figures, attach its GHG report, delete it.
+    const rowActions = (row: Row) => {
+        const assessment = row.assessment;
+        return (
+            <Stack direction="row" alignItems="center">
+                {assessment ? (
+                    <IconButton size="small" onClick={() => setEditing({ row: assessment, defaults: {} })} aria-label={translate('ra.action.edit')}>
+                        <EditOutlinedIcon sx={{ fontSize: 17 }} />
+                    </IconButton>
+                ) : (
+                    <Button
+                        size="small"
+                        onClick={() => setEditing({ row: null, defaults: { kind: row.kind, year: row.year, collection_year: row.year } })}
+                    >
+                        {translate('app.program.enter')}
+                    </Button>
+                )}
+                <UploadDocumentsButton
+                    producerId={farm.producer_id}
+                    organizationId={farm.organization_id}
+                    farmId={String(farm.id)}
+                    initialCategory="ghg_report"
+                    year={row.year}
+                    label="app.program.attach_report"
+                    iconOnly
+                    icon={<AttachFileIcon sx={{ fontSize: 17 }} />}
+                    onUploaded={(filed) => filed === row.year && markReceived(row)()}
+                />
+                {assessment && (
+                    <IconButton
+                        size="small"
+                        aria-label={translate('ra.action.delete')}
+                        onClick={() => {
+                            if (!window.confirm(translate('app.program.confirm_delete_assessment', { year: assessment.year }))) return;
+                            remove(
+                                'farm_carbon_assessments',
+                                { id: assessment.id, previousData: assessment },
+                                {
+                                    mutationMode: 'pessimistic',
+                                    onSuccess: () => refresh(),
+                                    onError: (error) =>
+                                        notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' }),
+                                },
+                            );
+                        }}
+                    >
+                        <DeleteOutlineIcon sx={{ fontSize: 17 }} />
+                    </IconButton>
+                )}
+            </Stack>
+        );
+    };
+
     return (
         <SectionCard
             title="app.program.assessments"
@@ -557,130 +624,149 @@ const AssessmentsCard = () => {
                 ) : null
             }
         >
-            <Box sx={{ overflowX: 'auto', border: `1px solid ${tokens.divider}`, borderRadius: 2.5 }}>
-                <Table size="small" sx={{ minWidth: 860 }}>
-                    <TableHead>
-                        <TableRow sx={{ bgcolor: tokens.surface }}>
-                            <TableCell>{translate('resources.farm_carbon_assessments.fields.kind')}</TableCell>
-                            <TableCell>{translate('resources.farm_carbon_assessments.fields.year')}</TableCell>
-                            <TableCell>{translate('resources.farm_carbon_assessments.fields.collection_year')}</TableCell>
-                            <TableCell align="right">{translate('resources.farm_carbon_assessments.fields.total_t_co2e')}</TableCell>
-                            <TableCell align="right">{translate('resources.farm_carbon_assessments.fields.intensity_kg_per_kg_milk')}</TableCell>
-                            <TableCell>{translate('resources.farm_carbon_assessments.fields.report_status')}</TableCell>
-                            <TableCell padding="checkbox" />
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
-                        {table.map((row) => {
-                            const assessment = row.assessment;
-                            const total = assessment?.total_t_co2e != null ? asNumber(assessment.total_t_co2e) : null;
-                            const change = row.kind === 'follow_up' && total !== null && referenceTotal ? (total - referenceTotal) / referenceTotal : null;
-                            const documents = reportsFor(row);
-                            return (
-                                <TableRow key={row.key} hover sx={{ opacity: assessment ? 1 : 0.85 }}>
-                                    <TableCell>
+            {phone ? (
+                <PhoneList>
+                    {table.map((row) => {
+                        const assessment = row.assessment;
+                        const total = assessment?.total_t_co2e != null ? asNumber(assessment.total_t_co2e) : null;
+                        const change = row.kind === 'follow_up' && total !== null && referenceTotal ? (total - referenceTotal) / referenceTotal : null;
+                        const documents = reportsFor(row);
+                        return (
+                            <PhoneRow
+                                key={row.key}
+                                main={
+                                    <Stack direction="row" alignItems="center" gap={1}>
                                         <Chip
                                             size="small"
                                             label={translate(`app.assessment_kind.${row.kind}`)}
                                             color={row.kind === 'reference' ? 'primary' : 'default'}
                                             variant={row.kind === 'reference' ? 'filled' : 'outlined'}
                                         />
-                                    </TableCell>
-                                    <TableCell sx={{ fontWeight: 800 }}>{row.year}</TableCell>
-                                    {assessment ? (
+                                        <Box sx={{ fontWeight: 800, fontSize: 15 }}>{row.year}</Box>
+                                    </Stack>
+                                }
+                                details={
+                                    assessment ? (
                                         <>
-                                            <TableCell>{assessment.collection_year ?? '—'}</TableCell>
-                                            <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                            <Box component="span" sx={{ color: 'text.primary', fontWeight: 600, whiteSpace: 'nowrap' }}>
                                                 {total !== null ? `${formatNumber(total, locale, 1)} t CO₂e` : '—'}
                                                 {change !== null && (
-                                                    <Tooltip title={translate('app.program.versus_reference')}>
-                                                        <Box component="span" sx={{ ml: 1, fontWeight: 800, color: change <= 0 ? 'success.main' : 'error.main' }}>
-                                                            {change > 0 ? '+' : ''}
-                                                            {formatPercent(change, locale)}
-                                                        </Box>
-                                                    </Tooltip>
-                                                )}
-                                            </TableCell>
-                                            <TableCell align="right">
-                                                {assessment.intensity_kg_per_kg_milk != null ? formatNumber(asNumber(assessment.intensity_kg_per_kg_milk), locale, 2) : '—'}
-                                            </TableCell>
-                                            <TableCell>
-                                                <Stack gap={0.5}>
-                                                    <Box>
-                                                        <TriStateDot value={assessment.report_status} />
-                                                        {assessment.notes && (
-                                                            <Tooltip title={assessment.notes}>
-                                                                <Box component="span" sx={{ ml: 1, cursor: 'help' }}>
-                                                                    💬
-                                                                </Box>
-                                                            </Tooltip>
-                                                        )}
+                                                    <Box component="span" sx={{ ml: 0.75, fontWeight: 800, color: change <= 0 ? 'success.main' : 'error.main' }}>
+                                                        {change > 0 ? '+' : ''}
+                                                        {formatPercent(change, locale)}
                                                     </Box>
-                                                    {documents.length > 0 && <DocumentLinks documents={documents} />}
-                                                </Stack>
-                                            </TableCell>
+                                                )}
+                                            </Box>
+                                            {assessment.intensity_kg_per_kg_milk != null && (
+                                                <span>
+                                                    {formatNumber(asNumber(assessment.intensity_kg_per_kg_milk), locale, 2)} {translate('app.units.kg_per_kg_milk')}
+                                                </span>
+                                            )}
+                                            {assessment.collection_year != null && (
+                                                <span>
+                                                    {translate('resources.farm_carbon_assessments.fields.collection_year')} {assessment.collection_year}
+                                                </span>
+                                            )}
+                                            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                                                <TriStateDot value={assessment.report_status} />
+                                                {assessment.notes && <span title={assessment.notes}>💬</span>}
+                                            </Box>
+                                            {documents.length > 0 && (
+                                                <Box sx={{ flexBasis: '100%' }}>
+                                                    <DocumentLinks documents={documents} />
+                                                </Box>
+                                            )}
                                         </>
                                     ) : (
-                                        <TableCell colSpan={4} sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
+                                        <Box component="span" sx={{ fontStyle: 'italic' }}>
                                             {translate('app.program.to_enter')}
+                                        </Box>
+                                    )
+                                }
+                                end={canAccess ? rowActions(row) : undefined}
+                            />
+                        );
+                    })}
+                </PhoneList>
+            ) : (
+                <Box sx={{ overflowX: 'auto', border: `1px solid ${tokens.divider}`, borderRadius: 2.5 }}>
+                    <Table size="small" sx={{ minWidth: 860 }}>
+                        <TableHead>
+                            <TableRow sx={{ bgcolor: tokens.surface }}>
+                                <TableCell>{translate('resources.farm_carbon_assessments.fields.kind')}</TableCell>
+                                <TableCell>{translate('resources.farm_carbon_assessments.fields.year')}</TableCell>
+                                <TableCell>{translate('resources.farm_carbon_assessments.fields.collection_year')}</TableCell>
+                                <TableCell align="right">{translate('resources.farm_carbon_assessments.fields.total_t_co2e')}</TableCell>
+                                <TableCell align="right">{translate('resources.farm_carbon_assessments.fields.intensity_kg_per_kg_milk')}</TableCell>
+                                <TableCell>{translate('resources.farm_carbon_assessments.fields.report_status')}</TableCell>
+                                <TableCell padding="checkbox" />
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {table.map((row) => {
+                                const assessment = row.assessment;
+                                const total = assessment?.total_t_co2e != null ? asNumber(assessment.total_t_co2e) : null;
+                                const change = row.kind === 'follow_up' && total !== null && referenceTotal ? (total - referenceTotal) / referenceTotal : null;
+                                const documents = reportsFor(row);
+                                return (
+                                    <TableRow key={row.key} hover sx={{ opacity: assessment ? 1 : 0.85 }}>
+                                        <TableCell>
+                                            <Chip
+                                                size="small"
+                                                label={translate(`app.assessment_kind.${row.kind}`)}
+                                                color={row.kind === 'reference' ? 'primary' : 'default'}
+                                                variant={row.kind === 'reference' ? 'filled' : 'outlined'}
+                                            />
                                         </TableCell>
-                                    )}
-                                    <TableCell padding="checkbox" sx={{ whiteSpace: 'nowrap' }}>
-                                        {canAccess && (
-                                            <Stack direction="row" alignItems="center">
-                                                {assessment ? (
-                                                    <IconButton size="small" onClick={() => setEditing({ row: assessment, defaults: {} })} aria-label={translate('ra.action.edit')}>
-                                                        <EditOutlinedIcon sx={{ fontSize: 17 }} />
-                                                    </IconButton>
-                                                ) : (
-                                                    <Button
-                                                        size="small"
-                                                        onClick={() => setEditing({ row: null, defaults: { kind: row.kind, year: row.year, collection_year: row.year } })}
-                                                    >
-                                                        {translate('app.program.enter')}
-                                                    </Button>
-                                                )}
-                                                <UploadDocumentsButton
-                                                    producerId={farm.producer_id}
-                                                    organizationId={farm.organization_id}
-                                                    farmId={String(farm.id)}
-                                                    initialCategory="ghg_report"
-                                                    year={row.year}
-                                                    label="app.program.attach_report"
-                                                    iconOnly
-                                                    icon={<AttachFileIcon sx={{ fontSize: 17 }} />}
-                                                    onUploaded={(filed) => filed === row.year && markReceived(row)()}
-                                                />
-                                                {assessment && (
-                                                    <IconButton
-                                                        size="small"
-                                                        aria-label={translate('ra.action.delete')}
-                                                        onClick={() => {
-                                                            if (!window.confirm(translate('app.program.confirm_delete_assessment', { year: assessment.year }))) return;
-                                                            remove(
-                                                                'farm_carbon_assessments',
-                                                                { id: assessment.id, previousData: assessment },
-                                                                {
-                                                                    mutationMode: 'pessimistic',
-                                                                    onSuccess: () => refresh(),
-                                                                    onError: (error) =>
-                                                                        notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' }),
-                                                                },
-                                                            );
-                                                        }}
-                                                    >
-                                                        <DeleteOutlineIcon sx={{ fontSize: 17 }} />
-                                                    </IconButton>
-                                                )}
-                                            </Stack>
+                                        <TableCell sx={{ fontWeight: 800 }}>{row.year}</TableCell>
+                                        {assessment ? (
+                                            <>
+                                                <TableCell>{assessment.collection_year ?? '—'}</TableCell>
+                                                <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                                    {total !== null ? `${formatNumber(total, locale, 1)} t CO₂e` : '—'}
+                                                    {change !== null && (
+                                                        <Tooltip title={translate('app.program.versus_reference')}>
+                                                            <Box component="span" sx={{ ml: 1, fontWeight: 800, color: change <= 0 ? 'success.main' : 'error.main' }}>
+                                                                {change > 0 ? '+' : ''}
+                                                                {formatPercent(change, locale)}
+                                                            </Box>
+                                                        </Tooltip>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell align="right">
+                                                    {assessment.intensity_kg_per_kg_milk != null ? formatNumber(asNumber(assessment.intensity_kg_per_kg_milk), locale, 2) : '—'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Stack gap={0.5}>
+                                                        <Box>
+                                                            <TriStateDot value={assessment.report_status} />
+                                                            {assessment.notes && (
+                                                                <Tooltip title={assessment.notes}>
+                                                                    <Box component="span" sx={{ ml: 1, cursor: 'help' }}>
+                                                                        💬
+                                                                    </Box>
+                                                                </Tooltip>
+                                                            )}
+                                                        </Box>
+                                                        {documents.length > 0 && <DocumentLinks documents={documents} />}
+                                                    </Stack>
+                                                </TableCell>
+                                            </>
+                                        ) : (
+                                            <TableCell colSpan={4} sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
+                                                {translate('app.program.to_enter')}
+                                            </TableCell>
                                         )}
-                                    </TableCell>
-                                </TableRow>
-                            );
-                        })}
-                    </TableBody>
-                </Table>
-            </Box>
+                                        <TableCell padding="checkbox" sx={{ whiteSpace: 'nowrap' }}>
+                                            {canAccess && rowActions(row)}
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                </Box>
+            )}
             <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
                 {translate('resources.farm_carbon_assessments.fields.intensity_kg_per_kg_milk')} : {translate('app.units.kg_per_kg_milk')}
             </Typography>
@@ -709,11 +795,11 @@ export const FarmProgramPanel = () => {
             <ApproachCard />
             <FarmProjectsCard />
             <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start' }}>
-                <InlineEditSection title="app.program.coop" icon={<PartnersIcon />} view={<CoopView />} form={<CoopInputs />} resource="farms" />
-                <InlineEditSection title="app.program.experts" icon={<TeamIcon />} view={<ExpertsView />} form={<ExpertsInputs />} resource="farms" />
+                <InlineEditSection title="app.program.coop" icon={<PartnersIcon />} view={<CoopView />} form={<CoopInputs />} resource="farms" fields={['cooperative', 'client_type']} />
+                <InlineEditSection title="app.program.experts" icon={<TeamIcon />} view={<ExpertsView />} form={<ExpertsInputs />} resource="farms" fields={['expert_agro', 'expert_crops', 'expert_dairy']} />
             </Box>
             <AssessmentsCard />
-            <InlineEditSection title="app.program.comments" icon={<NotesIcon />} view={<CommentsView />} form={<CommentsInputs />} resource="farms" />
+            <InlineEditSection title="app.program.comments" icon={<NotesIcon />} view={<CommentsView />} form={<CommentsInputs />} resource="farms" fields={['notes']} />
         </Stack>
     );
 };

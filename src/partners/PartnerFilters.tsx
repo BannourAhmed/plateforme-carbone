@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import { MenuItem, TextField, useMediaQuery, type Theme } from '@mui/material';
+import { MenuItem, TextField } from '@mui/material';
 import { useGetList, useListContext, useTranslate, type RaRecord } from 'react-admin';
 import { ChipDivider, FilterBar, MultiPicker, ToggleChip, ToggleChips } from '../common/FilterBar';
-import { PARTNER_STATUS_COLORS, PARTNER_STATUSES, PARTNER_TYPE_EMOJI, PARTNER_TYPES, type PartnerType, type ProjectStatus } from '../domain';
-import { Emoji, ProjectBadge } from '../producers/ProducerFilters';
+import { useCompact } from '../compact/useCompact';
+import { PARTNER_STATUS_COLORS, PARTNER_STATUSES, type ProjectStatus } from '../domain';
+import { PartnerTypeBadge, usePartnerTypes, type PartnerTypeView } from '../partnerTypes/partnerTypes';
+import { ProjectBadge } from '../producers/ProducerFilters';
 
 // The partners list's filters, all in sight above the cards: words (name,
 // reference, city, contact…), the projects they take part in, and how the
@@ -13,7 +15,7 @@ import { Emoji, ProjectBadge } from '../producers/ProducerFilters';
 // types fold away with the pickers, as a picker of their own.
 
 type ProjectOption = RaRecord & { name: string; code: string | null; status: ProjectStatus };
-type TypeOption = { id: PartnerType; name: string };
+type TypeOption = PartnerTypeView & { id: string };
 
 const SORTS = [
     { key: 'name_asc', field: 'name', order: 'ASC' },
@@ -27,7 +29,7 @@ const NO_PROJECT_COLOR = '#eda100';
 
 export const PartnerFilterBar = ({ action }: { action?: ReactNode }) => {
     const translate = useTranslate();
-    const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
+    const phone = useCompact();
     const { filterValues, setFilters, sort, setSort, total } = useListContext();
     const { data: projects = [] } = useGetList<ProjectOption>('projects', {
         pagination: { page: 1, perPage: 500 },
@@ -35,13 +37,14 @@ export const PartnerFilterBar = ({ action }: { action?: ReactNode }) => {
     });
     const sortKey = SORTS.find((item) => item.field === sort.field && item.order === sort.order)?.key ?? 'name_asc';
     const withoutProject = Boolean(filterValues.without_project);
-    const typeLabel = (type: PartnerType) => translate(`app.partner_type.${type}`);
-    const types: TypeOption[] = PARTNER_TYPES.map((type) => ({ id: type, name: typeLabel(type) }));
+    // Every type of the organization's list, archived ones included: a partner may still have one.
+    const partnerTypes = usePartnerTypes();
+    const types: TypeOption[] = partnerTypes.types.map((type) => ({ ...partnerTypes.view(type.code), id: type.code }));
+    const typeOf = new Map(types.map((type) => [type.id, type]));
 
     return (
         <FilterBar
             placeholder={translate('app.partners.search')}
-            folded={phone ? ['project_id', 'partner_types'] : ['project_id']}
             count={translate('app.partners.count', { smart_count: total ?? 0 })}
             action={action}
             fields={
@@ -62,7 +65,7 @@ export const PartnerFilterBar = ({ action }: { action?: ReactNode }) => {
                             options={types}
                             column="partner_types@ov"
                             name={(type) => type.name}
-                            picture={(type, size) => <Emoji emoji={PARTNER_TYPE_EMOJI[type.id]} size={size} />}
+                            picture={(type, size) => <PartnerTypeBadge type={type} size={size} />}
                             count={(count) => translate('app.partners.type_count', { smart_count: count })}
                         />
                     )}
@@ -105,8 +108,9 @@ export const PartnerFilterBar = ({ action }: { action?: ReactNode }) => {
                             <ChipDivider />
                             <ToggleChips
                                 column="partner_types@ov"
-                                values={PARTNER_TYPES}
-                                label={(type) => `${PARTNER_TYPE_EMOJI[type]} ${typeLabel(type)}`}
+                                values={types.map((type) => type.id)}
+                                label={(code) => `${typeOf.get(code)?.emoji ?? ''} ${typeOf.get(code)?.name ?? code}`.trim()}
+                                color={(code) => typeOf.get(code)?.color ?? PARTNER_STATUS_COLORS.inactive}
                                 dot={false}
                             />
                         </>

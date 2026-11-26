@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box, Card, Stack, Typography, type SxProps, type Theme } from '@mui/material';
 import { useTranslate } from 'react-admin';
+import { useCompact } from '../compact/useCompact';
 import { tokens } from '../theme';
 
 type SectionCardProps = {
@@ -37,6 +38,7 @@ export const IconTile = ({ children, size = 36 }: { children: ReactNode; size?: 
 /** A card with an icon, a title and an optional action in its header. */
 export const SectionCard = ({ title, icon, action, subtitle, children, highlighted, sx, contentSx }: SectionCardProps) => {
     const translate = useTranslate();
+    const compact = useCompact();
     return (
         <Card
             sx={[
@@ -46,9 +48,17 @@ export const SectionCard = ({ title, icon, action, subtitle, children, highlight
             ]}
         >
             {(title || action) && (
-                <Stack direction="row" alignItems="center" gap={1.25} sx={{ px: 2.5, pt: 2, pb: 1.25 }}>
+                // When the title and the action do not both fit (a phone), the action takes the next line.
+                <Stack
+                    direction="row"
+                    alignItems="center"
+                    flexWrap="wrap"
+                    columnGap={1.25}
+                    rowGap={1}
+                    sx={{ px: compact ? 2 : 2.5, pt: compact ? 1.75 : 2, pb: 1.25 }}
+                >
                     {icon && <IconTile>{icon}</IconTile>}
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
                         {title && (
                             <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
                                 {typeof title === 'string' ? translate(title, { _: title }) : title}
@@ -60,10 +70,15 @@ export const SectionCard = ({ title, icon, action, subtitle, children, highlight
                             </Typography>
                         )}
                     </Box>
-                    {action}
+                    {action && <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, ml: 'auto', maxWidth: '100%' }}>{action}</Box>}
                 </Stack>
             )}
-            <Box sx={[{ px: 2.5, pb: 2.5, pt: title || action ? 0.5 : 2.5 }, ...(Array.isArray(contentSx) ? contentSx : [contentSx])]}>
+            <Box
+                sx={[
+                    { px: compact ? 2 : 2.5, pb: compact ? 2 : 2.5, pt: title || action ? 0.5 : compact ? 2 : 2.5 },
+                    ...(Array.isArray(contentSx) ? contentSx : [contentSx]),
+                ]}
+            >
                 {children}
             </Box>
         </Card>

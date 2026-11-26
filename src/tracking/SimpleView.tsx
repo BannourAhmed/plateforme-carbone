@@ -5,13 +5,30 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { useLocaleState, useTranslate } from 'react-admin';
 import { Link } from 'react-router-dom';
-import { CaptionCell, Col, Faint, HeadLabel, Legend, StateGlyph, StatGrid, StatTile, TableFrame, TooltipLines, widthOf } from '../common/DataTable';
+import {
+    CaptionCell,
+    Col,
+    Faint,
+    HeadLabel,
+    Legend,
+    PhoneDetail,
+    PhoneList,
+    PhoneRow,
+    StateGlyph,
+    StatGrid,
+    StatTile,
+    TableFrame,
+    TooltipLines,
+    widthOf,
+} from '../common/DataTable';
 import { TriStateDot } from '../common/fields';
+import { useCompact } from '../compact/useCompact';
 import { asNumber, type FarmPractice } from '../farmPractices/incentives';
 import { PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { formatNumber, formatPercent } from '../lib/format';
 import { tokens } from '../theme';
 import type { Assessment, Farm, Tracking } from './data';
+import { OptionValue } from '../orgLists/orgLists';
 
 // "Vue simple" of Suivi du programme: each sheet as a table with the columns
 // that matter for following the farms; a farm's line opens onto the rest of
@@ -99,6 +116,7 @@ const AssessmentCell = ({
 const FarmDetails = ({ farm, tracking }: { farm: Farm; tracking: Tracking }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
+    const phone = useCompact();
     const col = (key: string) => translate(`app.tracking.col.${key}`);
     const d = (key: string) => translate(`app.tracking.simple.${key}`);
     const { reference, years: followUps } = tracking.assessmentsOf(farm);
@@ -134,7 +152,7 @@ const FarmDetails = ({ farm, tracking }: { farm: Farm; tracking: Tracking }) => 
                     <Pair label={col('address')}>{[farm.address_line1, farm.city].filter(Boolean).join(', ')}</Pair>
                     <Pair label={col('activity')}>{(farm.production_types ?? []).map((code) => translate(`app.production_type.${code}`)).join(', ')}</Pair>
                     <Pair label={col('coop')}>{farm.cooperative}</Pair>
-                    <Pair label={col('client_type')}>{farm.client_type ? translate(`app.client_type.${farm.client_type}`) : null}</Pair>
+                    <Pair label={col('client_type')}>{farm.client_type ? <OptionValue list="client_types" code={farm.client_type} /> : null}</Pair>
                 </DetailGroup>
                 <DetailGroup title={translate('app.tracking.group_experts')}>
                     <Pair label={col('agro')}>{farm.expert_agro}</Pair>
@@ -172,6 +190,19 @@ const FarmDetails = ({ farm, tracking }: { farm: Farm; tracking: Tracking }) => 
                 </Typography>
                 {filled.length === 0 ? (
                     <Typography sx={{ fontSize: 13.5, color: 'text.secondary' }}>{d('no_followups')}</Typography>
+                ) : phone ? (
+                    // A phone: each year's figures on their own lines, nothing to scroll sideways.
+                    <Stack gap={1.25}>
+                        {filled.map((year) => (
+                            <DetailGroup key={year} title={String(year)}>
+                                {rows.map((row) => (
+                                    <Pair key={row.label} label={row.label}>
+                                        {row.value(followUps.get(year)!)}
+                                    </Pair>
+                                ))}
+                            </DetailGroup>
+                        ))}
+                    </Stack>
                 ) : (
                     <Box sx={{ overflowX: 'auto' }}>
                         <Box
@@ -223,6 +254,8 @@ const FarmDetails = ({ farm, tracking }: { farm: Farm; tracking: Tracking }) => 
 /** The "Tableau de bord" sheet: one line per farm, its details below it on demand. */
 const FarmsTable = ({ tracking }: { tracking: Tracking }) => {
     const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const phone = useCompact();
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
     const { farms, dashboardYears: years } = tracking;
     const counts = useMemo(() => new Map(tracking.groups.map((group) => [String(group.farm.id), group.practices.length])), [tracking.groups]);
@@ -261,44 +294,10 @@ const FarmsTable = ({ tracking }: { tracking: Tracking }) => {
                             {translate(`app.tri_state.${state}`)}
                         </span>
                     ))}
-                    <span>{d('legend_hover')}</span>
+                    {!phone && <span>{d('legend_hover')}</span>}
                 </Legend>
-                <TableFrame minWidth={widthOf(widths) + W.farm}>
-                    <colgroup>
-                        <Col />
-                        {widths.map((width, index) => (
-                            <Col key={index} width={width} />
-                        ))}
-                    </colgroup>
-                    <TableHead>
-                        <TableRow>
-                            <CaptionCell colSpan={2} />
-                            <CaptionCell colSpan={2} label={translate('app.tracking.group_approach')} />
-                            {years.length > 0 && <CaptionCell colSpan={years.length} label={d('years_caption')} unit="t CO₂e" />}
-                            <CaptionCell />
-                        </TableRow>
-                        <TableRow>
-                            <TableCell className="pinned">
-                                <HeadLabel label={translate('app.tracking.col.farm')} />
-                            </TableCell>
-                            <TableCell className="num">
-                                <HeadLabel label={d('reference_col')} unit="t CO₂e" title={translate('app.tracking.group_reference')} />
-                            </TableCell>
-                            <TableCell>
-                                <HeadLabel label={d('plan')} title={translate('app.tracking.col.plan')} />
-                            </TableCell>
-                            <TableCell>
-                                <HeadLabel label={d('practices')} title={translate('app.tracking.col.practices')} />
-                            </TableCell>
-                            {years.map((year) => (
-                                <TableCell key={year} className="num">
-                                    {year}
-                                </TableCell>
-                            ))}
-                            <TableCell />
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
+                {phone ? (
+                    <PhoneList>
                         {farms.map((farm) => {
                             const id = String(farm.id);
                             const open = expanded.has(id);
@@ -306,112 +305,237 @@ const FarmsTable = ({ tracking }: { tracking: Tracking }) => {
                             const referenceTotal = reference?.total_t_co2e != null ? asNumber(reference.total_t_co2e) : null;
                             const practiceCount = counts.get(id) ?? 0;
                             const place = farm.city || farm.address_line1;
+                            const filled = years.filter((year) => followUps.has(year));
                             return (
                                 <Fragment key={id}>
-                                    <TableRow
+                                    <PhoneRow
                                         onClick={() => toggle(id)}
-                                        sx={{
-                                            bgcolor: open ? tokens.surface : 'background.paper',
-                                            cursor: 'pointer',
-                                            '&:hover, &:focus-within': { bgcolor: tokens.surface },
-                                            '& > .MuiTableCell-root': open ? { borderBottomColor: 'transparent' } : undefined,
-                                        }}
-                                    >
-                                        <TableCell className="pinned">
-                                            <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
-                                                <IconButton
-                                                    size="small"
-                                                    aria-expanded={open}
-                                                    aria-label={d(open ? 'hide_details' : 'show_details', { name: farm.name })}
-                                                    sx={{ m: -0.5, color: 'text.secondary' }}
-                                                >
-                                                    <ExpandMoreRoundedIcon fontSize="small" sx={{ transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
-                                                </IconButton>
-                                                <Box sx={{ minWidth: 0 }}>
-                                                    <Stack direction="row" alignItems="center" gap={0.75} sx={{ minWidth: 0 }}>
-                                                        <Box component="span" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                            {farm.name}
-                                                        </Box>
-                                                        {farm.notes && (
-                                                            <Tooltip title={farm.notes} arrow disableInteractive>
-                                                                <ChatBubbleOutlineIcon aria-label={translate('app.tracking.col.comments')} sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }} />
-                                                            </Tooltip>
-                                                        )}
-                                                    </Stack>
-                                                    <Box sx={{ fontSize: 12.5, fontWeight: 400, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                        {[tracking.producerName(farm.producer_id), place].filter(Boolean).join(' · ') || '—'}
-                                                    </Box>
-                                                </Box>
-                                            </Stack>
-                                        </TableCell>
-                                        <TableCell className="num">
-                                            {reference ? (
-                                                <>
-                                                    <AssessmentCell
-                                                        title={translate('app.tracking.organized.reference_of', { year: reference.year })}
-                                                        assessment={reference}
-                                                        reference={null}
-                                                        strong
-                                                    />
-                                                    <Box sx={{ fontSize: 12.5, fontWeight: 400, color: 'text.secondary' }}>{reference.year}</Box>
-                                                </>
-                                            ) : (
-                                                <Faint />
-                                            )}
-                                        </TableCell>
-                                        <TableCell sx={{ fontSize: '13.5px !important' }}>
-                                            <TriStateDot value={farm.decarbonization_plan} />
-                                        </TableCell>
-                                        <TableCell sx={{ fontSize: '13.5px !important' }}>
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
-                                                <TriStateDot value={farm.reduction_practices} />
-                                                {practiceCount > 0 && (
-                                                    <Box
-                                                        component="span"
-                                                        title={translate('app.tracking.organized.practices_count', { smart_count: practiceCount })}
-                                                        sx={{ color: 'text.secondary', fontWeight: 400 }}
-                                                    >
-                                                        ({practiceCount})
-                                                    </Box>
-                                                )}
+                                        main={
+                                            <Box sx={{ minWidth: 0 }}>
+                                                <Stack direction="row" alignItems="center" gap={0.75} sx={{ minWidth: 0 }}>
+                                                    <Typography sx={{ fontWeight: 650, fontSize: 15 }} noWrap>
+                                                        {farm.name}
+                                                    </Typography>
+                                                    {farm.notes && <ChatBubbleOutlineIcon aria-label={translate('app.tracking.col.comments')} sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }} />}
+                                                </Stack>
+                                                <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }} noWrap>
+                                                    {[tracking.producerName(farm.producer_id), place].filter(Boolean).join(' · ') || '—'}
+                                                </Typography>
                                             </Box>
-                                        </TableCell>
-                                        {years.map((year) => (
-                                            <TableCell key={year} className="num" sx={{ px: '8px !important' }}>
-                                                <AssessmentCell
-                                                    title={translate('app.tracking.organized.assessment_of', { year })}
-                                                    assessment={followUps.get(year)}
-                                                    reference={referenceTotal}
-                                                />
-                                            </TableCell>
-                                        ))}
-                                        <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
-                                            <Tooltip title={d('open_farm')} disableInteractive>
-                                                <IconButton
-                                                    size="small"
-                                                    component={Link}
-                                                    to={`/farms/${farm.id}/show/program`}
-                                                    aria-label={`${d('open_farm')} ${farm.name}`}
-                                                    onClick={(event) => event.stopPropagation()}
-                                                    sx={{ color: 'text.secondary' }}
-                                                >
-                                                    <ArrowForwardRoundedIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </TableCell>
-                                    </TableRow>
+                                        }
+                                        details={
+                                            <>
+                                                <PhoneDetail label={d('reference_col')}>
+                                                    {reference ? (
+                                                        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                            <StateGlyph value={reference.report_status} size={14} />
+                                                            {tonnes(reference.total_t_co2e, locale) ?? '—'} t · {reference.year}
+                                                        </Box>
+                                                    ) : (
+                                                        <Faint />
+                                                    )}
+                                                </PhoneDetail>
+                                                <PhoneDetail label={d('plan')}>
+                                                    <TriStateDot value={farm.decarbonization_plan} />
+                                                </PhoneDetail>
+                                                <PhoneDetail label={d('practices')}>
+                                                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                        <TriStateDot value={farm.reduction_practices} />
+                                                        {practiceCount > 0 && <span>({practiceCount})</span>}
+                                                    </Box>
+                                                </PhoneDetail>
+                                                {filled.map((year) => {
+                                                    const assessment = followUps.get(year);
+                                                    const total = assessment?.total_t_co2e != null ? asNumber(assessment.total_t_co2e) : null;
+                                                    const change = total !== null && referenceTotal ? (total - referenceTotal) / referenceTotal : null;
+                                                    return (
+                                                        <PhoneDetail key={year} label={String(year)}>
+                                                            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                                <StateGlyph value={assessment?.report_status} size={14} />
+                                                                {total !== null ? `${formatNumber(total, locale, 0)} t` : '—'}
+                                                                {change !== null && (
+                                                                    <Box component="span" sx={{ color: change <= 0 ? 'success.main' : 'error.main', fontWeight: 600 }}>
+                                                                        {change <= 0 ? '▼' : '▲'}
+                                                                        {formatPercent(Math.abs(change), locale, 1)}
+                                                                    </Box>
+                                                                )}
+                                                            </Box>
+                                                        </PhoneDetail>
+                                                    );
+                                                })}
+                                            </>
+                                        }
+                                        end={
+                                            <IconButton
+                                                size="small"
+                                                aria-expanded={open}
+                                                aria-label={d(open ? 'hide_details' : 'show_details', { name: farm.name })}
+                                                sx={{ color: 'text.secondary' }}
+                                            >
+                                                <ExpandMoreRoundedIcon sx={{ transition: 'transform 0.15s', transform: open ? 'rotate(180deg)' : 'none' }} />
+                                            </IconButton>
+                                        }
+                                    />
                                     {open && (
-                                        <TableRow sx={{ bgcolor: tokens.surface }}>
-                                            <TableCell colSpan={columns} sx={{ p: '0 !important' }}>
-                                                <FarmDetails farm={farm} tracking={tracking} />
-                                            </TableCell>
-                                        </TableRow>
+                                        <Box sx={{ bgcolor: tokens.surface }}>
+                                            <FarmDetails farm={farm} tracking={tracking} />
+                                        </Box>
                                     )}
                                 </Fragment>
                             );
                         })}
-                    </TableBody>
-                </TableFrame>
+                    </PhoneList>
+                ) : (
+                    <TableFrame minWidth={widthOf(widths) + W.farm}>
+                        <colgroup>
+                            <Col />
+                            {widths.map((width, index) => (
+                                <Col key={index} width={width} />
+                            ))}
+                        </colgroup>
+                        <TableHead>
+                            <TableRow>
+                                <CaptionCell colSpan={2} />
+                                <CaptionCell colSpan={2} label={translate('app.tracking.group_approach')} />
+                                {years.length > 0 && <CaptionCell colSpan={years.length} label={d('years_caption')} unit="t CO₂e" />}
+                                <CaptionCell />
+                            </TableRow>
+                            <TableRow>
+                                <TableCell className="pinned">
+                                    <HeadLabel label={translate('app.tracking.col.farm')} />
+                                </TableCell>
+                                <TableCell className="num">
+                                    <HeadLabel label={d('reference_col')} unit="t CO₂e" title={translate('app.tracking.group_reference')} />
+                                </TableCell>
+                                <TableCell>
+                                    <HeadLabel label={d('plan')} title={translate('app.tracking.col.plan')} />
+                                </TableCell>
+                                <TableCell>
+                                    <HeadLabel label={d('practices')} title={translate('app.tracking.col.practices')} />
+                                </TableCell>
+                                {years.map((year) => (
+                                    <TableCell key={year} className="num">
+                                        {year}
+                                    </TableCell>
+                                ))}
+                                <TableCell />
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {farms.map((farm) => {
+                                const id = String(farm.id);
+                                const open = expanded.has(id);
+                                const { reference, years: followUps } = tracking.assessmentsOf(farm);
+                                const referenceTotal = reference?.total_t_co2e != null ? asNumber(reference.total_t_co2e) : null;
+                                const practiceCount = counts.get(id) ?? 0;
+                                const place = farm.city || farm.address_line1;
+                                return (
+                                    <Fragment key={id}>
+                                        <TableRow
+                                            onClick={() => toggle(id)}
+                                            sx={{
+                                                bgcolor: open ? tokens.surface : 'background.paper',
+                                                cursor: 'pointer',
+                                                '&:hover, &:focus-within': { bgcolor: tokens.surface },
+                                                '& > .MuiTableCell-root': open ? { borderBottomColor: 'transparent' } : undefined,
+                                            }}
+                                        >
+                                            <TableCell className="pinned">
+                                                <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
+                                                    <IconButton
+                                                        size="small"
+                                                        aria-expanded={open}
+                                                        aria-label={d(open ? 'hide_details' : 'show_details', { name: farm.name })}
+                                                        sx={{ m: -0.5, color: 'text.secondary' }}
+                                                    >
+                                                        <ExpandMoreRoundedIcon fontSize="small" sx={{ transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
+                                                    </IconButton>
+                                                    <Box sx={{ minWidth: 0 }}>
+                                                        <Stack direction="row" alignItems="center" gap={0.75} sx={{ minWidth: 0 }}>
+                                                            <Box component="span" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                {farm.name}
+                                                            </Box>
+                                                            {farm.notes && (
+                                                                <Tooltip title={farm.notes} arrow disableInteractive>
+                                                                    <ChatBubbleOutlineIcon aria-label={translate('app.tracking.col.comments')} sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }} />
+                                                                </Tooltip>
+                                                            )}
+                                                        </Stack>
+                                                        <Box sx={{ fontSize: 12.5, fontWeight: 400, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                            {[tracking.producerName(farm.producer_id), place].filter(Boolean).join(' · ') || '—'}
+                                                        </Box>
+                                                    </Box>
+                                                </Stack>
+                                            </TableCell>
+                                            <TableCell className="num">
+                                                {reference ? (
+                                                    <>
+                                                        <AssessmentCell
+                                                            title={translate('app.tracking.organized.reference_of', { year: reference.year })}
+                                                            assessment={reference}
+                                                            reference={null}
+                                                            strong
+                                                        />
+                                                        <Box sx={{ fontSize: 12.5, fontWeight: 400, color: 'text.secondary' }}>{reference.year}</Box>
+                                                    </>
+                                                ) : (
+                                                    <Faint />
+                                                )}
+                                            </TableCell>
+                                            <TableCell sx={{ fontSize: '13.5px !important' }}>
+                                                <TriStateDot value={farm.decarbonization_plan} />
+                                            </TableCell>
+                                            <TableCell sx={{ fontSize: '13.5px !important' }}>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
+                                                    <TriStateDot value={farm.reduction_practices} />
+                                                    {practiceCount > 0 && (
+                                                        <Box
+                                                            component="span"
+                                                            title={translate('app.tracking.organized.practices_count', { smart_count: practiceCount })}
+                                                            sx={{ color: 'text.secondary', fontWeight: 400 }}
+                                                        >
+                                                            ({practiceCount})
+                                                        </Box>
+                                                    )}
+                                                </Box>
+                                            </TableCell>
+                                            {years.map((year) => (
+                                                <TableCell key={year} className="num" sx={{ px: '8px !important' }}>
+                                                    <AssessmentCell
+                                                        title={translate('app.tracking.organized.assessment_of', { year })}
+                                                        assessment={followUps.get(year)}
+                                                        reference={referenceTotal}
+                                                    />
+                                                </TableCell>
+                                            ))}
+                                            <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
+                                                <Tooltip title={d('open_farm')} disableInteractive>
+                                                    <IconButton
+                                                        size="small"
+                                                        component={Link}
+                                                        to={`/farms/${farm.id}/show/program`}
+                                                        aria-label={`${d('open_farm')} ${farm.name}`}
+                                                        onClick={(event) => event.stopPropagation()}
+                                                        sx={{ color: 'text.secondary' }}
+                                                    >
+                                                        <ArrowForwardRoundedIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </TableCell>
+                                        </TableRow>
+                                        {open && (
+                                            <TableRow sx={{ bgcolor: tokens.surface }}>
+                                                <TableCell colSpan={columns} sx={{ p: '0 !important' }}>
+                                                    <FarmDetails farm={farm} tracking={tracking} />
+                                                </TableCell>
+                                            </TableRow>
+                                        )}
+                                    </Fragment>
+                                );
+                            })}
+                        </TableBody>
+                    </TableFrame>
+                )}
             </Stack>
         </Stack>
     );

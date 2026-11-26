@@ -1,9 +1,8 @@
-import { Card, Stack, Typography, useMediaQuery, type Theme } from '@mui/material';
+import { Card, Stack, Typography } from '@mui/material';
 import {
     CreateButton,
     DatagridConfigurable,
     ExportButton,
-    List,
     SelectColumnsButton,
     SimpleList,
     TextField,
@@ -11,8 +10,10 @@ import {
     useTranslate,
 } from 'react-admin';
 import { IconTool, NoMatch } from '../common/FilterBar';
+import { ListPage } from '../common/ListPage';
 import { KindField, StatusField } from '../common/fields';
 import { CalendarDateField, LocalDateField } from '../common/localized';
+import { useCompact } from '../compact/useCompact';
 import { ProducerAvatar } from './ProducerAvatar';
 import { ProducerFilterBar } from './ProducerFilters';
 
@@ -63,9 +64,9 @@ const ProducerTable = () => (
 
 export const ProducerList = () => {
     const translate = useTranslate();
-    const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
+    const phone = useCompact();
     return (
-        <List sort={{ field: 'display_name', order: 'ASC' }} actions={false} component="div">
+        <ListPage sort={{ field: 'display_name', order: 'ASC' }} actions={false} component="div">
             <ProducerFilterBar
                 action={<CreateButton variant="contained" />}
                 tools={
@@ -82,6 +83,6 @@ export const ProducerList = () => {
                 }
             />
             <Card>{phone ? <PhoneList /> : <ProducerTable />}</Card>
-        </List>
+        </ListPage>
     );
 };

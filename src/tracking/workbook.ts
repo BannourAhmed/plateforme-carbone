@@ -43,12 +43,15 @@ export const buildProgramWorkbook = async ({
     translate,
     locale,
     active,
+    clientTypes,
 }: {
     tracking: Tracking;
     catalogue: Practice[];
     translate: Translate;
     locale: string;
     active: 'dashboard' | 'practices';
+    /** The organization's client types: the ones offered (the drop-down list) and how a code reads in the file. */
+    clientTypes: { offered: string[]; word: (code: string) => string };
 }): Promise<{ blob: Blob; fileName: string }> => {
     const { project } = tracking;
     const book = new XlsxWriter(WORKBOOK_THEME, BODY);
@@ -71,6 +74,11 @@ export const buildProgramWorkbook = async ({
     };
 
     const word = (group: string, code: string | null | undefined) => (code ? translate(`app.tracking.sheet.${group}.${code}`) : null);
+    // Excel's in-cell list is comma-separated and at most 255 characters: a list it cannot hold is left out.
+    const dropDown = (items: string[]) => {
+        const joined = items.join(',');
+        return items.length > 0 && !items.some((item) => item.includes(',') || item.includes('"')) && joined.length <= 255 ? joined : undefined;
+    };
     const answer = (code: string | null | undefined) => word('answers', code);
     const col = (key: string) => translate(`app.tracking.col.${key}`);
     const yearLabel = (key: string, year: number) => translate('app.tracking.col.year_suffix', { label: col(key), year });
@@ -78,7 +86,7 @@ export const buildProgramWorkbook = async ({
         answer: ['yes', 'no', 'pending'].map((code) => answer(code)!).join(','),
         eligibility: ['yes', 'no', 'pending', 'na'].map((code) => answer(code)!).join(','),
         cost: ['low', 'medium', 'high'].map((code) => word('cost', code)!).join(','),
-        client: ['full', 'lactascan_only', 'paef_only'].map((code) => word('client', code)!).join(','),
+        client: dropDown(clientTypes.offered.map(clientTypes.word)),
         status: ['planned', 'in_progress', 'implemented', 'verified', 'abandoned'].map((code) => translate(`app.practice_status.${code}`)).join(','),
     };
 
@@ -228,7 +236,7 @@ export const buildProgramWorkbook = async ({
         { label: col('agro'), width: 17.82, value: (farm) => farm.expert_agro },
         { label: col('crops'), width: 17.82, value: (farm) => farm.expert_crops },
         { label: col('dairy'), width: 18.91, value: (farm) => farm.expert_dairy },
-        { label: col('client_type'), width: 18.91, list: lists.client, value: (farm) => word('client', farm.client_type) },
+        { label: col('client_type'), width: 18.91, list: lists.client, value: (farm) => (farm.client_type ? clientTypes.word(farm.client_type) : null) },
         { label: col('reference_year'), width: 14.82, value: (farm) => reference(farm)?.year },
         { label: col('collection_year'), width: 16.54, value: (farm) => reference(farm)?.collection_year },
         { label: col('t'), width: 14.82, value: (farm) => num(reference(farm)?.total_t_co2e) },

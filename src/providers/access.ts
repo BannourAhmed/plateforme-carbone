@@ -16,6 +16,8 @@ export type Access = {
     user_id: string;
     profile: { email: string; full_name: string | null; locale: 'fr' | 'en'; must_change_password: boolean } | null;
     memberships: Membership[];
+    /** How long a session may last and when this one began (private.auth_settings, auth.sessions). */
+    session?: { max_hours: number; idle_minutes: number; started_at: string | null };
 };
 
 let pending: Promise<Access> | null = null;
@@ -54,3 +56,10 @@ export const currentMembership = (access: Access): Membership | undefined => acc
 
 export const canWriteProducers = (permissions: string[]) =>
     permissions.includes('producers.write_all') || permissions.includes('producers.write_assigned');
+
+/**
+ * A partner user: someone of a partner organization who follows its projects
+ * in the partner portal, and sees none of the team's pages.
+ */
+export const isPartnerUser = (permissions: unknown) =>
+    Array.isArray(permissions) && permissions.includes('projects.read_partner') && !permissions.includes('organization.read');

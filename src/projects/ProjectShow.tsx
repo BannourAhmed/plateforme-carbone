@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Box, Card, Chip, Stack, Typography } from '@mui/material';
-import { DeleteButton, Show, TabbedShowLayout, TabbedShowLayoutTabs, useLocaleState, useRecordContext, useTranslate } from 'react-admin';
+import { DeleteButton, Show, TabbedShowLayout, useLocaleState, useRecordContext, useTranslate } from 'react-admin';
+import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
+import { ShowTabs } from '../compact/SectionTiles';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
@@ -17,13 +19,13 @@ const ProjectTitle = () => {
 };
 
 const Stat = ({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) => (
-    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.14)', minWidth: 120 }}>
-        <Typography variant="caption" sx={{ opacity: 0.85, fontWeight: 600 }} component="div">
+    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.14)', minWidth: 120, [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.875 } }}>
+        <Typography variant="caption" sx={{ opacity: 0.85, fontWeight: 600 }} component="div" noWrap>
             {label}
         </Typography>
-        <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25 }}>{value}</Typography>
+        <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap', [COMPACT_SEL]: { fontSize: 17 } }}>{value}</Typography>
         {hint && (
-            <Typography variant="caption" sx={{ opacity: 0.8 }}>
+            <Typography variant="caption" component="div" noWrap sx={{ opacity: 0.8 }}>
                 {hint}
             </Typography>
         )}
@@ -38,12 +40,13 @@ const ProjectHero = () => {
     const { totals, incentives } = useProjectFigures(project);
     if (!project) return null;
     return (
-        <Card sx={{ mb: 2.5, overflow: 'hidden', border: 0 }}>
+        <Card sx={{ mb: 2.5, overflow: 'hidden', border: 0, [COMPACT_SEL]: { mb: 1.5 } }}>
             <Box
                 sx={{
                     position: 'relative',
                     color: '#fff',
                     p: { xs: 2.5, md: 3 },
+                    [COMPACT_SEL]: { p: 2 },
                     background: 'linear-gradient(120deg, #4a1729 0%, #a63d62 55%, #d98aa5 100%)',
                 }}
             >
@@ -58,15 +61,15 @@ const ProjectHero = () => {
                                 <ProjectStatusChip status={project.status} />
                             </Box>
                         </Stack>
-                        <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, textShadow: '0 2px 12px rgba(0,0,0,0.25)' }}>
+                        <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, textShadow: '0 2px 12px rgba(0,0,0,0.25)', [COMPACT_SEL]: { fontSize: 24 } }}>
                             {project.name}
                         </Typography>
-                        <Typography sx={{ opacity: 0.9, mt: 0.5 }}>
+                        <Typography sx={{ opacity: 0.9, mt: 0.5, [COMPACT_SEL]: { fontSize: 14 } }}>
                             {period(project.start_date, project.end_date)}
                             {project.reference_year ? ` · ${translate('app.projects.reference_year', { year: project.reference_year })}` : ''}
                         </Typography>
                     </Box>
-                    <Stack direction="row" gap={1} flexWrap="wrap">
+                    <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
                         <Stat label={translate('app.tabs.partners')} value={(project.partners ?? []).length} />
                         <Stat
                             label={translate('app.tabs.farms')}
@@ -170,7 +173,7 @@ const ProjectOverview = () => {
             <Stack gap={2.5}>
                 <InlineEditSection title="app.projects.general" icon={<ProjectsIcon />} view={<GeneralView />} form={<ProjectGeneralInputs />} />
                 <InlineEditSection title="app.projects.incentives" icon={<ProgramIcon />} view={<IncentivesView />} form={<ProjectIncentiveInputs />} />
-                <InlineEditSection title="resources.projects.fields.description" icon={<NotesIcon />} view={<DescriptionView />} form={<ProjectDescriptionInputs />} />
+                <InlineEditSection title="resources.projects.fields.description" icon={<NotesIcon />} view={<DescriptionView />} form={<ProjectDescriptionInputs />} fields={['description', 'notes']} />
             </Stack>
             <Stack gap={2.5}>
                 <SectionCard title="app.projects.participants" icon={<PartnersIcon />}>
@@ -192,7 +195,7 @@ const ProjectOverview = () => {
 export const ProjectShow = () => (
     <Show title={<ProjectTitle />} actions={false} component="div">
         <ProjectHero />
-        <TabbedShowLayout tabs={<TabbedShowLayoutTabs variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile />} sx={{ p: 0 }} spacing={0}>
+        <TabbedShowLayout tabs={<ShowTabs />} sx={{ p: 0 }} spacing={0}>
             <TabbedShowLayout.Tab label="app.tabs.overview" icon={<ProjectsIcon size={20} />} iconPosition="start">
                 <ProjectOverview />
             </TabbedShowLayout.Tab>

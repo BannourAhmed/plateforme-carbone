@@ -21,6 +21,11 @@ export type HistoryLookups = {
     practices?: Map<string, { code: string; name: string }>;
     projects?: Map<string, { name: string; code: string | null }>;
     farms?: Map<string, string>;
+    /** Partners and document titles, for the documents shared with a partner. */
+    partners?: Map<string, string>;
+    documents?: Map<string, string>;
+    /** Names of the organization's own lists, by code group (client_type, document_category). */
+    options?: Record<string, (code: string) => string>;
 };
 
 /** Columns whose values are codes, shown through their labels. */
@@ -59,7 +64,7 @@ const groupOf = (table: string, field: string) => TABLE_CODE_GROUPS[table]?.[fie
 const HIDDEN_FIELDS = new Set([
     'id', 'organization_id', 'producer_id', 'farm_id', 'document_id', 'user_id', 'created_by', 'created_at', 'updated_at',
     'display_name', 'details', 'file_path', 'thumbnail_path', 'file_kind', 'mime_type', 'image_width', 'image_height',
-    'farm_practice_id', 'estimated_total_t', 'seq', 'from_producer_id', 'to_producer_id',
+    'farm_practice_id', 'estimated_total_t', 'seq', 'from_producer_id', 'to_producer_id', 'partner_id',
 ]);
 
 /** Shown as "changed", without values (paths mean nothing to a reader). */
@@ -79,11 +84,13 @@ const formatValue = (table: string, field: string, value: unknown, translate: Tr
     }
     if (field === 'country_code') return countryName(String(value), locale);
     const group = groupOf(table, field);
+    const named = (code: unknown) =>
+        (group && lookups.options?.[group]?.(String(code))) || (group ? translate(`app.${group}.${code}`, { _: String(code) }) : String(code));
     if (Array.isArray(value)) {
         if (value.length === 0) return '—';
-        return value.map((item) => (group ? translate(`app.${group}.${item}`, { _: String(item) }) : String(item))).join(', ');
+        return value.map(named).join(', ');
     }
-    if (group) return translate(`app.${group}.${value}`, { _: String(value) });
+    if (group) return named(value);
     if (typeof value === 'boolean') return translate(value ? 'app.common.yes' : 'app.common.no');
     if (field === 'ownership_share') return formatPercent(Number(value) / 100, locale, 2);
     if (typeof value === 'number') return formatNumber(value, locale, 3);
@@ -149,6 +156,11 @@ const subjectOf = (row: AuditRow, translate: Translate, locale: string, lookups:
         }
         case 'farm_carbon_assessments':
             return `${translate(`app.assessment_kind.${data.kind}`, { _: String(data.kind) })} ${data.year ?? ''}`;
+        case 'document_shares':
+            return translate('app.history.share_subject', {
+                title: lookups.documents?.get(String(data.document_id)) ?? translate('app.history.a_document'),
+                partner: lookups.partners?.get(String(data.partner_id)) ?? '?',
+            });
         default:
             return '';
     }

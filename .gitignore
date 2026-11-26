@@ -6,4 +6,5 @@ dist
 *.log
 supabase/.temp
 *-web.zip
+plateforme.xlsx*-console.zip
 plateforme.xlsx

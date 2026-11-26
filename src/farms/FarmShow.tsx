@@ -3,7 +3,6 @@ import {
     DeleteButton,
     Show,
     TabbedShowLayout,
-    TabbedShowLayoutTabs,
     useGetList,
     useGetOne,
     useLocaleState,
@@ -13,6 +12,8 @@ import {
 } from 'react-admin';
 import { Link } from 'react-router-dom';
 import { countryName } from '../address/countries';
+import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
+import { ShowTabs } from '../compact/SectionTiles';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { LatestDocumentsCard, PhotoCarousel, DocumentsTab } from '../documents';
@@ -63,11 +64,11 @@ const FarmTitle = () => {
 };
 
 const Stat = ({ label, value, unit }: { label: string; value: string; unit?: string }) => (
-    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.14)', minWidth: 120 }}>
-        <Typography variant="caption" sx={{ opacity: 0.85, fontWeight: 600 }}>
+    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.14)', minWidth: 120, [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.875 } }}>
+        <Typography variant="caption" component="div" noWrap sx={{ opacity: 0.85, fontWeight: 600 }}>
             {label}
         </Typography>
-        <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25 }}>
+        <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap', [COMPACT_SEL]: { fontSize: 17 } }}>
             {value}
             {unit && (
                 <Box component="span" sx={{ fontSize: 12, fontWeight: 600, ml: 0.5, opacity: 0.85 }}>
@@ -106,13 +107,14 @@ const FarmHero = () => {
     const latest = latestPerFarm(estimates)[0];
 
     return (
-        <Card sx={{ mb: 2.5, overflow: 'hidden', border: 0 }}>
+        <Card sx={{ mb: 2.5, overflow: 'hidden', border: 0, [COMPACT_SEL]: { mb: 1.5 } }}>
             <Box
                 sx={{
                     position: 'relative',
                     color: '#fff',
                     p: { xs: 2.5, md: 3 },
                     minHeight: 190,
+                    [COMPACT_SEL]: { p: 2, minHeight: 0 },
                     display: 'flex',
                     alignItems: 'flex-end',
                     background: coverUrl
@@ -121,16 +123,16 @@ const FarmHero = () => {
                 }}
             >
                 {!coverUrl && (
-                    <Box aria-hidden sx={{ position: 'absolute', right: 28, top: 10, fontSize: 96, opacity: 0.18, lineHeight: 1 }}>
+                    <Box aria-hidden sx={{ position: 'absolute', right: 28, top: 10, fontSize: 96, opacity: 0.18, lineHeight: 1, [COMPACT_SEL]: { fontSize: 56, right: 12 } }}>
                         🏡
                     </Box>
                 )}
                 <Stack direction={{ xs: 'column', md: 'row' }} gap={2} sx={{ width: '100%', position: 'relative' }} alignItems={{ md: 'flex-end' }}>
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="h4" sx={{ fontWeight: 800, textShadow: '0 2px 12px rgba(0,0,0,0.35)' }}>
+                        <Typography variant="h4" sx={{ fontWeight: 800, textShadow: '0 2px 12px rgba(0,0,0,0.35)', [COMPACT_SEL]: { fontSize: 24, pr: 6 } }}>
                             {farm.name}
                         </Typography>
-                        <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1.25 }}>
+                        <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1.25, [COMPACT_SEL]: { mt: 1, '& .MuiChip-root': { height: 28 } } }}>
                             {producer && (
                                 <Chip
                                     component={Link}
@@ -159,7 +161,7 @@ const FarmHero = () => {
                             )}
                         </Stack>
                     </Box>
-                    <Stack direction="row" gap={1} flexWrap="wrap">
+                    <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
                         <Stat
                             label={translate('resources.farms.fields.total_area_ha')}
                             value={farm.total_area_ha != null ? formatNumber(Number(farm.total_area_ha), locale, 1) : '—'}
@@ -289,7 +291,7 @@ const FarmProfile = () => {
                     <InlineEditSection title="app.sections.location" icon={<LocationIcon />} view={<LocationView />} form={<FarmLocationInputs />} />
                     <InlineEditSection title="app.farm.climate" icon={<ClimateIcon />} view={<ClimateView />} form={<FarmClimateInputs />} />
                 </Box>
-                <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<NotesView />} form={<FarmNotesInputs />} />
+                <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<NotesView />} form={<FarmNotesInputs />} fields={['notes']} />
             </Stack>
             <Stack gap={2.5}>
                 <FarmOwnerCard />
@@ -332,7 +334,7 @@ const FarmTabs = () => {
     );
     const showsPractices = farm?.reduction_practices === 'yes' || farm?.reduction_practices === 'pending' || practiceCount > 0;
     return (
-        <TabbedShowLayout tabs={<TabbedShowLayoutTabs variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile />} sx={{ p: 0, ...tabSx }} spacing={0}>
+        <TabbedShowLayout tabs={<ShowTabs />} sx={{ p: 0, ...tabSx }} spacing={0}>
             <TabbedShowLayout.Tab label="app.tabs.profile" icon={<FarmsIcon size={20} />} iconPosition="start">
                 <FarmProfile />
             </TabbedShowLayout.Tab>

@@ -1,0 +1,45 @@
+# Operator console of Plateforme Carbone: web server rules for its static build.
+#
+# Same server as the platform (Hostinger, LiteSpeed reads this file as Apache
+# does). `pnpm console:build` copies it to console/dist/.htaccess with the
+# Supabase address from VITE_SUPABASE_URL in place of the placeholders.
+# Stricter than the platform's: no photo converter, no PDF frames, and no
+# search engine may index it.
+
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # HTTPS only (certificate checks and a copy on localhost left alone).
+    RewriteCond %{HTTPS} off
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # The pages live after "#/": a typed path goes to the same page.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} !^/(assets|\.well-known)/
+    RewriteCond %{REQUEST_URI} !\.[a-zA-Z0-9]+$
+    RewriteRule ^(.+)$ /#/$1 [NE,R=302,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    <FilesMatch "^index\.html$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+    <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css|json|svg|png|jpg|jpeg|webp|woff2?)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+
+    # Only its own scripts, only its Supabase project. Styles are inline because MUI writes them at run time.
+    Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' %SUPABASE_ORIGIN% wss://%SUPABASE_HOST%; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "DENY"
+    Header set Referrer-Policy "no-referrer"
+    Header set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    Header set Strict-Transport-Security "max-age=31536000"
+    Header set X-Robots-Tag "noindex, nofollow"
+</IfModule>

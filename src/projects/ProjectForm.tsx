@@ -17,11 +17,12 @@ import {
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
-import { PROJECT_STATUSES, choices, type PartnerType } from '../domain';
+import { PROJECT_STATUSES, choices } from '../domain';
+import { usePartnerTypes } from '../partnerTypes/partnerTypes';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { tokens } from '../theme';
-import { RolePicker, rolesInOrder } from './PartnerRoles';
+import { RolePicker } from './PartnerRoles';
 
 // The end cannot come before the start (the database checks it too).
 const endAfterStart = (value: unknown, values: Record<string, unknown>) =>
@@ -66,11 +67,11 @@ export const ProjectDescriptionInputs = () => (
     </>
 );
 
-type PartnerOption = PartnerLike & { partner_types: PartnerType[]; city: string | null; status: string };
+type PartnerOption = PartnerLike & { partner_types: string[]; city: string | null; status: string };
 type ProducerOption = { id: string; organization_id: string; display_name: string; avatar_path: string | null; city: string | null; status: string };
 type FarmOption = { id: string; producer_id: string; name: string; city: string | null };
 
-export type PartnerPick = { partner_id: string; roles: PartnerType[] };
+export type PartnerPick = { partner_id: string; roles: string[] };
 export type FarmPick = { farm_id: string; enrolled_on?: string | null };
 
 const atLeastOne = (message: string) => (value: unknown) => (Array.isArray(value) && value.length > 0 ? undefined : message);
@@ -81,6 +82,7 @@ const atLeastOne = (message: string) => (value: unknown) => (Array.isArray(value
  */
 export const PartnerPicker = ({ source = 'partner_list', exclude }: { source?: string; /** Partners already in the project. */ exclude?: Set<string> }) => {
     const translate = useTranslate();
+    const partnerTypes = usePartnerTypes();
     const { field, fieldState, isRequired } = useInput({ source, validate: atLeastOne('app.projects.need_partner'), defaultValue: [] });
     const { data: partners = [] } = useGetList<PartnerOption>('partners', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'name', order: 'ASC' } });
     const picks: PartnerPick[] = Array.isArray(field.value) ? field.value : [];
@@ -104,7 +106,7 @@ export const PartnerPicker = ({ source = 'partner_list', exclude }: { source?: s
                             (partner) =>
                                 picks.find((pick) => pick.partner_id === partner.id) ?? {
                                     partner_id: String(partner.id),
-                                    roles: rolesInOrder(partner.partner_types),
+                                    roles: partnerTypes.offeredOnly(partner.partner_types),
                                 },
                         ),
                     )
@@ -118,7 +120,7 @@ export const PartnerPicker = ({ source = 'partner_list', exclude }: { source?: s
                                     {partner.name}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary">
-                                    {partner.partner_types.map((type) => translate(`app.partner_type.${type}`)).join(' · ') || partner.city || ''}
+                                    {partnerTypes.names(partner.partner_types) || partner.city || ''}
                                 </Typography>
                             </Box>
                         </Stack>

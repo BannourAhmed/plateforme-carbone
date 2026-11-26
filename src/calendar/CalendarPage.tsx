@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type ComponentType } from 'react';
-import { Box, Button, CircularProgress, Paper } from '@mui/material';
+import { Box, Button, CircularProgress, Fab, Paper } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { keepPreviousData } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -16,6 +16,7 @@ import {
     useTranslate,
     type RaRecord,
 } from 'react-admin';
+import { useCompact } from '../compact/useCompact';
 import { tint, tokens } from '../theme';
 import './Calendar.css';
 import {
@@ -31,6 +32,7 @@ import {
     makeEventHoverWrapper,
 } from './CalendarParts';
 import { eventStyle, gridBounds, isWeekend, localizer, viewRange, type CalendarItem } from './calendarUtils';
+import { useEventTypes } from './useEventTypes';
 import { EventDialog, type CalendarEventRecord, type Colleague } from './EventDialog';
 
 type DialogState =
@@ -45,7 +47,7 @@ const nextSlot = () => {
     return { start, end: new Date(start.getTime() + 3_600_000) };
 };
 
-type Membership = RaRecord & { user_id: string; profile: { full_name: string | null; email: string } | null };
+type Membership = RaRecord & { user_id: string; profile: { full_name: string | null; email: string } | null; partner: { id: string; name: string } | null };
 
 const DateJump = (props: { value: string; onChange: (value: string) => void; label: string }) => (
     <Box
@@ -74,20 +76,25 @@ const DateJump = (props: { value: string; onChange: (value: string) => void; lab
 /** The team calendar: meetings, farm visits, data collection, time off. */
 export const CalendarPage = () => {
     const translate = useTranslate();
+    const eventTypes = useEventTypes();
     const [locale] = useLocaleState();
     const dataProvider = useDataProvider();
     const { identity } = useGetIdentity();
     const { permissions, isPending: permissionsPending } = usePermissions<string[]>();
     const [params, setParams] = useSearchParams();
     const [date, setDate] = useState(new Date());
+    const phone = useCompact();
     const [view, setView] = useState<View>(() => (window.innerWidth < 700 ? 'day' : 'week'));
+    // A week of seven columns does not fit a phone: the day, the month or the list.
+    const views: View[] = phone ? ['day', 'month', 'agenda'] : ['month', 'week', 'day', 'agenda'];
+    const shownView: View = phone && view === 'week' ? 'day' : view;
     const [dialog, setDialog] = useState<DialogState>({ mode: 'closed' });
     const [highlighted, setHighlighted] = useState<string[]>([]);
 
     const canWrite = Array.isArray(permissions) && permissions.includes('calendar.write');
     const canManage = Array.isArray(permissions) && permissions.includes('calendar.manage');
 
-    const range = useMemo(() => viewRange(view, date), [view, date]);
+    const range = useMemo(() => viewRange(shownView, date), [shownView, date]);
     const { data: rows = [], isPending, refetch } = useGetList<CalendarEventRecord>(
         'calendar_events',
         {
@@ -103,8 +110,16 @@ export const CalendarPage = () => {
         sort: { field: 'created_at', order: 'ASC' },
     });
 
+    // The team first, then partner users under their partner's name (they see the meetings they are invited to in their portal).
     const colleagues: Colleague[] = useMemo(
-        () => memberships.map((membership) => ({ id: membership.user_id, name: membership.profile?.full_name || membership.profile?.email || '?' })),
+        () =>
+            memberships
+                .map((membership) => ({
+                    id: membership.user_id,
+                    name: membership.profile?.full_name || membership.profile?.email || '?',
+                    partner: membership.partner?.name ?? null,
+                }))
+                .sort((a, b) => (a.partner ?? '').localeCompare(b.partner ?? '') || a.name.localeCompare(b.name)),
         [memberships],
     );
     const memberNames = useCallback(
@@ -220,7 +235,7 @@ export const CalendarPage = () => {
 
     const handleSelectSlot = ({ start, end, slots }: { start: Date; end: Date; slots: Date[] }) => {
         const wholeDays = start.getHours() === 0 && start.getMinutes() === 0 && end.getHours() === 0 && end.getMinutes() === 0;
-        if (wholeDays && view === 'month' && slots.length <= 1) {
+        if (wholeDays && shownView === 'month' && slots.length <= 1) {
             const from = new Date(start);
             from.setHours(9, 0, 0, 0);
             openCreate(from, new Date(from.getTime() + 3_600_000), false);
@@ -268,7 +283,21 @@ export const CalendarPage = () => {
                         onChange={(value) => value && setDate(new Date(`${value}T12:00:00`))}
                     />
                     <Box sx={{ marginInlineStart: 'auto', display: 'flex', gap: 1.5, alignItems: 'center' }}>
-                        {canWrite && (
+                        {canWrite && phone && (
+                            // A phone: the new event is a thumb's reach away, above the bottom bar.
+                            <Fab
+                                color="primary"
+                                aria-label={translate('app.calendar.new_event')}
+                                onClick={() => {
+                                    const { start, end } = nextSlot();
+                                    openCreate(start, end, false);
+                                }}
+                                sx={{ position: 'fixed', right: 16, bottom: 'calc(var(--app-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px) + 16px)', zIndex: 1000 }}
+                            >
+                                <AddIcon />
+                            </Fab>
+                        )}
+                        {canWrite && !phone && (
                             <Button
                                 variant="contained"
                                 startIcon={<AddIcon />}
@@ -284,11 +313,14 @@ export const CalendarPage = () => {
                     </Box>
                 </Box>
 
-                <CalendarLegend
-                    highlighted={highlighted}
-                    onToggle={(key) => setHighlighted((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]))}
-                    onClear={() => setHighlighted([])}
-                />
+                {/* Highlighting a type is for a big screen; a phone keeps the room for the meetings. */}
+                {!phone && (
+                    <CalendarLegend
+                        highlighted={highlighted}
+                        onToggle={(key) => setHighlighted((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]))}
+                        onClear={() => setHighlighted([])}
+                    />
+                )}
 
                 <Box sx={{ flex: '1 1 auto', minHeight: 520, position: 'relative', display: 'flex', flexDirection: 'column' }}>
                     {isPending && (
@@ -304,16 +336,16 @@ export const CalendarPage = () => {
                         endAccessor="end"
                         allDayAccessor="allDay"
                         tooltipAccessor={null}
-                        view={view}
+                        view={shownView}
                         onView={setView}
-                        views={['month', 'week', 'day', 'agenda']}
+                        views={views}
                         date={date}
                         onNavigate={setDate}
                         onSelectEvent={handleSelectEvent}
                         onSelectSlot={handleSelectSlot}
                         selectable={canWrite}
                         dayLayoutAlgorithm="no-overlap"
-                        eventPropGetter={(event, _start, end) => eventStyle(event, end, highlighted)}
+                        eventPropGetter={(event, _start, end) => eventStyle(event, end, highlighted, eventTypes.swatchOf)}
                         dayPropGetter={(day) => (isWeekend(day) ? { className: 'cal-day-off' } : {})}
                         messages={messages}
                         min={min}

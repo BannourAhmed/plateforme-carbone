@@ -77,6 +77,9 @@ const cssVariables = (palette: AppPalette) => ({
     ),
 });
 
+/** The phone layout (src/compact): <html data-compact>. */
+const PHONE = 'html[data-compact]';
+
 const fontFamily = ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'Arial', 'sans-serif'].join(',');
 
 // Large outlined fields on white with a 12 px radius (no grey "filled"
@@ -193,16 +196,59 @@ export const buildTheme = (name: ThemeName): RaThemeOptions => {
                     arrow: { color: palette.tooltip },
                 },
             },
+            // On a phone (html[data-compact], src/compact) a dialog that holds a
+            // form or a record fills the screen, its buttons kept at the bottom;
+            // confirmations (not fullWidth, or maxWidth xs) stay a centred card,
+            // and so does any dialog marked `compact-dialog-center`.
             MuiDialog: {
-                styleOverrides: { paper: { borderRadius: 18 } },
+                styleOverrides: {
+                    paper: {
+                        borderRadius: 18,
+                        [`${PHONE} &.MuiDialog-paperFullWidth:not(.MuiDialog-paperWidthXs):not(.compact-dialog-center), ${PHONE} &.MuiDialog-paperFullScreen`]: {
+                            margin: 0,
+                            width: '100%',
+                            maxWidth: '100%',
+                            height: '100%',
+                            maxHeight: '100%',
+                            borderRadius: 0,
+                            paddingTop: 'env(safe-area-inset-top)',
+                            paddingBottom: 'env(safe-area-inset-bottom)',
+                        },
+                        [`${PHONE} &:not(.MuiDialog-paperFullScreen):not(.MuiDialog-paperFullWidth), ${PHONE} &.MuiDialog-paperWidthXs, ${PHONE} &.compact-dialog-center`]: {
+                            margin: 16,
+                            width: 'calc(100% - 32px)',
+                            maxHeight: 'calc(100% - 32px)',
+                        },
+                    },
+                },
             },
             MuiDialogTitle: {
-                styleOverrides: { root: { fontWeight: 700, fontSize: 19 } },
+                styleOverrides: { root: { fontWeight: 700, fontSize: 19, [`${PHONE} &`]: { padding: '14px 16px', fontSize: 18 } } },
             },
             // MUI drops the content's top padding under a title, which clips the
             // label resting on the border of a first-row field ("Année").
             MuiDialogContent: {
-                styleOverrides: { root: { '.MuiDialogTitle-root + &': { paddingTop: 12 } } },
+                styleOverrides: { root: { '.MuiDialogTitle-root + &': { paddingTop: 12 }, [`${PHONE} &`]: { paddingLeft: 16, paddingRight: 16 } } },
+            },
+            MuiDialogActions: {
+                styleOverrides: {
+                    root: {
+                        [`${PHONE} &`]: {
+                            position: 'sticky',
+                            bottom: 0,
+                            zIndex: 1,
+                            padding: '10px 16px',
+                            gap: 4,
+                            flexWrap: 'wrap',
+                            backgroundColor: palette.paper,
+                            borderTop: `1px solid ${palette.divider}`,
+                        },
+                    },
+                },
+            },
+            // iOS zooms the page into any field written smaller than 16 px.
+            MuiInputBase: {
+                styleOverrides: { input: { [`${PHONE} &`]: { fontSize: 'max(16px, 1em)' } } },
             },
             MuiTableCell: {
                 styleOverrides: {
@@ -249,9 +295,29 @@ export const buildTheme = (name: ThemeName): RaThemeOptions => {
                     },
                 },
             },
+            // On a phone a record's sections are tiles (src/compact/SectionTiles):
+            // no rule under them, and the section's cards use the full width.
+            RaTabbedShowLayout: {
+                styleOverrides: {
+                    root: {
+                        [`${PHONE} &`]: {
+                            '& > .MuiDivider-root': { display: 'none' },
+                            '& .RaTabbedShowLayout-content': { paddingLeft: 0, paddingRight: 0, paddingTop: 0 },
+                        },
+                    },
+                },
+            },
             // Profile pages may shrink to a phone's width; their wide parts scroll inside.
             RaShow: {
                 styleOverrides: { root: { '& .RaShow-main': { minWidth: 0 }, '& .RaShow-card': { minWidth: 0 } } },
+            },
+            // Below 900 px react-admin turns "Créer" into a floating "+": above the phone's bottom bar.
+            RaCreateButton: {
+                styleOverrides: {
+                    root: {
+                        '&.RaCreateButton-floating': { right: 16, bottom: 'calc(var(--app-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px) + 16px)' },
+                    },
+                },
             },
             RaFilterFormInput: {
                 styleOverrides: { root: { alignItems: 'center' } },

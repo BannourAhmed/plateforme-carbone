@@ -10,7 +10,7 @@ In short:
 - The program's own follow-up sits beside it: each farm's carbon assessments (from the GHG reports) and its reduction practices, tracked year by year.
 - Projects bring partners (funders, auditors, coops…) and farms together over a few years, with an adoption and a performance incentive. A producer takes part through their farms.
 - A farm can be handed over to another producer (sale, next generation, incorporation…): it leaves with all its data and keeps its projects, and the handover stays on record.
-- People see only what their role allows, and every change is kept in the history. Partner users only read their partner's projects.
+- People see only what their role allows, and every change is kept in the history. Partner users have a portal of their own: their projects, the farms enrolled in them, and only the documents and meetings the team shares with them.
 
 ## 1. The big picture
 
@@ -165,7 +165,7 @@ A farm handed over to another producer: a sale, the next generation taking over 
 | Date | `transferred_on` | not in the future; handovers follow one another in time |
 | Reason, notes | `reason`, `notes` | sale, succession, incorporation, lease, correction, other |
 
-Whoever may change both producers' data hands a farm over; the date, reason and notes can be corrected, and the latest handover undone (`public.undo_farm_transfer`), which takes the farm and its data back. A handover is in both producers' history; the rows that followed the farm are not recorded one by one. Advisors of the new producer see the farm from then on; those who follow only the former producer keep the handover, not the farm. Partner users see the handovers of their projects' farms.
+Whoever may change both producers' data hands a farm over; the date, reason and notes can be corrected, and the latest handover undone (`public.undo_farm_transfer`), which takes the farm and its data back. A handover is in both producers' history; the rows that followed the farm are not recorded one by one. Advisors of the new producer see the farm from then on; those who follow only the former producer keep the handover, not the farm. Partner users do not see handovers: their portal names the farm's producer of the day.
 
 ### Reduction practice (`practices`, *Pratique de réduction*)
 
@@ -239,6 +239,28 @@ A file about a producer, and optionally about one of their farms. A file is neve
 
 Files sit in the private Storage bucket under `<organization>/producers/<producer>/<document>/`. The browser only gets links that expire within the hour. Accepted: PDF, Office, CSV, text and images, up to 20 MB. Photos are compressed in the browser first (1920 px, about 0.5 MB).
 
+### Documents shared with a partner (`document_shares`, *Partage*)
+
+A document reaches a partner only through a share. On the document's page, a switch per partner of the projects its farm takes part in, plus "Partager avec tous" and "Retirer à tous"; from the partner's Portail tab, several documents at once. The organization's default (Paramètres, `organizations.document_sharing`, admins) decides what happens to a new document: shared with no one until someone does (`none`, the default), or at once with every partner of its running projects (`all`; a cancelled project or a withdrawn farm does not count). Whoever uploads sees the choice and can keep one document for the team (`documents.share_on_upload`); under `none`, those who manage partners can share it right away. Existing documents keep their shares when the default changes. The database accepts a share only for a partner of a project the document's farm is enrolled in (a producer's own document: a project of one of their farms), and only from those who manage partners (admins, managers). Sharing tells the partner's users (one notification for documents shared together). If the farm later leaves the partner's projects, the document leaves its portal; the share stays on record and comes back into effect if the farm rejoins. Shares are in the producer's history.
+
+| Field | Column | Notes |
+|---|---|---|
+| Document, partner | `document_id`, `partner_id` | once per pair |
+| Producer | `producer_id` | the document's, kept in step when its farm changes hands |
+| Shared by, on | `created_by`, `created_at` | |
+
+### Partner portal (`public.partner_portal`, *Portail partenaire*)
+
+A partner user (role `partner`, tied to one partner) signs in to a portal of their own and reads no table of the program directly. One database call returns their portal, column by column:
+
+- their projects (description, period, incentives, their own roles; not the team's notes) and the other partners of those projects (name, logo, roles);
+- the farms enrolled in those projects (name, town, region, productions, area), not the producers' other farms, and each farm's producer by name and picture only;
+- the practices filed under those projects with their yearly follow-up, and the farms' carbon assessments (no notes, no cost, subsidy or fields);
+- the documents shared with their partner, with their files;
+- the meetings they are invited to, with who takes part.
+
+Admins and managers can open any partner's portal as its users see it (Partenaire → Portail → Voir son portail), from the same call. Their Portail tab also lists the partner's users (invite, suspend, new password) and the documents shared with it.
+
 ### Emission estimate (`emission_estimates`, *Estimation*)
 
 The result for one farm and one year. Only the engine creates one, and nobody edits it: recalculating adds a new estimate that replaces the previous one.
@@ -306,6 +328,8 @@ erDiagram
     farm_practices |o--o{ documents : "documents of"
     farms ||--o{ farm_carbon_assessments : "reference, then yearly"
     partners |o--o{ memberships : "partner users"
+    documents ||--o{ document_shares : "shared as"
+    partners ||--o{ document_shares : "sees"
 ```
 
 Every child table also carries `organization_id` (and `producer_id` below the producer), copied from its parent by a trigger, so a record can never be filed under another organization. Below a farm, the producer is part of the key to the farm (`(farm_id, producer_id)`, ON UPDATE CASCADE): when the farm changes hands, every row filed under it follows in the same statement, and none can name another producer than its farm's.
@@ -453,14 +477,16 @@ The database checks roles on every request (row-level security), so a role chang
 
 | | Admin | Manager | Advisor | Viewer | Partner |
 |---|---|---|---|---|---|
-| Producers | all, read and write | all, read and write | only those assigned to them, and those they create | all, read only | those whose farms are enrolled in their partner's projects, read only |
-| Farms, livestock, inputs, documents, estimates | write | write | write, for their producers | read only | the enrolled farms, their practices under those projects (years, documents), carbon assessments and handovers; nothing else |
+| Producers | all, read and write | all, read and write | only those assigned to them, and those they create | all, read only | the name and picture of their projects' producers; no file, contact or address |
+| Farms, livestock, inputs, documents, estimates | write | write | write, for their producers | read only | in their portal: the enrolled farms (name, place, productions), their practices under those projects with the yearly follow-up, their carbon assessments, and the documents shared with their partner; never the team's notes |
+| Share documents with a partner | yes | yes | no | no | no |
+| See a partner's portal as it sees it | yes | yes | no | no | their own |
 | Hand a farm over | yes | yes | when they follow both producers | no | no |
-| Partners and projects | manage | manage | read | read | their projects and co-partners |
-| Practice catalogue | edit | read | read | read | read |
+| Partners and projects | manage | manage | read | read | their projects and their co-partners' names and logos |
+| Practice catalogue | edit | read | read | read | the practices of their projects |
 | Delete a producer | yes | no | no | no | no |
 | Add users, change roles | yes | no | no | no | no |
-| Calendar | sees all, edits any event | sees all, edits any event | sees all, edits the events they created or take part in | sees all, read only | none |
+| Calendar | sees all, edits any event | sees all, edits any event | sees all, edits the events they created or take part in | sees all, read only | the meetings they are invited to, read only |
 | History | everything, team changes included | producers' history | their producers' history | producers' history | none |
 
 ## 7. How it runs
@@ -470,7 +496,7 @@ flowchart LR
     APP["Web app<br/>react-admin, French and English<br/>static files, no server code"]
     subgraph SB["Supabase"]
         direction TB
-        AUTH["Auth<br/>sign-in, passwords, sessions"]
+        AUTH["Auth<br/>sign-in, passwords, authenticator codes, sessions"]
         DB[("Database<br/>records, an access rule on every row,<br/>the engine, the history")]
         ST[("Storage<br/>one private bucket for documents and photos")]
     end
@@ -481,10 +507,14 @@ flowchart LR
 
 There is no server of our own, so the database's rules are what keeps the data safe:
 
+- **A password is not enough.** Everyone, partner users included, signs in with a password and then the six-digit code of an authenticator app on their phone. The database refuses anything else, and refuses a session that was signed out or is more than 12 hours old (the app also signs out after 4 hours without activity). An admin resets the authenticator of someone who lost their phone. Someone whose last access is disabled or removed can no longer sign in at all; turning their access back on lets them in again.
+
 - **Every row knows its organization.** A farm, an animal row or a document takes its organization and producer from its parent.
 - **Estimates come only from the engine.** Nobody can type, edit or delete one; a new calculation replaces the old one and keeps it.
 - **Files are never overwritten.** A new upload becomes a new version, and the database checks that the file really sits in that document's folder.
 - **Every change is logged** in the history, with the old and new values and who made the change.
+- **Operators help from their own site.** The people who run the platform use a separate console (`console/`): they create organizations with their first admin and, for any account, reset a lost phone's authenticator, send a password e-mail or give a temporary password. Users no longer change their authenticator themselves. Being an operator is a row in the database, checked on every request after the authenticator code, and every operator action is kept in a journal.
+- **Actions that need more rights go through a door.** A few actions need rights the person does not have themselves: adding a user, resetting a password or an authenticator, handing a farm over, the partner portal. Their code sits in a part of the database the API does not publish (`privileged`). The app calls a function of the same name in `public`, which can only pass the request on, and each action first checks the authenticator code and the person's role.
 
 ## Where things live in the code
 
@@ -495,4 +525,7 @@ There is no server of our own, so the database's rules are what keeps the data s
 | Formulas as the app shows them (ƒx) | [src/estimates/formulas.ts](../src/estimates/formulas.ts) |
 | Codes: categories, manure systems, statuses | [src/domain.ts](../src/domain.ts) |
 | Hand-checked engine test | [003_farm_engine_versions_calendar.sql](../supabase/tests/003_farm_engine_versions_calendar.sql) |
+| The phone layout (bottom bar, sheets, sections as tiles, lists as lines) | [src/compact](../src/compact), [src/layout/compact](../src/layout/compact) |
+| Sign-in, authenticator codes, forgot password, session timers | [src/auth](../src/auth), [src/login/LoginPage.tsx](../src/login/LoginPage.tsx), [20261126120000_second_factor.sql](../supabase/migrations/20261126120000_second_factor.sql) |
+| Operator console (organizations, account help, journal) | [console](../console), [20261126180000_operator_console.sql](../supabase/migrations/20261126180000_operator_console.sql) |
 | Running, deploying, access rules in detail | [README.md](../README.md) |

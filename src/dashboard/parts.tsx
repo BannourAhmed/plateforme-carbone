@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Card, LinearProgress, Link, Stack, Tooltip, Typography, type SxProps, type Theme } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { IconTile } from '../common/SectionCard';
 import { tokens } from '../theme';
 
@@ -14,6 +15,14 @@ export const Hint = ({ title }: { title: string }) => (
     <Tooltip title={title} arrow>
         <InfoOutlinedIcon tabIndex={0} role="img" aria-hidden={false} sx={{ fontSize: 16, color: 'text.secondary', cursor: 'help', verticalAlign: '-3px', ml: 0.5 }} />
     </Tooltip>
+);
+
+/** A chevron that turns over when what it points to is open. */
+export const Turning = ({ open, sx }: { open: boolean; sx?: object }) => (
+    <ExpandMoreRoundedIcon
+        aria-hidden
+        sx={{ color: 'text.secondary', flexShrink: 0, transition: 'transform 220ms ease', transform: open ? 'rotate(180deg)' : 'none', ...sx }}
+    />
 );
 
 /** One ratio against its whole: the bar fills up to 100 % (beyond, the figure beside it says so). */
@@ -73,28 +82,31 @@ export const StatTile = ({
     meter?: { value: number; label: string } | null;
     hint?: string;
 }) => (
-    <Card sx={{ p: 2, display: 'flex', gap: 1.75, alignItems: 'flex-start' }}>
-        <IconTile size={46}>{icon}</IconTile>
+    <Card sx={{ p: 2, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
+        <IconTile size={40}>{icon}</IconTile>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }} component="div">
-                {to ? (
-                    <Link component={RouterLink} to={to} color="inherit" underline="hover">
-                        {label}
-                    </Link>
-                ) : (
-                    label
-                )}
+            {/* The label and its (i) on one line. */}
+            <Typography color="text.secondary" component="div" sx={{ fontSize: 13.5, fontWeight: 500, display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {to ? (
+                        <Link component={RouterLink} to={to} color="inherit" underline="hover">
+                            {label}
+                        </Link>
+                    ) : (
+                        label
+                    )}
+                </Box>
                 {hint && <Hint title={hint} />}
             </Typography>
             {/* The number and its unit never break; the unit goes under the number when the tile is narrow. */}
-            <Typography component="p" sx={{ fontSize: 28, fontWeight: 800, lineHeight: 1.15, mt: 0.25 }}>
+            <Typography component="p" sx={{ fontSize: 26, fontWeight: 700, lineHeight: 1.2, mt: 0.25, fontVariantNumeric: 'tabular-nums' }}>
                 <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
                     {value}
                 </Box>
                 {unit && (
                     <>
                         {' '}
-                        <Box component="span" sx={{ fontSize: 13, fontWeight: 700, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                        <Box component="span" sx={{ fontSize: 13, fontWeight: 500, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                             {unit}
                         </Box>
                     </>

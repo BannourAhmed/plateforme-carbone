@@ -1,8 +1,15 @@
-import { useState, type FormEvent } from 'react';
-import { Box, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography } from '@mui/material';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Alert, Box, Button, Card, CardContent, CircularProgress, IconButton, InputAdornment, Link, Stack, TextField, Typography, type AlertColor } from '@mui/material';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { LocalesMenuButton, useLogin, useNotify, useTranslate } from 'react-admin';
+import { MfaSetup } from '../auth/MfaSetup';
+import { mailLinkPending, RESET_FLAG } from '../auth/mailLink';
+import { OTP_LENGTH, OtpCodeField } from '../auth/OtpCodeField';
+import { beginLocalSignOut, durationLabel, endLocalSignOut, takeSignOut, type SignOutReason } from '../auth/session';
 import { GAS_COLORS, GASES } from '../domain';
 import { gasLabel } from '../estimates/formulas';
+import { supabase } from '../lib/supabase';
 import { tint, tokens } from '../theme';
 
 /**
@@ -89,22 +96,143 @@ const MissionPanel = () => {
     );
 };
 
+type Step = 'password' | 'totp' | 'setup';
+
+/** What the sign-in page says about the session that just ended. */
+const NOTICES: Record<SignOutReason, { severity: AlertColor; key: string }> = {
+    idle: { severity: 'info', key: 'app.session.idle' },
+    expired: { severity: 'info', key: 'app.session.expired' },
+    ended: { severity: 'info', key: 'app.session.ended' },
+    code_required: { severity: 'warning', key: 'app.session.code_required' },
+    link_expired: { severity: 'warning', key: 'app.session.link_expired' },
+    password_changed: { severity: 'success', key: 'app.session.password_changed' },
+};
+
+/**
+ * Sign-in in three steps, as in Corhexia Med: the e-mail and password; then the
+ * six-digit code of the authenticator app (sent as soon as the sixth digit is
+ * in), or its setup when the account has none yet. "Mot de passe oublié ?"
+ * e-mails a link to the address typed above it.
+ */
 export const LoginPage = () => {
     const translate = useTranslate();
     const login = useLogin();
     const notify = useNotify();
-    const [submitting, setSubmitting] = useState(false);
+    const [step, setStep] = useState<Step>('password');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [visible, setVisible] = useState(false);
+    const [code, setCode] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [sending, setSending] = useState(false);
+    const [notice, setNotice] = useState<{ severity: AlertColor; message: string } | null>(null);
+    const emailRef = useRef<HTMLInputElement>(null);
+    const otpRef = useRef<HTMLInputElement>(null);
 
-    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        setSubmitting(true);
+    // Why the last session ended (idle, 12 h, a new password…), said once.
+    useEffect(() => {
+        const last = takeSignOut();
+        if (!last) return;
+        const { severity, key } = NOTICES[last.reason] ?? NOTICES.ended;
+        setNotice({ severity, message: translate(key, { duration: last.minutes ? durationLabel(last.minutes, translate) : '' }) });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // A reload halfway through: pick up at the step the session is at.
+    useEffect(() => {
+        if (mailLinkPending()) return;
+        let alive = true;
+        void (async () => {
+            const {
+                data: { session },
+            } = await supabase.auth.getSession();
+            if (!session || !alive) return;
+            const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+            if (!alive) return;
+            if (data?.currentLevel === 'aal2') login({ enrolled: true }).catch(() => undefined);
+            else if (data?.nextLevel === 'aal2') setStep('totp');
+            else setStep('setup');
+        })();
+        return () => {
+            alive = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const submit = async (event?: FormEvent<HTMLFormElement>) => {
+        event?.preventDefault();
+        if (loading) return;
+        setLoading(true);
+        setNotice(null);
         try {
-            await login({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
+            await login({ email: email.trim(), password, totpCode: step === 'totp' ? code : undefined });
         } catch (error) {
-            notify(error instanceof Error ? error.message : 'ra.auth.sign_in_error', { type: 'error' });
-            setSubmitting(false);
+            const message = error instanceof Error ? error.message : '';
+            if (message === 'MFA_REQUIRED') setStep('totp');
+            else if (message === 'MFA_SETUP_REQUIRED') setStep('setup');
+            else {
+                notify(message || 'ra.auth.sign_in_error', { type: 'error' });
+                // The boxes empty; focus comes back once they are enabled again (below).
+                if (step === 'totp') setCode('');
+            }
+        } finally {
+            setLoading(false);
         }
+    };
+
+    // The sixth digit sends the code.
+    useEffect(() => {
+        if (step === 'totp' && code.length === OTP_LENGTH) {
+            const timer = setTimeout(() => void submit(), 300);
+            return () => clearTimeout(timer);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [code, step]);
+
+    useEffect(() => {
+        if (step === 'totp') setTimeout(() => otpRef.current?.focus(), 50);
+    }, [step]);
+
+    useEffect(() => {
+        if (!loading && step === 'totp' && !code) otpRef.current?.focus();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loading]);
+
+    const forgotPassword = async () => {
+        const address = email.trim();
+        if (!address) {
+            notify('app.login.enter_email_first', { type: 'info' });
+            emailRef.current?.focus();
+            return;
+        }
+        setSending(true);
+        // Back to this app, flagged so the link is recognized (src/auth/mailLink.ts).
+        const redirectTo = `${window.location.origin}${window.location.pathname}?${RESET_FLAG}=true`;
+        const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo });
+        setSending(false);
+        if (error) {
+            const limited = error.status === 429 || error.code === 'over_email_send_rate_limit';
+            notify(limited ? 'app.login.reset_rate_limited' : error.message, { type: 'error' });
+            return;
+        }
+        // The same answer whether or not the address has an account.
+        setNotice({ severity: 'success', message: translate('app.login.reset_sent', { email: address }) });
+    };
+
+    const otherAccount = async () => {
+        beginLocalSignOut();
+        try {
+            await supabase.auth.signOut({ scope: 'local' });
+        } finally {
+            endLocalSignOut();
+        }
+        setCode('');
+        setPassword('');
+        setStep('password');
+    };
+
+    const finishSetup = () => {
+        login({ enrolled: true }).catch((error) => notify(error instanceof Error ? error.message : 'ra.auth.sign_in_error', { type: 'error' }));
     };
 
     return (
@@ -123,38 +251,109 @@ export const LoginPage = () => {
                 <Box sx={{ position: 'absolute', top: 8, right: 8 }}>
                     <LocalesMenuButton />
                 </Box>
-                <Card sx={{ width: '100%', maxWidth: 400 }} elevation={2}>
+                <Card sx={{ width: '100%', maxWidth: step === 'setup' ? 580 : 400, transition: 'max-width 0.3s ease' }} elevation={2}>
                     <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
-                        <Typography variant="h5" component="h2" fontWeight={700}>
-                            {translate('app.login.title')}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
-                            {translate('app.login.restricted')}
-                        </Typography>
-                        <form onSubmit={handleSubmit} noValidate>
+                        {notice && (
+                            <Alert severity={notice.severity} onClose={() => setNotice(null)} sx={{ mb: 2.5 }}>
+                                {notice.message}
+                            </Alert>
+                        )}
+
+                        {step === 'setup' ? (
                             <Stack gap={2}>
-                                <TextField
-                                    name="email"
-                                    type="email"
-                                    label={translate('app.auth.email')}
-                                    autoComplete="username"
-                                    autoFocus
-                                    required
-                                    fullWidth
-                                />
-                                <TextField
-                                    name="password"
-                                    type="password"
-                                    label={translate('app.auth.password')}
-                                    autoComplete="current-password"
-                                    required
-                                    fullWidth
-                                />
-                                <Button type="submit" variant="contained" size="large" disabled={submitting}>
-                                    {submitting ? <CircularProgress size={24} color="inherit" /> : translate('app.auth.sign_in')}
+                                <MfaSetup onComplete={finishSetup} />
+                                <Button size="small" color="inherit" onClick={otherAccount} sx={{ alignSelf: 'flex-start' }}>
+                                    {translate('app.mfa.other_account')}
                                 </Button>
                             </Stack>
-                        </form>
+                        ) : step === 'totp' ? (
+                            <form onSubmit={submit} noValidate>
+                                <Typography variant="h5" component="h2" fontWeight={700}>
+                                    {translate('app.mfa.code_step_title')}
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
+                                    {translate('app.mfa.code_step_body')}
+                                </Typography>
+                                <Stack gap={2.5} alignItems="center">
+                                    <OtpCodeField value={code} onChange={setCode} busy={loading} inputRef={otpRef} label={translate('app.mfa.code_label')} />
+                                    <Button type="submit" variant="contained" size="large" fullWidth disabled={loading || code.length < OTP_LENGTH}>
+                                        {loading ? <CircularProgress size={24} color="inherit" /> : translate('app.mfa.verify')}
+                                    </Button>
+                                    <Typography variant="caption" color="text.secondary" textAlign="center">
+                                        {translate('app.mfa.lost_phone')}
+                                    </Typography>
+                                    <Button size="small" color="inherit" onClick={otherAccount} disabled={loading}>
+                                        {translate('app.mfa.other_account')}
+                                    </Button>
+                                </Stack>
+                            </form>
+                        ) : (
+                            <>
+                                <Typography variant="h5" component="h2" fontWeight={700}>
+                                    {translate('app.login.title')}
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
+                                    {translate('app.login.restricted')}
+                                </Typography>
+                                <form onSubmit={submit} noValidate>
+                                    <Stack gap={2}>
+                                        <TextField
+                                            name="email"
+                                            type="email"
+                                            label={translate('app.auth.email')}
+                                            value={email}
+                                            onChange={(event) => setEmail(event.target.value)}
+                                            inputRef={emailRef}
+                                            autoComplete="username"
+                                            autoFocus
+                                            required
+                                            fullWidth
+                                        />
+                                        <Box>
+                                            <TextField
+                                                name="password"
+                                                type={visible ? 'text' : 'password'}
+                                                label={translate('app.auth.password')}
+                                                value={password}
+                                                onChange={(event) => setPassword(event.target.value)}
+                                                autoComplete="current-password"
+                                                required
+                                                fullWidth
+                                                InputProps={{
+                                                    endAdornment: (
+                                                        <InputAdornment position="end">
+                                                            <IconButton
+                                                                aria-label={translate(visible ? 'app.login.hide_password' : 'app.login.show_password')}
+                                                                onClick={() => setVisible((shown) => !shown)}
+                                                                edge="end"
+                                                            >
+                                                                {visible ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                                            </IconButton>
+                                                        </InputAdornment>
+                                                    ),
+                                                }}
+                                            />
+                                            <Box sx={{ textAlign: 'right', mt: 0.75 }}>
+                                                <Link
+                                                    component="button"
+                                                    type="button"
+                                                    variant="body2"
+                                                    onClick={forgotPassword}
+                                                    disabled={sending}
+                                                    underline="hover"
+                                                    sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                                                >
+                                                    {translate('app.login.forgot')}
+                                                </Link>
+                                            </Box>
+                                        </Box>
+                                        <Button type="submit" variant="contained" size="large" disabled={loading}>
+                                            {loading ? <CircularProgress size={24} color="inherit" /> : translate('app.auth.sign_in')}
+                                        </Button>
+                                    </Stack>
+                                </form>
+                            </>
+                        )}
                     </CardContent>
                 </Card>
             </Box>

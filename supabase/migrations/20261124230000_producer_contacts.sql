@@ -12,9 +12,9 @@
 -- contact primary takes the mark off the previous one.
 --
 -- Contacts are part of the producer's file: whoever reads the producer reads
--- them (partner users of the producer's projects included, as they read
--- contact_name before), whoever edits the producer edits them, and their
--- changes show in the producer's history.
+-- them (not partner users: their portal names the producer only), whoever
+-- edits the producer edits them, and their changes show in the producer's
+-- history.
 --
 -- The names in producers.contact_name become each producer's primary contact
 -- (role not set), then the column goes. That move is not written to the
@@ -86,8 +86,6 @@ create policy producer_contacts_select on public.producer_contacts for select to
     organization_id = any ((select authz.orgs_with('producers.read_all'))::uuid[])
     or producer_id = any ((select authz.assigned_producers('producers.read_assigned'))::uuid[])
 );
-create policy producer_contacts_select_partner on public.producer_contacts for select to authenticated
-    using (producer_id = any ((select authz.partner_producers())::uuid[]));
 create policy producer_contacts_insert on public.producer_contacts for insert to authenticated with check (
     organization_id = any ((select authz.orgs_with('producers.write_all'))::uuid[])
     or producer_id = any ((select authz.assigned_producers('producers.write_assigned'))::uuid[])
@@ -205,3 +203,13 @@ $$;
 -- The single contact name is gone: the contacts list holds it -------------------------
 
 alter table public.producers drop column contact_name;
+
+-- The second-factor rule (20261126120000) covers every table that exists when it
+-- runs; on a database where it ran before this migration, the new table gets it here.
+do $$
+begin
+    if to_regprocedure('private.require_mfa_on(regclass)') is not null then
+        perform private.require_mfa_on('public.producer_contacts');
+    end if;
+end
+$$;

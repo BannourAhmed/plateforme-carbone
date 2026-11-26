@@ -1,98 +1,35 @@
 import type { ReactNode } from 'react';
-import { Divider, ListSubheader } from '@mui/material';
-import { Menu, useCanAccess, usePermissions, useSidebarState, useTranslate } from 'react-admin';
-import {
-    CalculatorIcon,
-    CalendarIcon,
-    DocumentsIcon,
-    FarmsIcon,
-    OverviewIcon,
-    PartnersIcon,
-    PhotosIcon,
-    PracticesIcon,
-    ProducersIcon,
-    ProgramIcon,
-    ProjectsIcon,
-    SettingsIcon,
-    TeamIcon,
-} from '../icons';
+import { Box, Divider, ListSubheader } from '@mui/material';
+import { Menu, useSidebarState, useTranslate } from 'react-admin';
 import { tokens } from '../theme';
+import { useTeamNav, usePortalNav, type NavSection } from './navModel';
 
-type Item = { to: string; label: string; icon: ReactNode; show?: boolean };
-type Section = { key: string; label?: string; items: Item[] };
+/** A project's name on up to two lines, its code underneath. */
+const TwoLineLabel = ({ name, code }: { name: string; code: string }) => (
+    <Box component="span" title={name} sx={{ display: 'block', minWidth: 0, py: 0.25 }}>
+        <Box
+            component="span"
+            sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', whiteSpace: 'normal', fontSize: 14.5, lineHeight: 1.3 }}
+        >
+            {name}
+        </Box>
+        <Box component="span" sx={{ display: 'block', fontSize: 11.5, fontWeight: 700, letterSpacing: 0.3, color: 'text.secondary' }}>
+            {code}
+        </Box>
+    </Box>
+);
 
 /**
- * The sidebar, grouped by what the pages work on: the day (overview and
- * agenda), the producers and their farms, the programme (projects, their
- * follow-up and the partners who fund them), the files kept on them, the
- * tools, then administration. Partner users (no organization.read) only get
- * what concerns their projects; an empty group disappears with its heading.
+ * The sidebar: the sections of src/layout/navModel (the phone's "Plus" sheet
+ * draws the same ones). MenuList takes its entries as direct children (no
+ * fragments): headings and rules sit flat between the links, and arrow keys
+ * skip over them.
  */
-export const AppMenu = () => {
+const SideMenu = ({ sections }: { sections: NavSection[] }) => {
     const translate = useTranslate();
     const [open] = useSidebarState();
-    const { canAccess: canManageUsers } = useCanAccess({ resource: 'memberships', action: 'list' });
-    const { permissions } = usePermissions<string[]>();
-    const list = Array.isArray(permissions) ? permissions : [];
-    const team = list.includes('organization.read');
-
-    const sections: Section[] = [
-        {
-            key: 'day',
-            items: [
-                { to: '/', label: 'app.menu.overview', icon: <OverviewIcon /> },
-                { to: '/calendar', label: 'app.menu.calendar', icon: <CalendarIcon />, show: team },
-            ],
-        },
-        {
-            key: 'operations',
-            label: 'app.menu.section_operations',
-            items: [
-                { to: '/producers', label: 'app.menu.producers', icon: <ProducersIcon /> },
-                { to: '/farms', label: 'app.menu.farms', icon: <FarmsIcon /> },
-            ],
-        },
-        {
-            key: 'program',
-            label: 'app.menu.section_program',
-            items: [
-                { to: '/projects', label: 'app.menu.projects', icon: <ProjectsIcon /> },
-                { to: '/tracking', label: 'app.menu.tracking', icon: <PracticesIcon /> },
-                { to: '/partners', label: 'app.menu.partners', icon: <PartnersIcon /> },
-            ],
-        },
-        {
-            key: 'files',
-            label: 'app.menu.section_files',
-            items: [
-                { to: '/documents', label: 'app.menu.documents', icon: <DocumentsIcon /> },
-                { to: '/photos', label: 'app.menu.photos', icon: <PhotosIcon /> },
-            ],
-        },
-        {
-            key: 'tools',
-            label: 'app.menu.section_tools',
-            items: [
-                { to: '/calculator', label: 'app.menu.calculator', icon: <CalculatorIcon />, show: team },
-                { to: '/guide', label: 'app.menu.guide', icon: <ProgramIcon /> },
-            ],
-        },
-        {
-            key: 'admin',
-            label: 'app.menu.section_admin',
-            items: [
-                { to: '/memberships', label: 'app.menu.team', icon: <TeamIcon />, show: canManageUsers },
-                { to: '/settings', label: 'app.menu.settings', icon: <SettingsIcon />, show: list.includes('settings.manage') },
-            ],
-        },
-    ];
-
-    // MenuList takes its entries as direct children (no fragments): headings
-    // and rules sit flat between the links, and arrow keys skip over them.
     const entries: ReactNode[] = [];
     for (const section of sections) {
-        const items = section.items.filter((item) => item.show !== false);
-        if (items.length === 0) continue;
         if (section.label) {
             // Folded to icons, the headings would not fit: a rule keeps the groups apart.
             entries.push(
@@ -104,20 +41,33 @@ export const AppMenu = () => {
                     <Divider key={`${section.key}-rule`} component="li" sx={{ my: 1, mx: 1.5 }} />
                 ),
             );
+        } else if (section.rule) {
+            entries.push(<Divider key={`${section.key}-rule`} component="li" sx={{ my: 1, mx: 1.5 }} />);
         }
-        for (const item of items) {
+        for (const item of section.items) {
+            const Icon = item.icon;
+            const label = item.caption ? <TwoLineLabel name={item.label} code={item.caption} /> : item.label;
             entries.push(
                 item.to === '/' ? (
-                    <Menu.DashboardItem key={item.to} primaryText={item.label} leftIcon={item.icon} />
+                    <Menu.DashboardItem key={item.to} primaryText={item.label} leftIcon={<Icon />} />
                 ) : (
-                    <Menu.Item key={item.to} to={item.to} primaryText={item.label} leftIcon={item.icon} />
+                    <Menu.Item key={item.to} to={item.to} primaryText={label} leftIcon={<Icon />} />
                 ),
             );
         }
     }
-
     return <Menu sx={{ pt: 1.5, pb: 2 }}>{entries}</Menu>;
 };
+
+/** The team’s sidebar. Partner users have their own (PortalSideMenu). */
+export const AppMenu = () => <SideMenu sections={useTeamNav()} />;
+
+/**
+ * A partner user's sidebar: their home, each of their projects, then the
+ * meetings they are invited to and the documents shared with them, and their
+ * Paramètres. Nothing of the team's own pages.
+ */
+export const PortalSideMenu = () => <SideMenu sections={usePortalNav()} />;
 
 const headingSx = {
     bgcolor: 'transparent',

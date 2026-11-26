@@ -7,6 +7,7 @@ import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import { useGetIdentity, useGetList, useGetOne, useTranslate, type RaRecord } from 'react-admin';
 import { Link, useLocation } from 'react-router-dom';
+import { useCompact } from '../compact/useCompact';
 import { DocumentsIcon, EmissionsIcon, FarmsIcon, PartnersIcon, ProjectsIcon, TeamIcon } from '../icons';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { tint, tokens } from '../theme';
@@ -262,6 +263,7 @@ const Step = ({ crumb, current }: { crumb: Crumb; current: boolean }) => {
  */
 export const PageTrail = () => {
     const translate = useTranslate();
+    const compact = useCompact();
     const location = useLocation();
     const { identity } = useGetIdentity();
     setStoreOwner(identity?.id);
@@ -310,6 +312,10 @@ export const PageTrail = () => {
     const origin = entered === key && route.type !== 'create' && route.type !== 'edit' ? originOf(key) : null;
     const originLabel = origin && !crumbs.some((crumb) => crumb.key === origin.key) ? labelOf(origin.key) : undefined;
     const originText = originLabel && (origin!.key.startsWith('/') ? translate(originLabel) : originLabel);
+    // A phone's top bar has the back arrow: the trail stays only for what it
+    // adds there (the farm menu, the way back to where the page was opened from).
+    const switcher = Boolean(crumbs[crumbs.length - 1]?.switcher);
+    if (compact && !switcher && !(origin && originText)) return null;
 
     return (
         <Box
@@ -317,7 +323,7 @@ export const PageTrail = () => {
             aria-label={translate('app.nav.trail')}
             sx={{ display: 'flex', alignItems: 'center', flexWrap: { xs: 'nowrap', sm: 'wrap' }, columnGap: 1, rowGap: 0.75, mb: 1.75, mt: -0.5, minHeight: 34 }}
         >
-            {parent.to && (
+            {parent.to && !compact && (
                 <Tooltip title={parent.label ? translate('app.nav.back_to', { name: parent.label }) : ''}>
                     <IconButton
                         component={Link}

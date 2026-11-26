@@ -1,7 +1,8 @@
-import { CheckboxGroupInput, SelectInput, TextInput, email, maxLength, required } from 'react-admin';
+import { SelectInput, TextInput, email, maxLength, required } from 'react-admin';
 import { AddressFields } from '../address/AddressFields';
 import { FormGrid } from '../common/SectionCard';
-import { PARTNER_STATUSES, PARTNER_TYPES, choices } from '../domain';
+import { PARTNER_STATUSES, choices } from '../domain';
+import { PartnerTypesInput } from '../partnerTypes/PartnerTypePicker';
 
 export const PartnerIdentityInputs = () => (
     <>
@@ -9,11 +10,7 @@ export const PartnerIdentityInputs = () => (
             <TextInput source="name" validate={[required(), maxLength(200)]} />
             <TextInput source="legal_name" validate={maxLength(200)} />
         </FormGrid>
-        <CheckboxGroupInput
-            source="partner_types"
-            choices={choices(PARTNER_TYPES, 'app.partner_type')}
-            sx={{ mt: 0, '& .MuiFormGroup-root': { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } } }}
-        />
+        <PartnerTypesInput />
         <FormGrid columns={3}>
             <SelectInput source="status" choices={choices(PARTNER_STATUSES, 'app.partner_status')} validate={required()} />
             <TextInput source="reference" validate={maxLength(50)} />

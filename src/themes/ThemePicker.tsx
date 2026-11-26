@@ -1,67 +1,9 @@
-import { createContext, forwardRef, useCallback, useContext, useState, type ReactNode } from 'react';
-import {
-    alpha,
-    Box,
-    Button,
-    ButtonBase,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
-    ListItemIcon,
-    ListItemText,
-    MenuItem,
-    Stack,
-    Typography,
-} from '@mui/material';
+import { alpha, Box, ButtonBase, Stack, Typography } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
-import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
-import { useTranslate, useUserMenu } from 'react-admin';
+import { useTranslate } from 'react-admin';
 import { tokens } from '../theme';
 import { PALETTES, THEME_NAMES, type AppPalette, type ThemeName } from './palettes';
 import { setThemeName, useThemeName } from './themeChoice';
-
-// The user menu closes (and unmounts its items) before the dialog opens, so
-// the dialog lives in the layout and the menu item only asks for it.
-const OpenThemeDialog = createContext<() => void>(() => undefined);
-
-export const ThemeDialogProvider = ({ children }: { children: ReactNode }) => {
-    const [open, setOpen] = useState(false);
-    const show = useCallback(() => setOpen(true), []);
-    return (
-        <OpenThemeDialog.Provider value={show}>
-            {children}
-            <ThemeDialog open={open} onClose={() => setOpen(false)} />
-        </OpenThemeDialog.Provider>
-    );
-};
-
-/** "Thème · Forêt" in the user menu. */
-export const ThemeMenuItem = forwardRef<HTMLLIElement>((_props, ref) => {
-    const translate = useTranslate();
-    const userMenu = useUserMenu();
-    const openDialog = useContext(OpenThemeDialog);
-    const name = useThemeName();
-    return (
-        <MenuItem
-            ref={ref}
-            onClick={() => {
-                userMenu?.onClose();
-                openDialog();
-            }}
-        >
-            <ListItemIcon>
-                <PaletteOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>{translate('app.theme.menu')}</ListItemText>
-            <Stack direction="row" alignItems="center" gap={0.75} sx={{ ml: 3, color: 'text.secondary' }}>
-                <Box aria-hidden sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: PALETTES[name].primary, boxShadow: `0 0 0 2px ${tokens.paper}, 0 0 0 3px ${tokens.border}` }} />
-                <Typography variant="body2">{translate(`app.theme.names.${name}`)}</Typography>
-            </Stack>
-        </MenuItem>
-    );
-});
-ThemeMenuItem.displayName = 'ThemeMenuItem';
 
 /** A miniature of the app in a theme's own colours: bar, menu, banner, a card and its button. */
 const ThemePreview = ({ palette }: { palette: AppPalette }) => (
@@ -129,7 +71,11 @@ const ThemeCard = ({ name, selected }: { name: ThemeName; selected: boolean }) =
             aria-checked={selected}
             onClick={() => setThemeName(name)}
             sx={{
-                display: 'block',
+                // A column from the top: a card with a shorter description stays level with its neighbours.
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'stretch',
+                justifyContent: 'flex-start',
                 textAlign: 'left',
                 width: '100%',
                 p: 1,
@@ -156,34 +102,19 @@ const ThemeCard = ({ name, selected }: { name: ThemeName; selected: boolean }) =
     );
 };
 
-/** The themes side by side. Picking one applies it at once: the app behind the dialog shows it. */
-const ThemeDialog = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
+/** The themes side by side (Paramètres > Préférences). Picking one applies it at once, to every page. */
+export const ThemeChoice = () => {
     const translate = useTranslate();
     const current = useThemeName();
     return (
-        <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth aria-labelledby="theme-dialog-title">
-            <DialogTitle id="theme-dialog-title" sx={{ pb: 0.5 }}>
-                {translate('app.theme.title')}
-            </DialogTitle>
-            <DialogContent>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    {translate('app.theme.subtitle')}
-                </Typography>
-                <Box
-                    role="radiogroup"
-                    aria-labelledby="theme-dialog-title"
-                    sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 220px), 1fr))' }}
-                >
-                    {THEME_NAMES.map((name) => (
-                        <ThemeCard key={name} name={name} selected={name === current} />
-                    ))}
-                </Box>
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button variant="contained" onClick={onClose}>
-                    {translate('ra.action.close')}
-                </Button>
-            </DialogActions>
-        </Dialog>
+        <Box
+            role="radiogroup"
+            aria-label={translate('app.theme.menu')}
+            sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 220px), 1fr))' }}
+        >
+            {THEME_NAMES.map((name) => (
+                <ThemeCard key={name} name={name} selected={name === current} />
+            ))}
+        </Box>
     );
 };

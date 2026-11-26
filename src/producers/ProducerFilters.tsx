@@ -40,7 +40,6 @@ export const ProducerFilterBar = ({ action, tools }: { action?: ReactNode; tools
     return (
         <FilterBar
             placeholder={translate('app.producer.search')}
-            folded={['project_id', 'production_types', 'created_at', 'joined_on']}
             count={translate('app.producer.count', { smart_count: total ?? 0 })}
             action={action}
             tools={tools}

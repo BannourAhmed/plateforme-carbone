@@ -31,7 +31,8 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
-import { Col, Faint, HeadLabel, TableFrame } from '../common/DataTable';
+import { Col, Faint, HeadLabel, PhoneList, PhoneRow, TableFrame } from '../common/DataTable';
+import { useCompact } from '../compact/useCompact';
 import { SectionCard } from '../common/SectionCard';
 import { ProjectsIcon } from '../icons';
 import { formatCalendarDate } from '../lib/format';
@@ -125,11 +126,35 @@ export const FarmProjectsCard = () => {
     const [enrolling, setEnrolling] = useState(false);
     const { canAccess } = useCanAccess({ resource: 'project_farms', action: 'create' });
     const { enrollments, isPending, refetch } = useFarmProjects(farm?.id);
+    const phone = useCompact();
     if (!farm || isPending) return null;
     const changed = () => {
         refetch();
         refresh();
     };
+    const removeButton = (row: (typeof enrollments)[number], label: string) => (
+        <Tooltip title={translate('app.projects.remove')}>
+            <IconButton
+                size="small"
+                aria-label={`${translate('app.projects.remove')} · ${label}`}
+                onClick={() => {
+                    if (!window.confirm(translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' }))) return;
+                    remove(
+                        'project_farms',
+                        { id: row.id, previousData: row },
+                        {
+                            mutationMode: 'pessimistic',
+                            onSuccess: changed,
+                            onError: (error) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' }),
+                        },
+                    );
+                }}
+                sx={{ color: 'text.secondary' }}
+            >
+                <CloseIcon fontSize="small" />
+            </IconButton>
+        </Tooltip>
+    );
 
     return (
         <SectionCard
@@ -148,6 +173,36 @@ export const FarmProjectsCard = () => {
                 <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
                     {translate('app.projects.none_for_farm')}
                 </Typography>
+            ) : phone ? (
+                <PhoneList>
+                    {enrollments.map((row) => {
+                        const project = row.project;
+                        if (!project) return null;
+                        const label = projectLabel(project);
+                        return (
+                            <PhoneRow
+                                key={row.id}
+                                main={
+                                    <>
+                                        <Box component={Link} to={`/projects/${project.id}/show/farms`} sx={{ display: 'block', fontWeight: 650, color: 'text.primary', textDecoration: 'none' }}>
+                                            {label}
+                                        </Box>
+                                        <Box sx={{ fontSize: 12.5, fontWeight: 400, color: 'text.secondary' }}>
+                                            {[period(project.start_date, project.end_date), translate(`app.project_status.${project.status}`), row.notes].filter(Boolean).join(' · ')}
+                                        </Box>
+                                    </>
+                                }
+                                details={
+                                    <>
+                                        <EnrollmentStatusCell row={row} name={label} editable={canAccess === true} onChanged={changed} />
+                                        {row.enrolled_on && <span>{translate('app.projects.enrolled_on', { date: formatCalendarDate(row.enrolled_on, locale) })}</span>}
+                                    </>
+                                }
+                                end={canAccess ? removeButton(row, label) : undefined}
+                            />
+                        );
+                    })}
+                </PhoneList>
             ) : (
                 <TableFrame minWidth={560}>
                     <colgroup>
@@ -202,31 +257,7 @@ export const FarmProjectsCard = () => {
                                     <TableCell sx={{ fontSize: '13.5px !important' }}>
                                         <EnrollmentStatusCell row={row} name={label} editable={canAccess === true} onChanged={changed} />
                                     </TableCell>
-                                    <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
-                                        {canAccess && (
-                                            <Tooltip title={translate('app.projects.remove')}>
-                                                <IconButton
-                                                    size="small"
-                                                    aria-label={`${translate('app.projects.remove')} · ${label}`}
-                                                    onClick={() => {
-                                                        if (!window.confirm(translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' }))) return;
-                                                        remove(
-                                                            'project_farms',
-                                                            { id: row.id, previousData: row },
-                                                            {
-                                                                mutationMode: 'pessimistic',
-                                                                onSuccess: changed,
-                                                                onError: (error) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' }),
-                                                            },
-                                                        );
-                                                    }}
-                                                    sx={{ color: 'text.secondary' }}
-                                                >
-                                                    <CloseIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        )}
-                                    </TableCell>
+                                    <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>{canAccess && removeButton(row, label)}</TableCell>
                                 </TableRow>
                             );
                         })}

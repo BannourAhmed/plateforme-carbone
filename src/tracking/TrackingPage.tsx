@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Box, Button, Card, CircularProgress, LinearProgress, MenuItem, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
+import { Box, Button, Card, CircularProgress, LinearProgress, MenuItem, Stack, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import { Title, useLocaleState, useNotify, useStore, useTranslate } from 'react-admin';
 import { useSearchParams } from 'react-router-dom';
 import { ViewToggle, type ListView } from '../common/ViewToggle';
+import { useCompact } from '../compact/useCompact';
 import type { FarmPractice } from '../farmPractices/incentives';
 import { PracticeDialog } from '../farmPractices/PracticeDialog';
 import { usePracticeCatalogue } from '../practices/usePracticeCatalogue';
@@ -12,6 +13,7 @@ import { ALL_PROJECTS, useTracking } from './data';
 import { OrganizedView } from './OrganizedView';
 import { SheetView } from './SheetView';
 import { SimpleView } from './SimpleView';
+import { useOrgList } from '../orgLists/orgLists';
 
 /**
  * The workbook's "Tableau de bord" and "Pratiques de réduction" sheets, live
@@ -22,12 +24,15 @@ import { SimpleView } from './SimpleView';
  */
 export const TrackingPage = () => {
     const translate = useTranslate();
+    const clientTypes = useOrgList('client_types');
     const notify = useNotify();
     const [locale] = useLocaleState();
     const [tab, setTab] = useState<'dashboard' | 'practices'>('dashboard');
     // 'organized' was the default before the simple view: those who had it get the new default.
     const [stored, setView] = useStore<ListView | 'organized'>('tracking.view', 'simple');
-    const view: ListView = stored === 'sheet' || stored === 'detailed' ? stored : 'simple';
+    // The Excel-like sheet needs a wide screen: a phone shows the simple view instead (the choice is kept for the computer).
+    const phone = useCompact();
+    const view: ListView = (stored === 'sheet' && !phone) || stored === 'detailed' ? stored : 'simple';
     const [projectId, setProjectId] = useState('');
     const [exporting, setExporting] = useState(false);
     const tracking = useTracking(projectId);
@@ -52,7 +57,18 @@ export const TrackingPage = () => {
         setExporting(true);
         try {
             const { buildProgramWorkbook } = await import('./workbook');
-            const { blob, fileName } = await buildProgramWorkbook({ tracking, catalogue, translate, locale, active: tab });
+            const { blob, fileName } = await buildProgramWorkbook({
+                tracking,
+                catalogue,
+                translate,
+                locale,
+                active: tab,
+                clientTypes: {
+                    offered: clientTypes.offered.map((type) => type.code),
+                    // The built-in ones as the program's workbook writes them ("100% client"), the organization's own as named.
+                    word: (code) => (clientTypes.renamed(code) ? clientTypes.label(code) : translate(`app.tracking.sheet.client.${code}`, { _: clientTypes.label(code) })),
+                },
+            });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
@@ -107,15 +123,31 @@ export const TrackingPage = () => {
                 </Button>
             </Stack>
             <Card>
-                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ px: 2, borderBottom: `1px solid ${tokens.divider}` }}>
-                    <Tabs value={tab} onChange={(_event, value) => setTab(value)} variant="scrollable" scrollButtons={false} sx={{ flex: 1, minWidth: 0 }}>
-                        <Tab value="dashboard" label={translate('app.tracking.tab_dashboard')} />
-                        <Tab value="practices" label={translate('app.tracking.tab_practices')} />
-                    </Tabs>
-                    <Box sx={{ py: 1 }}>
-                        <ViewToggle value={view} views={['simple', 'detailed', 'sheet']} onChange={setView} />
-                    </Box>
-                </Stack>
+                {phone ? (
+                    <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1, borderBottom: `1px solid ${tokens.divider}` }}>
+                        <ToggleButtonGroup
+                            exclusive
+                            size="small"
+                            value={tab}
+                            onChange={(_event, value: 'dashboard' | 'practices' | null) => value && setTab(value)}
+                            sx={{ flex: 1, minWidth: 0, '& .MuiToggleButton-root': { flex: 1, px: 1, lineHeight: 1.25 } }}
+                        >
+                            <ToggleButton value="dashboard">{translate('app.tracking.tab_dashboard')}</ToggleButton>
+                            <ToggleButton value="practices">{translate('app.tracking.tab_practices')}</ToggleButton>
+                        </ToggleButtonGroup>
+                        <ViewToggle value={view} views={['simple', 'detailed']} onChange={setView} />
+                    </Stack>
+                ) : (
+                    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ px: 2, borderBottom: `1px solid ${tokens.divider}` }}>
+                        <Tabs value={tab} onChange={(_event, value) => setTab(value)} variant="scrollable" scrollButtons={false} sx={{ flex: 1, minWidth: 0 }}>
+                            <Tab value="dashboard" label={translate('app.tracking.tab_dashboard')} />
+                            <Tab value="practices" label={translate('app.tracking.tab_practices')} />
+                        </Tabs>
+                        <Box sx={{ py: 1 }}>
+                            <ViewToggle value={view} views={['simple', 'detailed', 'sheet']} onChange={setView} />
+                        </Box>
+                    </Stack>
+                )}
                 {tracking.isPending ? (
                     <LinearProgress sx={{ m: 2 }} />
                 ) : (

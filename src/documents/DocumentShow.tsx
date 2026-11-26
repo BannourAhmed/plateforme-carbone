@@ -18,13 +18,16 @@ import { Link } from 'react-router-dom';
 import { YearInput } from '../common/YearInput';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { FormGrid, IconTile, Info, InfoGrid } from '../common/SectionCard';
-import { DOCUMENT_CATEGORIES, choices } from '../domain';
 import { FarmsIcon, NotesIcon, ProducersIcon } from '../icons';
 import { formatBytes, formatCalendarDate, formatDateTime } from '../lib/format';
 import { tokens } from '../theme';
+import { DocumentSharingCard } from '../sharing/DocumentSharingCard';
+import { useCompact } from '../compact/useCompact';
 import { DocumentVersionsCard } from './DocumentVersions';
+import { FileActionBar, PhonePdfCard } from './FileActions';
 import { FILE_KIND_COLORS, FileButtons, FileKindIcon, YEARLY_CATEGORIES, type DocumentRecord } from './fields';
 import { useSignedUrl } from './storage';
+import { OptionChip, useOrgList } from '../orgLists/orgLists';
 
 const DocumentTitle = () => {
     const record = useRecordContext<DocumentRecord>();
@@ -34,8 +37,10 @@ const DocumentTitle = () => {
 /** Images and PDFs show in the page; other files offer open and download. */
 const DocumentPreview = ({ document }: { document: DocumentRecord }) => {
     const translate = useTranslate();
-    const previewable = document.file_kind === 'image' || document.file_kind === 'pdf';
+    const phone = useCompact();
+    const previewable = document.file_kind === 'image' || (document.file_kind === 'pdf' && !phone);
     const { data: url } = useSignedUrl(previewable ? document.file_path : null);
+    if (phone && document.file_kind === 'pdf') return <PhonePdfCard document={document} />;
 
     if (previewable && !url) return <Skeleton variant="rounded" height={460} sx={{ borderRadius: 3 }} />;
     if (document.file_kind === 'image' && url) {
@@ -63,16 +68,18 @@ const DocumentPreview = ({ document }: { document: DocumentRecord }) => {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
                 {translate('app.documents.no_preview')}
             </Typography>
-            <Box sx={{ display: 'inline-flex' }}>
-                <FileButtons document={document} />
-            </Box>
+            {!phone && (
+                <Box sx={{ display: 'inline-flex' }}>
+                    <FileButtons document={document} />
+                </Box>
+            )}
         </Box>
     );
 };
 
 const DetailsView = () => {
     const record = useRecordContext<DocumentRecord>();
-    const translate = useTranslate();
+    const categories = useOrgList('document_categories');
     const [locale] = useLocaleState();
     const { data: farm } = useGetOne('farms', { id: record?.farm_id ?? '' }, { enabled: Boolean(record?.farm_id) });
     if (!record) return null;
@@ -81,7 +88,7 @@ const DetailsView = () => {
             <Info label="resources.documents.fields.title" full>
                 {record.title}
             </Info>
-            <Info label="resources.documents.fields.category">{translate(`app.document_category.${record.category}`)}</Info>
+            <Info label="resources.documents.fields.category">{categories.label(record.category)}</Info>
             <Info label="resources.documents.fields.document_date">
                 {record.document_date ? formatCalendarDate(record.document_date, locale) : null}
             </Info>
@@ -107,11 +114,17 @@ const DetailsView = () => {
 const DetailsForm = () => {
     const record = useRecordContext<DocumentRecord>();
     const [category, year] = useWatch({ name: ['category', 'year'] });
+    // The categories offered, and the document's own if it is no longer offered.
+    const categories = useOrgList('document_categories');
+    const categoryChoices = categories.pickable([record?.category]).map((code) => {
+        const kind = categories.view(code);
+        return { id: code, name: `${kind.emoji} ${kind.name}` };
+    });
     return (
         <>
             <TextInput source="title" validate={[required(), maxLength(200)]} />
             <FormGrid>
-                <SelectInput source="category" choices={choices(DOCUMENT_CATEGORIES, 'app.document_category')} validate={required()} />
+                <SelectInput source="category" choices={categoryChoices} translateChoice={false} validate={required()} />
                 <DateInput source="document_date" helperText="app.documents.date_hint" size="medium" />
                 {(year != null || YEARLY_CATEGORIES.has(category)) && <YearInput source="year" helperText="app.documents.year_hint" />}
             </FormGrid>
@@ -125,20 +138,22 @@ const DetailsForm = () => {
 
 const DocumentHeader = ({ document }: { document: DocumentRecord }) => {
     const translate = useTranslate();
+    const categories = useOrgList('document_categories');
+    const phone = useCompact();
     const { data: producer } = useGetOne('producers', { id: document.producer_id });
     const { data: farm } = useGetOne('farms', { id: document.farm_id ?? '' }, { enabled: Boolean(document.farm_id) });
     return (
-        <Card sx={{ p: { xs: 2, md: 2.5 }, mb: 2.5 }}>
-            <Stack direction={{ xs: 'column', md: 'row' }} gap={2} alignItems={{ md: 'center' }}>
-                <IconTile size={56}>
-                    <FileKindIcon kind={document.file_kind} size={30} />
+        <Card sx={{ p: { xs: 2, md: 2.5 }, mb: phone ? 1.5 : 2.5 }}>
+            <Stack direction={phone ? 'row' : { xs: 'column', md: 'row' }} gap={phone ? 1.5 : 2} alignItems={phone ? 'flex-start' : { md: 'center' }}>
+                <IconTile size={phone ? 46 : 56}>
+                    <FileKindIcon kind={document.file_kind} size={phone ? 26 : 30} />
                 </IconTile>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="h5" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
+                    <Typography variant="h5" sx={{ fontWeight: 800, lineHeight: 1.2, wordBreak: 'break-word', fontSize: phone ? 19 : undefined }}>
                         {document.title}
                     </Typography>
                     <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1 }}>
-                        <Chip size="small" label={translate(`app.document_category.${document.category}`)} />
+                        <OptionChip type={categories.view(document.category)} />
                         <Chip size="small" color="primary" variant="outlined" label={translate('app.versions.version', { version: document.version_number })} />
                         {producer && (
                             <Chip
@@ -164,33 +179,59 @@ const DocumentHeader = ({ document }: { document: DocumentRecord }) => {
                         )}
                     </Stack>
                 </Box>
-                <Stack direction="row" gap={1} alignItems="center">
-                    <FileButtons document={document} />
-                    <DeleteButton
-                        mutationMode="pessimistic"
-                        redirect={() => `/producers/${document.producer_id}/show/documents`}
-                        confirmTitle="app.documents.delete_title"
-                        confirmContent="app.documents.delete_body"
-                    />
-                </Stack>
+                {!phone && (
+                    <Stack direction="row" gap={1} alignItems="center">
+                        <FileButtons document={document} />
+                        <DeleteDocumentButton document={document} />
+                    </Stack>
+                )}
             </Stack>
+            {phone && (
+                <Box sx={{ mt: 1.75 }}>
+                    <FileActionBar document={document} />
+                </Box>
+            )}
         </Card>
     );
 };
 
+const DeleteDocumentButton = ({ document }: { document: DocumentRecord }) => (
+    <DeleteButton
+        mutationMode="pessimistic"
+        redirect={() => `/producers/${document.producer_id}/show/documents`}
+        confirmTitle="app.documents.delete_title"
+        confirmContent="app.documents.delete_body"
+    />
+);
+
 const DocumentShowContent = () => {
     const record = useRecordContext<DocumentRecord>();
+    const phone = useCompact();
     if (!record) return null;
     return (
         <>
             <DocumentHeader document={record} />
-            <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 3fr) minmax(340px, 2fr)' }, alignItems: 'start' }}>
-                <Card sx={{ p: 1.5 }}>
+            <Box
+                sx={{
+                    display: 'grid',
+                    gap: phone ? 1.5 : 2.5,
+                    gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 3fr) minmax(340px, 2fr)' },
+                    alignItems: 'start',
+                }}
+            >
+                <Card sx={{ p: phone ? 1 : 1.5 }}>
                     <DocumentPreview document={record} />
                 </Card>
-                <Stack gap={2.5}>
+                <Stack gap={phone ? 1.5 : 2.5}>
                     <InlineEditSection title="app.documents.details" icon={<NotesIcon />} view={<DetailsView />} form={<DetailsForm />} />
+                    <DocumentSharingCard document={record} />
                     <DocumentVersionsCard document={record} />
+                    {/* On a phone the delete is out of the way, at the end of the page. */}
+                    {phone && (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', pt: 0.5 }}>
+                            <DeleteDocumentButton document={record} />
+                        </Box>
+                    )}
                 </Stack>
             </Box>
         </>

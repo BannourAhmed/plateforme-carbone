@@ -6,26 +6,25 @@ import {
     Button,
     Checkbox,
     Chip,
-    Collapse,
     InputAdornment,
     MenuItem,
     Stack,
     TextField,
     Tooltip,
     Typography,
-    useMediaQuery,
-    type Theme,
 } from '@mui/material';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import FilterAltOffRoundedIcon from '@mui/icons-material/FilterAltOffRounded';
 import SearchIcon from '@mui/icons-material/Search';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import { useListContext, useTranslate, type RaRecord } from 'react-admin';
+import { BottomSheet } from '../compact/BottomSheet';
+import { useCompact } from '../compact/useCompact';
 import { tint, tokens } from '../theme';
 
 // A list's filters, all in sight above it: a search box and pickers on the
-// first line, toggles on the second with the count and a reset. On a phone the
-// pickers fold away behind a "Filters" button.
+// first line, toggles on the second with the count and a reset. On a phone
+// (src/compact) everything but the search is in a sheet behind "Filtres".
 
 export const asList = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
 
@@ -296,16 +295,13 @@ export const FilterBar = ({
     placeholder,
     fields,
     toggles,
-    folded,
     count,
     action,
     tools,
 }: {
     placeholder: string;
-    /** Pickers next to the search box (folded away on a phone). */
+    /** Pickers next to the search box (in a sheet on a phone, with the chips). */
     fields: ReactNode;
-    /** The columns those pickers filter, for the count on the phone's button. */
-    folded: string[];
     /** Chips on the second line. */
     toggles: ReactNode;
     /** "12 producteurs" */
@@ -316,16 +312,10 @@ export const FilterBar = ({
     tools?: ReactNode;
 }) => {
     const translate = useTranslate();
-    const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
+    const phone = useCompact();
     const { filterValues, setFilters, isPending } = useListContext();
     const [search, setSearch] = useSearchFilter();
-    const [open, setOpen] = useState(false);
     const active = filtersActive(filterValues);
-    const foldedCount = new Set(
-        Object.entries(filterValues)
-            .filter(([key, value]) => folded.includes(key.split('@')[0]) && filtersActive({ [key]: value }))
-            .map(([key]) => key.split('@')[0]),
-    ).size;
 
     const searchBox = (
         <TextField
@@ -368,37 +358,25 @@ export const FilterBar = ({
     );
 
     if (phone) {
+        // Every filter but the search in a sheet: the list starts right under the box.
+        const toggled = new Set(Object.keys(filterValues).filter((key) => key !== 'q' && filtersActive({ [key]: filterValues[key] })).map((key) => key.split('@')[0])).size;
         return (
-            <Stack gap={1.25} sx={{ mb: 2 }}>
-                <Stack direction="row" gap={1} alignItems="center">
-                    {searchBox}
-                    <Button
-                        variant={open ? 'contained' : 'outlined'}
-                        color="inherit"
-                        onClick={() => setOpen((value) => !value)}
-                        aria-expanded={open}
-                        startIcon={
-                            <Badge badgeContent={foldedCount} color="primary">
-                                <TuneRoundedIcon fontSize="small" />
-                            </Badge>
-                        }
-                        sx={{ flexShrink: 0, height: 40, bgcolor: open ? tokens.surface : tokens.paper, borderColor: tokens.border, boxShadow: 'none' }}
-                    >
-                        {translate('app.filters.title')}
-                    </Button>
-                    {action}
-                </Stack>
-                <Collapse in={open} unmountOnExit>
-                    <Stack gap={1.5} sx={{ pt: 0.5 }}>
-                        {fields}
-                    </Stack>
-                </Collapse>
-                <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
+            <PhoneFilterBar
+                searchBox={searchBox}
+                active={toggled}
+                count={count}
+                countHidden={isPending}
+                onReset={() => {
+                    setSearch('');
+                    setFilters({}, undefined);
+                }}
+                action={action}
+            >
+                <Stack gap={1.5}>{fields}</Stack>
+                <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ '& .MuiChip-root': { height: 36, borderRadius: 18 } }}>
                     {toggles}
-                    <Box sx={{ flex: 1 }} />
-                    {summary}
                 </Stack>
-            </Stack>
+            </PhoneFilterBar>
         );
     }
 
@@ -421,6 +399,93 @@ export const FilterBar = ({
                     {summary}
                 </Stack>
             </Stack>
+        </Stack>
+    );
+};
+
+/**
+ * A list's filters on a phone: the search box and a "Filtres" button (with how
+ * many are on), then the count and a reset; the filters themselves are in a
+ * sheet the button opens, so the list starts right under the box.
+ */
+export const PhoneFilterBar = ({
+    searchBox,
+    active,
+    count,
+    countHidden = false,
+    onReset,
+    action,
+    children,
+}: {
+    searchBox: ReactNode;
+    /** How many filters are on (the search aside). */
+    active: number;
+    count: string;
+    countHidden?: boolean;
+    onReset: () => void;
+    action?: ReactNode;
+    children: ReactNode;
+}) => {
+    const translate = useTranslate();
+    const [open, setOpen] = useState(false);
+    return (
+        <Stack gap={0.75} sx={{ mb: 1.5 }}>
+            <Stack direction="row" gap={1} alignItems="center">
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', '& > *': { flex: 1, minWidth: 0 } }}>{searchBox}</Box>
+                <Button
+                    variant="outlined"
+                    color="inherit"
+                    onClick={() => setOpen(true)}
+                    aria-label={translate('app.filters.title')}
+                    startIcon={
+                        <Badge badgeContent={active} color="primary">
+                            <TuneRoundedIcon fontSize="small" />
+                        </Badge>
+                    }
+                    sx={{
+                        flexShrink: 0,
+                        height: 40,
+                        px: 1.5,
+                        bgcolor: active > 0 ? tint(tokens.primary, 8, tokens.paper) : tokens.paper,
+                        borderColor: active > 0 ? tokens.primary : tokens.border,
+                        boxShadow: 'none',
+                    }}
+                >
+                    {translate('app.filters.title')}
+                </Button>
+                {action}
+            </Stack>
+            <Stack direction="row" alignItems="center" gap={1} sx={{ minHeight: 30, px: 0.25 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ visibility: countHidden ? 'hidden' : 'visible', whiteSpace: 'nowrap' }}>
+                    {count}
+                </Typography>
+                <Box sx={{ flex: 1 }} />
+                {active > 0 && (
+                    <Button size="small" onClick={onReset}>
+                        {translate('app.filters.reset')}
+                    </Button>
+                )}
+            </Stack>
+            <BottomSheet
+                open={open}
+                onClose={() => setOpen(false)}
+                title={translate('app.filters.title')}
+                subtitle={countHidden ? undefined : count}
+                actions={
+                    <>
+                        <Button color="inherit" onClick={onReset} disabled={active === 0}>
+                            {translate('app.filters.reset')}
+                        </Button>
+                        <Button variant="contained" onClick={() => setOpen(false)} sx={{ px: 3 }}>
+                            {translate('app.compact.done')}
+                        </Button>
+                    </>
+                }
+            >
+                <Stack gap={2} sx={{ pt: 1.5, '& .MuiTextField-root, & .MuiAutocomplete-root': { width: '100% !important', minWidth: '0 !important', flex: 'none' } }}>
+                    {children}
+                </Stack>
+            </BottomSheet>
         </Stack>
     );
 };

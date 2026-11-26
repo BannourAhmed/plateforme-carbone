@@ -11,7 +11,8 @@ export const FormFooter = ({ saveLabel }: { saveLabel?: string }) => {
         <Box
             sx={{
                 position: 'sticky',
-                bottom: 0,
+                // Above the phone's bottom bar (--app-bottom-nav-h is unset elsewhere).
+                bottom: 'calc(var(--app-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px))',
                 zIndex: 5,
                 mt: 2.5,
                 py: 1.5,

@@ -14,7 +14,7 @@ import {
 } from 'date-fns';
 import { enCA, frCA } from 'date-fns/locale';
 import { dateFnsLocalizer, type DateFormatFunction, type DateRangeFormatFunction, type View } from 'react-big-calendar';
-import { EVENT_TYPE_COLORS, type EventStatus, type EventType } from '../domain';
+import type { EventStatus, EventType, Swatch } from '../domain';
 
 // Localizer ---------------------------------------------------------------------
 
@@ -126,8 +126,8 @@ export const legendKey = (event: CalendarItem) => event.eventType;
  * paper ring so back-to-back cards stay apart. Past, done and cancelled events
  * fade; time off is hatched.
  */
-export const eventStyle = (event: CalendarItem, end: Date, highlighted: string[]) => {
-    const color = EVENT_TYPE_COLORS[event.eventType] ?? EVENT_TYPE_COLORS.other;
+export const eventStyle = (event: CalendarItem, end: Date, highlighted: string[], swatchOf: (code: string) => Swatch) => {
+    const color = swatchOf(event.eventType);
     const faded = end < new Date() || event.status === 'completed' || event.status === 'cancelled';
     const fill = faded ? `color-mix(in srgb, ${color.bg} 55%, var(--cal-paper))` : color.bg;
     const strip = faded ? `color-mix(in srgb, ${color.border} 45%, var(--cal-paper))` : color.border;

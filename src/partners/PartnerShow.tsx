@@ -7,8 +7,6 @@ import {
     DeleteButton,
     Show,
     TabbedShowLayout,
-    TabbedShowLayoutTabs,
-    useCanAccess,
     useGetList,
     useGetMany,
     useLocaleState,
@@ -18,13 +16,17 @@ import {
 } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
 import { countryName } from '../address/countries';
+import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
+import { ShowTabs } from '../compact/SectionTiles';
+import { useCompact } from '../compact/useCompact';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { ToneChip } from '../common/fields';
-import { ENROLLMENT_STATUS_COLORS, PARTNER_TYPE_EMOJI, type EnrollmentStatus, type PartnerType } from '../domain';
-import { ContactIcon, IdentityIcon, LocationIcon, NotesIcon, PartnersIcon, ProducersIcon, ProjectsIcon, TeamIcon } from '../icons';
+import { ENROLLMENT_STATUS_COLORS, type EnrollmentStatus } from '../domain';
+import { ContactIcon, IdentityIcon, LocationIcon, NotesIcon, OverviewIcon, PartnersIcon, ProducersIcon, ProjectsIcon } from '../icons';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { ProjectCard, ProjectGrid, type ProjectRecord } from '../projects/ProjectCard';
+import { PartnerTypeChip, usePartnerTypes } from '../partnerTypes/partnerTypes';
 import { RoleChips, rolesOf } from '../projects/PartnerRoles';
 import { tokens } from '../theme';
 import {
@@ -37,10 +39,11 @@ import {
     websiteHref,
 } from './PartnerForm';
 import { EditablePartnerLogo, type PartnerLike } from './PartnerLogo';
+import { PartnerPortalTab, PortalSummaryCard } from './PartnerPortalTab';
 
 type Partner = PartnerLike & {
     legal_name: string | null;
-    partner_types: PartnerType[];
+    partner_types: string[];
     status: 'active' | 'inactive';
     reference: string | null;
     business_number: string | null;
@@ -57,7 +60,7 @@ type Partner = PartnerLike & {
     notes: string | null;
 };
 
-type Participation = RaRecord & { project_id: string; partner_id: string; roles?: PartnerType[] };
+type Participation = RaRecord & { project_id: string; partner_id: string; roles?: string[] };
 type Enrollment = RaRecord & {
     project_id: string;
     farm_id: string;
@@ -103,11 +106,11 @@ const usePartnerProducers = (projectIds: string[]) => {
 };
 
 const HeroStat = ({ label, value }: { label: string; value: ReactNode }) => (
-    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: tokens.surface, border: `1px solid ${tokens.divider}`, minWidth: 110 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }} component="div">
+    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: tokens.surface, border: `1px solid ${tokens.divider}`, minWidth: 110, [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.875 } }}>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }} component="div" noWrap>
             {label}
         </Typography>
-        <Typography sx={{ fontSize: 21, fontWeight: 800, lineHeight: 1.25 }}>{value}</Typography>
+        <Typography sx={{ fontSize: 21, fontWeight: 800, lineHeight: 1.25, [COMPACT_SEL]: { fontSize: 18 } }}>{value}</Typography>
     </Box>
 );
 
@@ -116,12 +119,14 @@ const PartnerHero = () => {
     const translate = useTranslate();
     const { projectIds } = useParticipations(partner?.id);
     const producers = usePartnerProducers(projectIds);
+    const compact = useCompact();
+    const partnerTypes = usePartnerTypes();
     if (!partner) return null;
     return (
-        <Card sx={{ mb: 2.5, overflow: 'visible' }}>
+        <Card sx={{ mb: compact ? 1.5 : 2.5, overflow: 'visible' }}>
             <Box
                 sx={{
-                    height: 104,
+                    height: compact ? 56 : 104,
                     borderRadius: '14px 14px 0 0',
                     position: 'relative',
                     overflow: 'hidden',
@@ -132,12 +137,17 @@ const PartnerHero = () => {
                     <PartnersIcon size={120} />
                 </Box>
             </Box>
-            <Stack direction={{ xs: 'column', md: 'row' }} gap={{ xs: 1.5, md: 2.5 }} sx={{ px: { xs: 2, md: 3 }, pb: 2.5 }} alignItems={{ md: 'flex-end' }}>
-                <Box sx={{ mt: -7 }}>
-                    <EditablePartnerLogo partner={partner} />
+            <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                gap={{ xs: 1.25, md: 2.5 }}
+                sx={{ px: { xs: 2, md: 3 }, pb: compact ? 2 : 2.5 }}
+                alignItems={{ md: 'flex-end' }}
+            >
+                <Box sx={{ mt: compact ? -5 : -7 }}>
+                    <EditablePartnerLogo partner={partner} size={compact ? 84 : 112} />
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0, pt: { md: 1.5 } }}>
-                    <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.15, wordBreak: 'break-word' }}>
+                    <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.15, wordBreak: 'break-word', [COMPACT_SEL]: { fontSize: 24 } }}>
                         {partner.name}
                     </Typography>
                     {partner.legal_name && partner.legal_name !== partner.name && (
@@ -150,8 +160,8 @@ const PartnerHero = () => {
                             color={partner.status === 'active' ? '#1baf7a' : '#868d96'}
                             label={translate(`app.partner_status.${partner.status}`)}
                         />
-                        {partner.partner_types.map((type) => (
-                            <Chip key={type} size="small" variant="outlined" label={`${PARTNER_TYPE_EMOJI[type]} ${translate(`app.partner_type.${type}`)}`} />
+                        {partnerTypes.order(partner.partner_types).map((code) => (
+                            <PartnerTypeChip key={code} type={partnerTypes.view(code)} />
                         ))}
                         {(partner.city || partner.region) && (
                             <Chip size="small" variant="outlined" label={`📍 ${[partner.city, partner.region].filter(Boolean).join(', ')}`} />
@@ -179,7 +189,7 @@ const PartnerHero = () => {
                         )}
                     </Stack>
                 </Box>
-                <Stack direction="row" gap={1} flexWrap="wrap">
+                <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
                     <HeroStat label={translate('app.tabs.projects')} value={projectIds.length} />
                     <HeroStat label={translate('app.tabs.producers')} value={producers.length} />
                 </Stack>
@@ -190,16 +200,14 @@ const PartnerHero = () => {
 
 const IdentityView = () => {
     const partner = useRecordContext<Partner>();
-    const translate = useTranslate();
+    const partnerTypes = usePartnerTypes();
     if (!partner) return null;
     return (
         <InfoGrid>
             <Info label="resources.partners.fields.name">{partner.name}</Info>
             <Info label="resources.partners.fields.legal_name">{partner.legal_name}</Info>
             <Info label="resources.partners.fields.partner_types" full>
-                {partner.partner_types.length > 0
-                    ? partner.partner_types.map((type) => translate(`app.partner_type.${type}`)).join(' · ')
-                    : null}
+                {partnerTypes.names(partner.partner_types) || null}
             </Info>
             <Info label="resources.partners.fields.reference">{partner.reference}</Info>
             <Info label="resources.partners.fields.business_number">{partner.business_number}</Info>
@@ -294,39 +302,6 @@ const TextView = ({ source }: { source: 'description' | 'notes' }) => {
     );
 };
 
-/** The people of this partner who have access (partner users), for those who manage users. */
-const PartnerUsersCard = () => {
-    const partner = useRecordContext<Partner>();
-    const translate = useTranslate();
-    const { canAccess } = useCanAccess({ resource: 'memberships', action: 'list' });
-    const { data: members = [] } = useGetList<RaRecord & { status: string; profile: { full_name: string | null; email: string } | null }>(
-        'memberships',
-        { filter: { partner_id: partner?.id }, pagination: { page: 1, perPage: 100 }, sort: { field: 'created_at', order: 'ASC' } },
-        { enabled: Boolean(partner) && canAccess },
-    );
-    if (!partner || !canAccess) return null;
-    return (
-        <SectionCard title="app.partners.users" icon={<TeamIcon />} subtitle={translate('app.partners.users_hint')}>
-            {members.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                    {translate('app.partners.no_users')}
-                </Typography>
-            ) : (
-                <Stack gap={0.75}>
-                    {members.map((member) => (
-                        <Stack key={member.id} direction="row" gap={1} alignItems="center">
-                            <Typography variant="body2" sx={{ fontWeight: 700, flex: 1, minWidth: 0 }} noWrap>
-                                {member.profile?.full_name || member.profile?.email}
-                            </Typography>
-                            {member.status !== 'active' && <Chip size="small" label={translate(`app.member_status.${member.status}`)} />}
-                        </Stack>
-                    ))}
-                </Stack>
-            )}
-        </SectionCard>
-    );
-};
-
 const PartnerProfile = () => {
     const partner = useRecordContext<Partner>();
     if (!partner) return null;
@@ -335,15 +310,15 @@ const PartnerProfile = () => {
             <Stack gap={2.5}>
                 <InlineEditSection title="app.sections.identity" icon={<PartnersIcon />} view={<IdentityView />} form={<PartnerIdentityInputs />} />
                 <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start' }}>
-                    <InlineEditSection title="app.partners.contact" icon={<IdentityIcon />} view={<ContactPersonView />} form={<PartnerContactPersonInputs />} />
-                    <InlineEditSection title="app.sections.contact" icon={<ContactIcon />} view={<CoordinatesView />} form={<PartnerCoordinatesInputs />} />
+                    <InlineEditSection title="app.partners.contact" icon={<IdentityIcon />} view={<ContactPersonView />} form={<PartnerContactPersonInputs />} fields={['contact_name', 'contact_title', 'contact_email', 'contact_phone']} />
+                    <InlineEditSection title="app.sections.contact" icon={<ContactIcon />} view={<CoordinatesView />} form={<PartnerCoordinatesInputs />} fields={['website', 'email', 'phone']} />
                 </Box>
-                <InlineEditSection title="app.sections.address" icon={<LocationIcon />} view={<AddressView />} form={<PartnerAddressInputs />} />
-                <InlineEditSection title="app.partners.about" icon={<NotesIcon />} view={<TextView source="description" />} form={<PartnerAboutInputs />} />
-                <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<TextView source="notes" />} form={<PartnerNotesInputs />} />
+                <InlineEditSection title="app.sections.address" icon={<LocationIcon />} view={<AddressView />} form={<PartnerAddressInputs />} fields={['address_line1', 'city', 'postal_code', 'region']} />
+                <InlineEditSection title="app.partners.about" icon={<NotesIcon />} view={<TextView source="description" />} form={<PartnerAboutInputs />} fields={['description']} />
+                <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<TextView source="notes" />} form={<PartnerNotesInputs />} fields={['notes']} />
             </Stack>
             <Stack gap={2.5}>
-                <PartnerUsersCard />
+                <PortalSummaryCard />
                 <DeleteButton
                     mutationMode="pessimistic"
                     redirect="list"
@@ -445,7 +420,7 @@ const PartnerProducers = () => {
 export const PartnerShow = () => (
     <Show title={<PartnerTitle />} actions={false} component="div">
         <PartnerHero />
-        <TabbedShowLayout tabs={<TabbedShowLayoutTabs variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile />} sx={{ p: 0 }} spacing={0}>
+        <TabbedShowLayout tabs={<ShowTabs />} sx={{ p: 0 }} spacing={0}>
             <TabbedShowLayout.Tab label="app.tabs.profile" icon={<PartnersIcon size={20} />} iconPosition="start">
                 <PartnerProfile />
             </TabbedShowLayout.Tab>
@@ -454,6 +429,9 @@ export const PartnerShow = () => (
             </TabbedShowLayout.Tab>
             <TabbedShowLayout.Tab label="app.tabs.producers" path="producers" icon={<ProducersIcon size={20} />} iconPosition="start">
                 <PartnerProducers />
+            </TabbedShowLayout.Tab>
+            <TabbedShowLayout.Tab label="app.partners.portal_tab" path="portal" icon={<OverviewIcon size={20} />} iconPosition="start">
+                <PartnerPortalTab />
             </TabbedShowLayout.Tab>
         </TabbedShowLayout>
     </Show>

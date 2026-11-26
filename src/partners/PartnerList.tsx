@@ -2,14 +2,14 @@ import { Box, Button, Card, CardActionArea, Chip, Stack, Typography } from '@mui
 import { CreateButton, List, useCanAccess, useListContext, useTranslate } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
 import { filtersActive, NoMatch } from '../common/FilterBar';
-import { PARTNER_TYPE_EMOJI, type PartnerType } from '../domain';
 import { PartnersIcon } from '../icons';
+import { PartnerTypeChips } from '../partnerTypes/partnerTypes';
 import { tokens } from '../theme';
 import { PartnerFilterBar } from './PartnerFilters';
 import { PartnerLogo, type PartnerLike } from './PartnerLogo';
 
 type PartnerRow = PartnerLike & {
-    partner_types: PartnerType[];
+    partner_types: string[];
     status: 'active' | 'inactive';
     city: string | null;
     region: string | null;
@@ -72,11 +72,9 @@ const PartnerCards = () => {
                                     </Typography>
                                 </Box>
                             </Stack>
-                            <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 1.5, mb: 1.5, minHeight: 24 }}>
-                                {partner.partner_types.map((type) => (
-                                    <Chip key={type} size="small" variant="outlined" label={`${PARTNER_TYPE_EMOJI[type]} ${translate(`app.partner_type.${type}`)}`} />
-                                ))}
-                            </Stack>
+                            <Box sx={{ mt: 1.5, mb: 1.5, minHeight: 24 }}>
+                                <PartnerTypeChips codes={partner.partner_types} />
+                            </Box>
                             <Stack direction="row" gap={1} alignItems="center" sx={{ mt: 'auto', pt: 1.25, borderTop: `1px solid ${tokens.divider}` }}>
                                 <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                     {translate('app.partners.projects_count', { smart_count: projects })}

@@ -4,6 +4,7 @@ import { useLocaleState, useTranslate, type RaRecord } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
 import { Bubbles, partnerBubbles, producerBubbles } from '../common/Bubbles';
 import { ToneChip } from '../common/fields';
+import { FillGrid } from '../common/FillGrid';
 import { PROJECT_STATUS_COLORS, type EnrollmentStatus, type ProjectStatus } from '../domain';
 import { ProjectsIcon } from '../icons';
 import { formatCalendarDate, periodKey } from '../lib/format';
@@ -117,6 +118,5 @@ export const ProjectCard = ({ project, extra }: { project: ProjectRecord; extra?
     );
 };
 
-export const ProjectGrid = ({ children }: { children: ReactNode }) => (
-    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))' }}>{children}</Box>
-);
+/** Project cards side by side, filling their rows: three take the whole width, never a slot left for a fourth. */
+export const ProjectGrid = ({ children }: { children: ReactNode }) => <FillGrid min={340}>{children}</FillGrid>;

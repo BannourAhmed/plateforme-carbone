@@ -24,11 +24,21 @@ language sql immutable as $$
     select test.id('org_a')::text || '/producers/' || test.id('p1')::text || '/' || test.id('d1')::text || '/' || p_file
 $$;
 
+-- A password-and-code (aal2) token of a live session, as the second-factor rule
+-- (20261126120000) requires: the session row is the user's own id.
 create function test.become(p_user uuid) returns void
-language plpgsql as $$
+language plpgsql security definer as $$
 begin
-    perform set_config('request.jwt.claims',
-        json_build_object('sub', p_user, 'role', 'authenticated', 'email', 'tester@example.com')::text, true);
+    if exists (select 1 from auth.users u where u.id = p_user) then
+        insert into auth.sessions (id, user_id, created_at) values (p_user, p_user, now())
+        on conflict (id) do nothing;
+    end if;
+    perform set_config(
+        'request.jwt.claims',
+        json_build_object('sub', p_user, 'role', 'authenticated', 'email', 'tester@example.com',
+                          'aal', 'aal2', 'session_id', p_user)::text,
+        true
+    );
 end
 $$;
 

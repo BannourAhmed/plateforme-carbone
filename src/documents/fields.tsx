@@ -12,15 +12,14 @@ import {
     Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import DescriptionIcon from '@mui/icons-material/Description';
 import DownloadIcon from '@mui/icons-material/Download';
-import ImageIcon from '@mui/icons-material/Image';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
-import TableChartIcon from '@mui/icons-material/TableChart';
 import { useLocaleState, useNotify, useRecordContext, useTranslate, type RaRecord } from 'react-admin';
+import { useCompact } from '../compact/useCompact';
 import type { FileKind } from '../domain';
 import { formatBytes } from '../lib/format';
+import { ShareIconButton } from './FileActions';
+import { FILE_KIND_COLORS, FileKindIcon } from './fileKinds';
 import { openFile, useSignedUrl } from './storage';
 
 export type DocumentRecord = RaRecord & {
@@ -44,6 +43,8 @@ export type DocumentRecord = RaRecord & {
     version_number: number;
     created_by: string | null;
     created_at: string;
+    /** The partners it is shared with (embedded by the data provider). */
+    shares?: { partner_id: string }[];
 };
 
 /** Categories filed under one year of the follow-up (a practice's proof, a GHG report). */
@@ -51,30 +52,14 @@ export const YEARLY_CATEGORIES = new Set(['proof', 'ghg_report']);
 
 type FieldProps = { source?: string; label?: string };
 
-const KIND_ICONS = {
-    image: ImageIcon,
-    pdf: PictureAsPdfIcon,
-    spreadsheet: TableChartIcon,
-    other: DescriptionIcon,
-};
+// The colours and icons of the kinds of file live apart (fileKinds.tsx), so FileActions can use them without a cycle.
+export { FILE_KIND_COLORS, FileKindIcon };
 
-/** One colour per kind of file, the same everywhere. */
-export const FILE_KIND_COLORS: Record<FileKind, string> = {
-    image: '#c77a12',
-    pdf: '#c2413b',
-    spreadsheet: '#2f8f4e',
-    other: '#6a55c8',
-};
-
-export const FileKindIcon = ({ kind, size = 24 }: { kind: FileKind; size?: number }) => {
-    const Icon = KIND_ICONS[kind] ?? DescriptionIcon;
-    return <Icon sx={{ color: FILE_KIND_COLORS[kind] ?? FILE_KIND_COLORS.other, fontSize: size }} />;
-};
-
-/** Open in a new tab, or download under the original name. */
-export const FileButtons = ({ document }: { document: DocumentRecord }) => {
+/** Open in a new tab, or download under the original name; on a phone, share too. */
+export const FileButtons = ({ document, color }: { document: DocumentRecord; color?: string }) => {
     const translate = useTranslate();
     const notify = useNotify();
+    const phone = useCompact();
     const run = (event: MouseEvent, download: boolean) => {
         event.stopPropagation();
         openFile(document.file_path, document.file_name, download).catch(() =>
@@ -84,15 +69,16 @@ export const FileButtons = ({ document }: { document: DocumentRecord }) => {
     return (
         <Stack direction="row" gap={0.5}>
             <Tooltip title={translate('app.documents.open')}>
-                <IconButton size="small" onClick={(event) => run(event, false)}>
+                <IconButton size="small" onClick={(event) => run(event, false)} aria-label={translate('app.documents.open')} sx={{ color }}>
                     <OpenInNewIcon fontSize="small" />
                 </IconButton>
             </Tooltip>
             <Tooltip title={translate('app.documents.download')}>
-                <IconButton size="small" onClick={(event) => run(event, true)}>
+                <IconButton size="small" onClick={(event) => run(event, true)} aria-label={translate('app.documents.download')} sx={{ color }}>
                     <DownloadIcon fontSize="small" />
                 </IconButton>
             </Tooltip>
+            {phone && <ShareIconButton document={document} color={color} />}
         </Stack>
     );
 };

@@ -36,9 +36,11 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
-import { Col, Faint, HeadLabel, TableFrame } from '../common/DataTable';
+import { Col, Faint, HeadLabel, PhoneGroup, PhoneList, PhoneRow, TableFrame } from '../common/DataTable';
+import { useCompact } from '../compact/useCompact';
 import { SectionCard } from '../common/SectionCard';
-import { PRODUCTION_EMOJI, TRANSFER_REASON_EMOJI, type PartnerType } from '../domain';
+import { PRODUCTION_EMOJI, TRANSFER_REASON_EMOJI } from '../domain';
+import { usePartnerTypes } from '../partnerTypes/partnerTypes';
 import { FarmsIcon, PartnersIcon } from '../icons';
 import { formatCalendarDate } from '../lib/format';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
@@ -54,8 +56,8 @@ import { FarmPicker, PartnerPicker, type FarmPick, type PartnerPick } from './Pr
 type PartnerRow = RaRecord & {
     project_id: string;
     partner_id: string;
-    roles?: PartnerType[];
-    partner: (PartnerLike & { partner_types: PartnerType[]; city: string | null; status: string }) | null;
+    roles?: string[];
+    partner: (PartnerLike & { partner_types: string[]; city: string | null; status: string }) | null;
 };
 
 const useFailed = () => {
@@ -143,7 +145,7 @@ const MembersActions = ({ source, label, onClose }: { source: string; label: str
 
 /** A partner, as the first cell of its line: its logo, its name (a link to its page) and what it is. */
 const PartnerCell = ({ row }: { row: PartnerRow }) => {
-    const translate = useTranslate();
+    const partnerTypes = usePartnerTypes();
     return (
         <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
             {row.partner && <PartnerLogo partner={row.partner} size={32} />}
@@ -152,7 +154,7 @@ const PartnerCell = ({ row }: { row: PartnerRow }) => {
                     {row.partner?.name}
                 </Box>
                 <Box sx={secondLine}>
-                    {(row.partner?.partner_types ?? []).map((type) => translate(`app.partner_type.${type}`)).join(' · ') || row.partner?.city || ''}
+                    {partnerTypes.names(row.partner?.partner_types) || row.partner?.city || ''}
                 </Box>
             </Box>
         </Stack>
@@ -178,11 +180,49 @@ export const ProjectPartnersPanel = () => {
         { filter: { project_id: project?.id }, pagination: { page: 1, perPage: 200 }, sort: { field: 'created_at', order: 'ASC' } },
         { enabled: Boolean(project) },
     );
+    const phone = useCompact();
     if (!project) return null;
     const editable = canAccess === true;
     const changed = () => {
         refetch();
         refresh();
+    };
+    // Done (while its roles are being changed), else change the roles or remove the partner.
+    const rowActions = (row: PartnerRow, editing: boolean) => {
+        const name = row.partner?.name ?? '';
+        return editing ? (
+            <Button
+                size="small"
+                variant="outlined"
+                onClick={() => {
+                    setEditingId(null);
+                    changed();
+                }}
+            >
+                {translate('app.projects.roles_done')}
+            </Button>
+        ) : (
+            <>
+                <Tooltip title={translate('app.projects.edit_roles')}>
+                    <IconButton size="small" aria-label={`${translate('app.projects.edit_roles')} · ${name}`} onClick={() => setEditingId(row.id)} sx={{ color: 'text.secondary' }}>
+                        <EditOutlinedIcon fontSize="small" />
+                    </IconButton>
+                </Tooltip>
+                <Tooltip title={translate('app.projects.remove')}>
+                    <IconButton
+                        size="small"
+                        aria-label={`${translate('app.projects.remove')} · ${name}`}
+                        onClick={() => {
+                            if (!window.confirm(translate('app.projects.confirm_remove_partner', { name }))) return;
+                            remove('project_partners', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
+                        }}
+                        sx={{ color: 'text.secondary' }}
+                    >
+                        <CloseIcon fontSize="small" />
+                    </IconButton>
+                </Tooltip>
+            </>
+        );
     };
 
     return (
@@ -197,91 +237,70 @@ export const ProjectPartnersPanel = () => {
                 ) : null
             }
         >
-            <TableFrame minWidth={520}>
-                <colgroup>
-                    <Col />
-                    <Col width="55%" />
-                    {editable && <Col width={104} />}
-                </colgroup>
-                <TableHead>
-                    <TableRow>
-                        <TableCell className="pinned">
-                            <HeadLabel label={translate('resources.project_partners.fields.partner_id')} />
-                        </TableCell>
-                        <TableCell>
-                            <HeadLabel label={translate('app.projects.roles')} />
-                        </TableCell>
-                        {editable && <TableCell />}
-                    </TableRow>
-                </TableHead>
-                <TableBody>
+            {phone ? (
+                <PhoneList>
                     {rows.map((row) => {
                         const editing = editable && editingId === row.id;
-                        const name = row.partner?.name ?? '';
                         return (
-                            <TableRow key={row.id} sx={{ bgcolor: editing ? tokens.surface : 'background.paper', verticalAlign: editing ? 'top' : 'middle' }}>
-                                <TableCell className="pinned">
-                                    <PartnerCell row={row} />
-                                </TableCell>
-                                <TableCell>{editing ? <SavedRolePicker row={row} /> : <RoleChips roles={rolesOf(row)} />}</TableCell>
-                                {editable && (
-                                    <TableCell sx={{ px: '6px !important', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                        {editing ? (
-                                            <Button
-                                                size="small"
-                                                variant="outlined"
-                                                onClick={() => {
-                                                    setEditingId(null);
-                                                    changed();
-                                                }}
-                                            >
-                                                {translate('app.projects.roles_done')}
-                                            </Button>
-                                        ) : (
-                                            <>
-                                                <Tooltip title={translate('app.projects.edit_roles')}>
-                                                    <IconButton
-                                                        size="small"
-                                                        aria-label={`${translate('app.projects.edit_roles')} · ${name}`}
-                                                        onClick={() => setEditingId(row.id)}
-                                                        sx={{ color: 'text.secondary' }}
-                                                    >
-                                                        <EditOutlinedIcon fontSize="small" />
-                                                    </IconButton>
-                                                </Tooltip>
-                                                <Tooltip title={translate('app.projects.remove')}>
-                                                    <IconButton
-                                                        size="small"
-                                                        aria-label={`${translate('app.projects.remove')} · ${name}`}
-                                                        onClick={() => {
-                                                            if (!window.confirm(translate('app.projects.confirm_remove_partner', { name }))) return;
-                                                            remove(
-                                                                'project_partners',
-                                                                { id: row.id, previousData: row },
-                                                                { mutationMode: 'pessimistic', onSuccess: changed, onError: failed },
-                                                            );
-                                                        }}
-                                                        sx={{ color: 'text.secondary' }}
-                                                    >
-                                                        <CloseIcon fontSize="small" />
-                                                    </IconButton>
-                                                </Tooltip>
-                                            </>
-                                        )}
-                                    </TableCell>
-                                )}
-                            </TableRow>
+                            <PhoneRow
+                                key={row.id}
+                                main={<PartnerCell row={row} />}
+                                details={editing ? <Box sx={{ width: '100%' }}><SavedRolePicker row={row} /></Box> : <RoleChips roles={rolesOf(row)} />}
+                                end={editable ? rowActions(row, editing) : undefined}
+                            />
                         );
                     })}
                     {rows.length === 0 && (
-                        <TableRow>
-                            <TableCell colSpan={editable ? 3 : 2} sx={{ textAlign: 'center' }}>
-                                <Faint />
-                            </TableCell>
-                        </TableRow>
+                        <Box sx={{ p: 2, textAlign: 'center' }}>
+                            <Faint />
+                        </Box>
                     )}
-                </TableBody>
-            </TableFrame>
+                </PhoneList>
+            ) : (
+                <TableFrame minWidth={520}>
+                    <colgroup>
+                        <Col />
+                        <Col width="55%" />
+                        {editable && <Col width={104} />}
+                    </colgroup>
+                    <TableHead>
+                        <TableRow>
+                            <TableCell className="pinned">
+                                <HeadLabel label={translate('resources.project_partners.fields.partner_id')} />
+                            </TableCell>
+                            <TableCell>
+                                <HeadLabel label={translate('app.projects.roles')} />
+                            </TableCell>
+                            {editable && <TableCell />}
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {rows.map((row) => {
+                            const editing = editable && editingId === row.id;
+                            return (
+                                <TableRow key={row.id} sx={{ bgcolor: editing ? tokens.surface : 'background.paper', verticalAlign: editing ? 'top' : 'middle' }}>
+                                    <TableCell className="pinned">
+                                        <PartnerCell row={row} />
+                                    </TableCell>
+                                    <TableCell>{editing ? <SavedRolePicker row={row} /> : <RoleChips roles={rolesOf(row)} />}</TableCell>
+                                    {editable && (
+                                        <TableCell sx={{ px: '6px !important', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                            {rowActions(row, editing)}
+                                        </TableCell>
+                                    )}
+                                </TableRow>
+                            );
+                        })}
+                        {rows.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={editable ? 3 : 2} sx={{ textAlign: 'center' }}>
+                                    <Faint />
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </TableFrame>
+            )}
             {adding && (
                 <AddPartnerDialog
                     project={project}
@@ -412,6 +431,7 @@ export const ProjectFarmsPanel = () => {
     const [adding, setAdding] = useState(false);
     const [remove] = useDelete();
     const { canAccess } = useCanAccess({ resource: 'project_farms', action: 'edit' });
+    const phone = useCompact();
     const { data: rows = [], refetch } = useGetList<FarmEnrollment>(
         'project_farms',
         { filter: { project_id: project?.id }, pagination: { page: 1, perPage: 1000 }, sort: { field: 'created_at', order: 'ASC' } },
@@ -423,6 +443,21 @@ export const ProjectFarmsPanel = () => {
         refetch();
         refresh();
     };
+    const removeFarm = (row: FarmEnrollment) => (
+        <Tooltip title={translate('app.projects.remove')}>
+            <IconButton
+                size="small"
+                aria-label={`${translate('app.projects.remove')} · ${row.farm?.name ?? ''}`}
+                onClick={() => {
+                    if (!window.confirm(translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' }))) return;
+                    remove('project_farms', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
+                }}
+                sx={{ color: 'text.secondary' }}
+            >
+                <CloseIcon fontSize="small" />
+            </IconButton>
+        </Tooltip>
+    );
     const groups = [...rows.reduce((map, row) => map.set(row.producer_id, [...(map.get(row.producer_id) ?? []), row]), new Map<string, FarmEnrollment[]>()).values()]
         .map((farms) => ({ producer: farms[0].producer, producerId: farms[0].producer_id, farms: [...farms].sort((a, b) => (a.farm?.name ?? '').localeCompare(b.farm?.name ?? '')) }))
         .sort((a, b) => (a.producer?.display_name ?? '').localeCompare(b.producer?.display_name ?? ''));
@@ -440,97 +475,125 @@ export const ProjectFarmsPanel = () => {
                 ) : null
             }
         >
-            <TableFrame minWidth={560}>
-                <colgroup>
-                    <Col />
-                    <Col width={{ xs: 150, xl: 170 }} />
-                    <Col width={{ xs: 150, xl: 170 }} />
-                    <Col width={48} />
-                </colgroup>
-                <TableHead>
-                    <TableRow>
-                        <TableCell className="pinned">
-                            <HeadLabel label={translate('resources.project_farms.fields.farm_id')} />
-                        </TableCell>
-                        <TableCell>
-                            <HeadLabel label={translate('resources.project_farms.fields.enrolled_on')} />
-                        </TableCell>
-                        <TableCell>
-                            <HeadLabel label={translate('resources.project_farms.fields.status')} />
-                        </TableCell>
-                        <TableCell />
-                    </TableRow>
-                </TableHead>
-                <TableBody>
+            {phone ? (
+                <PhoneList>
                     {groups.map(({ producer, producerId, farms }) => (
                         <Fragment key={producerId}>
-                            <TableRow sx={{ bgcolor: tint(tokens.primary, 5, tokens.paper) }}>
-                                <TableCell colSpan={3} className="pinned">
-                                    <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
-                                        {producer && <ProducerAvatar producer={producer as never} size={26} />}
-                                        <Box sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                            <Box component="span" sx={{ fontWeight: 700, fontSize: 14.5 }}>
-                                                {producer?.display_name}
-                                            </Box>
-                                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400, fontSize: 13, ml: 1 }}>
-                                                {translate('app.projects.farm_count', { smart_count: farms.length })}
-                                            </Box>
-                                        </Box>
-                                    </Stack>
-                                </TableCell>
-                                <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
-                                    <Tooltip title={translate('app.projects.open_producer')} disableInteractive>
-                                        <IconButton
-                                            size="small"
-                                            component={Link}
-                                            to={`/producers/${producerId}/show/projects`}
-                                            aria-label={`${translate('app.projects.open_producer')} ${producer?.display_name ?? ''}`.trim()}
-                                            sx={{ color: 'text.secondary' }}
-                                        >
-                                            <ArrowForwardRoundedIcon fontSize="small" />
-                                        </IconButton>
-                                    </Tooltip>
-                                </TableCell>
-                            </TableRow>
+                            <PhoneGroup
+                                start={producer ? <ProducerAvatar producer={producer as never} size={28} /> : undefined}
+                                title={producer?.display_name}
+                                subtitle={translate('app.projects.farm_count', { smart_count: farms.length })}
+                                end={
+                                    <IconButton
+                                        size="small"
+                                        component={Link}
+                                        to={`/producers/${producerId}/show/projects`}
+                                        aria-label={`${translate('app.projects.open_producer')} ${producer?.display_name ?? ''}`.trim()}
+                                        sx={{ color: 'text.secondary' }}
+                                    >
+                                        <ArrowForwardRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                }
+                            />
                             {farms.map((row) => (
-                                <TableRow key={row.id} sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: tokens.surface } }}>
-                                    <TableCell className="pinned" sx={{ pl: '22px !important' }}>
-                                        <FarmCell row={row} />
-                                    </TableCell>
-                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.enrolled_on ? formatCalendarDate(row.enrolled_on, locale) : <Faint />}</TableCell>
-                                    <TableCell sx={{ fontSize: '13.5px !important' }}>
-                                        <EnrollmentStatusCell row={row} name={row.farm?.name ?? ''} editable={editable} onChanged={changed} />
-                                    </TableCell>
-                                    <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
-                                        {editable && (
-                                            <Tooltip title={translate('app.projects.remove')}>
-                                                <IconButton
-                                                    size="small"
-                                                    aria-label={`${translate('app.projects.remove')} · ${row.farm?.name ?? ''}`}
-                                                    onClick={() => {
-                                                        if (!window.confirm(translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' }))) return;
-                                                        remove('project_farms', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
-                                                    }}
-                                                    sx={{ color: 'text.secondary' }}
-                                                >
-                                                    <CloseIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        )}
-                                    </TableCell>
-                                </TableRow>
+                                <PhoneRow
+                                    key={row.id}
+                                    indent
+                                    main={<FarmCell row={row} />}
+                                    details={
+                                        <>
+                                            <EnrollmentStatusCell row={row} name={row.farm?.name ?? ''} editable={editable} onChanged={changed} />
+                                            {row.enrolled_on && <span>{translate('app.projects.enrolled_on', { date: formatCalendarDate(row.enrolled_on, locale) })}</span>}
+                                        </>
+                                    }
+                                    end={editable ? removeFarm(row) : undefined}
+                                />
                             ))}
                         </Fragment>
                     ))}
                     {rows.length === 0 && (
-                        <TableRow>
-                            <TableCell colSpan={4} sx={{ textAlign: 'center' }}>
-                                <Faint />
-                            </TableCell>
-                        </TableRow>
+                        <Box sx={{ p: 2, textAlign: 'center' }}>
+                            <Faint />
+                        </Box>
                     )}
-                </TableBody>
-            </TableFrame>
+                </PhoneList>
+            ) : (
+                <TableFrame minWidth={560}>
+                    <colgroup>
+                        <Col />
+                        <Col width={{ xs: 150, xl: 170 }} />
+                        <Col width={{ xs: 150, xl: 170 }} />
+                        <Col width={48} />
+                    </colgroup>
+                    <TableHead>
+                        <TableRow>
+                            <TableCell className="pinned">
+                                <HeadLabel label={translate('resources.project_farms.fields.farm_id')} />
+                            </TableCell>
+                            <TableCell>
+                                <HeadLabel label={translate('resources.project_farms.fields.enrolled_on')} />
+                            </TableCell>
+                            <TableCell>
+                                <HeadLabel label={translate('resources.project_farms.fields.status')} />
+                            </TableCell>
+                            <TableCell />
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {groups.map(({ producer, producerId, farms }) => (
+                            <Fragment key={producerId}>
+                                <TableRow sx={{ bgcolor: tint(tokens.primary, 5, tokens.paper) }}>
+                                    <TableCell colSpan={3} className="pinned">
+                                        <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
+                                            {producer && <ProducerAvatar producer={producer as never} size={26} />}
+                                            <Box sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                <Box component="span" sx={{ fontWeight: 700, fontSize: 14.5 }}>
+                                                    {producer?.display_name}
+                                                </Box>
+                                                <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400, fontSize: 13, ml: 1 }}>
+                                                    {translate('app.projects.farm_count', { smart_count: farms.length })}
+                                                </Box>
+                                            </Box>
+                                        </Stack>
+                                    </TableCell>
+                                    <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>
+                                        <Tooltip title={translate('app.projects.open_producer')} disableInteractive>
+                                            <IconButton
+                                                size="small"
+                                                component={Link}
+                                                to={`/producers/${producerId}/show/projects`}
+                                                aria-label={`${translate('app.projects.open_producer')} ${producer?.display_name ?? ''}`.trim()}
+                                                sx={{ color: 'text.secondary' }}
+                                            >
+                                                <ArrowForwardRoundedIcon fontSize="small" />
+                                            </IconButton>
+                                        </Tooltip>
+                                    </TableCell>
+                                </TableRow>
+                                {farms.map((row) => (
+                                    <TableRow key={row.id} sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: tokens.surface } }}>
+                                        <TableCell className="pinned" sx={{ pl: '22px !important' }}>
+                                            <FarmCell row={row} />
+                                        </TableCell>
+                                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.enrolled_on ? formatCalendarDate(row.enrolled_on, locale) : <Faint />}</TableCell>
+                                        <TableCell sx={{ fontSize: '13.5px !important' }}>
+                                            <EnrollmentStatusCell row={row} name={row.farm?.name ?? ''} editable={editable} onChanged={changed} />
+                                        </TableCell>
+                                        <TableCell sx={{ px: '4px !important', textAlign: 'center' }}>{editable && removeFarm(row)}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </Fragment>
+                        ))}
+                        {rows.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={4} sx={{ textAlign: 'center' }}>
+                                    <Faint />
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </TableFrame>
+            )}
             {adding && (
                 <AddFarmsDialog
                     project={project}

@@ -12,6 +12,7 @@ import {
     Typography,
 } from '@mui/material';
 import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useGetList, useLocaleState, useNotify, useTranslate, useUpdate, type RaRecord } from 'react-admin';
 import { formatDateTime, timeAgo } from '../lib/format';
@@ -19,7 +20,7 @@ import { callRpc } from '../providers/dataProvider';
 import { tokens } from '../theme';
 
 type Notification = RaRecord & {
-    kind: 'assigned_producer' | 'event_invitation' | 'document_added' | 'welcome';
+    kind: 'assigned_producer' | 'event_invitation' | 'document_added' | 'welcome' | 'document_shared' | 'project_joined';
     data: Record<string, string | null>;
     link: string | null;
     read_at: string | null;
@@ -31,6 +32,8 @@ const KIND_EMOJI: Record<Notification['kind'], string> = {
     event_invitation: '📅',
     document_added: '📄',
     welcome: '🌱',
+    document_shared: '📎',
+    project_joined: '🚩',
 };
 
 const POLL_MS = 60_000;
@@ -45,7 +48,7 @@ const NotificationText = ({ notification }: { notification: Notification }) => {
     return (
         <>
             <Typography variant="body2" sx={{ lineHeight: 1.4 }}>
-                {translate(`app.notifications.kind.${notification.kind}`, { ...data, by })}
+                {translate(`app.notifications.kind.${notification.kind}`, { ...data, by, smart_count: Number(data.count ?? 1) })}
             </Typography>
             {detail && (
                 <Typography variant="caption" color="text.secondary" component="p">
@@ -64,6 +67,7 @@ export const NotificationsBell = () => {
     const [locale] = useLocaleState();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [update] = useUpdate();
+    const queryClient = useQueryClient();
 
     const { data: latest = [], refetch: refetchLatest } = useGetList<Notification>(
         'notifications',
@@ -91,6 +95,10 @@ export const NotificationsBell = () => {
     const open = (notification: Notification) => {
         if (!notification.read_at) markRead(notification);
         setAnchor(null);
+        // A partner user's portal is read in one call: reload it, the new document or project is in it now.
+        if (['document_shared', 'project_joined', 'event_invitation'].includes(notification.kind)) {
+            queryClient.invalidateQueries({ queryKey: ['partner_portal'] });
+        }
         if (notification.link) navigate(notification.link);
     };
 

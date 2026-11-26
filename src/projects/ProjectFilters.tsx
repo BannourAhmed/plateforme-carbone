@@ -2,7 +2,8 @@ import { useMemo, type ReactNode } from 'react';
 import { MenuItem, TextField } from '@mui/material';
 import { useGetList, useListContext, useLocaleState, useTranslate, type RaRecord } from 'react-admin';
 import { FilterBar, MultiPicker, ToggleChips } from '../common/FilterBar';
-import { PROJECT_STATUS_COLORS, PROJECT_STATUSES, type PartnerType } from '../domain';
+import { PROJECT_STATUS_COLORS, PROJECT_STATUSES } from '../domain';
+import { usePartnerTypes } from '../partnerTypes/partnerTypes';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 
@@ -10,7 +11,7 @@ import { ProducerAvatar } from '../producers/ProducerAvatar';
 // project runs in. Partners and producers (through their farms) are matched
 // through the projects' own lists (see LINKED_FILTERS in the data provider).
 
-type PartnerOption = PartnerLike & { partner_types: PartnerType[]; city: string | null };
+type PartnerOption = PartnerLike & { partner_types: string[]; city: string | null };
 type ProducerOption = RaRecord & { organization_id: string; display_name: string; avatar_path: string | null; city: string | null };
 type ProjectDates = { id: string; start_date: string | null; end_date: string | null };
 
@@ -67,6 +68,7 @@ const useFilterChoices = (yearPicked: string | undefined) => {
 
 export const ProjectFilterBar = ({ action }: { action?: ReactNode }) => {
     const translate = useTranslate();
+    const partnerTypes = usePartnerTypes();
     const { filterValues, setFilters, total } = useListContext();
     const year = filterValues.active_in ? String(filterValues.active_in) : undefined;
     const { partners, producers, years } = useFilterChoices(year);
@@ -74,7 +76,6 @@ export const ProjectFilterBar = ({ action }: { action?: ReactNode }) => {
     return (
         <FilterBar
             placeholder={translate('app.projects.search')}
-            folded={['partner_id', 'producer_id', 'active_in']}
             count={translate('app.projects.count', { smart_count: total ?? 0 })}
             action={action}
             fields={
@@ -85,7 +86,7 @@ export const ProjectFilterBar = ({ action }: { action?: ReactNode }) => {
                         column="partner_id"
                         name={(partner) => partner.name}
                         picture={(partner, size) => <PartnerLogo partner={partner} size={size} />}
-                        detail={(partner) => partner.partner_types.map((type) => translate(`app.partner_type.${type}`)).join(' · ') || partner.city || undefined}
+                        detail={(partner) => partnerTypes.names(partner.partner_types) || partner.city || undefined}
                         count={(count) => translate('app.projects.partner_count', { smart_count: count })}
                     />
                     <MultiPicker<ProducerOption>

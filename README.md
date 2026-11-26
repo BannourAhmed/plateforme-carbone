@@ -24,7 +24,7 @@ In hPanel, open the subdomain's folder in the File Manager (e.g. `public_html/ag
 
 When a link to the app is shared (WhatsApp, iMessage, Slack...), the preview comes from the `og:` tags in `index.html` and the picture `public/og-image.jpg`. That picture is rendered from `deploy/og-image.html` with `pnpm og-image` (macOS, Google Chrome). Messaging apps keep a preview for a long time, so after changing the picture, rename it or add `?v=2` to its address in `index.html`.
 
-`.htaccess` is generated from `deploy/htaccess` with the Supabase address of `.env.local` filled in. It sends HTTP to HTTPS, turns typed addresses like `/calendar` into the app's `/#/calendar`, keeps `index.html` from being cached (new builds show at once) while caching the hashed build files for a year, and sets the security headers, including a Content-Security-Policy that only allows the page's own scripts and its Supabase project. `'unsafe-eval'` in that policy is required by the HEIC photo converter (without it, iPhone photos cannot be uploaded from Chrome or Firefox). The file was checked under Apache 2.4 with the whole app running behind it; LiteSpeed reads it the same way.
+`.htaccess` is generated from `deploy/htaccess` with the Supabase address of `.env.local` filled in. It sends HTTP to HTTPS, turns typed addresses like `/calendar` into the app's `/#/calendar`, keeps `index.html` from being cached (new builds show at once) while caching the hashed build files for a year, serves the home-screen app description (`manifest.webmanifest`) with its type, and sets the security headers, including a Content-Security-Policy that only allows the page's own scripts and its Supabase project. `'unsafe-eval'` in that policy is required by the HEIC photo converter (without it, iPhone photos cannot be uploaded from Chrome or Firefox). The file was checked under Apache 2.4 with the whole app running behind it; LiteSpeed reads it the same way.
 
 ## Database
 
@@ -52,6 +52,8 @@ The direct host is IPv6-only on the free plan. On an IPv4-only network, use the 
 
 Demo documents (GHG reports, decarbonization plans, proofs, invoices, an agreement, a soil analysis, two illustrations) are small fictitious files in `supabase/seed/files/`, each tied to its producer, farm or practice. `node scripts/demo-documents.mjs build` renders them again (Chrome); `pnpm demo:documents` uploads them and files them, with the project's secret key in `SUPABASE_SECRET_KEY` or `.env.seed.local` (dashboard → Project Settings → API Keys). Files cannot be put in Storage from SQL, hence the key.
 
+`supabase/seed/showcase.sql` is the small, clean alternative to all of the above, for presenting the platform (run it instead of the demo, after `organization.sql`, on an organization without producers): two partners, two producers with three farms, one project (Lait carboneutre 2027-2031) and three calendar events. Ferme Lachance (Daniel Lachance) is the workbook's example, value for value, under a real-sounding name; Ferme Gendron has two dairy sites. Each farm has its 2026 herd and inputs but no estimate, so the only emission figures are the workbook's carbon assessments. Its seven documents (GHG reports, plans, an agreement, a quote) are in `supabase/seed/files/showcase/`: `node scripts/showcase-documents.mjs upload` puts them in Storage (secret key, as above), then `psql -f supabase/seed/showcase_documents.sql` files them as the admin and shares the two final GHG reports with the project's partners. `node scripts/showcase-documents.mjs prune` lists the files Storage still holds for producers deleted outside the app (in SQL); `prune --yes` removes them.
+
 ## Data model
 
 | Table | What it holds |
@@ -61,7 +63,7 @@ Demo documents (GHG reports, decarbonization plans, proofs, invoices, an agreeme
 | `producers` | The client: an individual or a company (`kind`), with a lifecycle `status` |
 | `producer_contacts` | A producer's contact people: owners and their shares, successor, manager, accountant, agronomist; at most one primary |
 | `producer_assignments` | Which advisor follows which producer |
-| `farms` | The operations a producer runs; estimates are per farm |
+| `farms` | The operations a producer runs; estimates are per farm. Productions follow SCIAN / NAICS Canada 2022 (`20261126190000_productions_scian`) |
 | `livestock_inventories` | Average head count per farm, year and IPCC category, with the manure management system |
 | `farm_inputs` | Per farm and year: synthetic and organic nitrogen, urea, limestone, dolomite, diesel, gasoline, propane |
 | `emission_factor_sets`, `emission_factors`, `gwp_sets` | Reference data with sources (IPCC 2006 Tier 1, AR5/AR6); the farm engine's factor book is `emission_factor_sets.factors` |
@@ -73,6 +75,8 @@ Demo documents (GHG reports, decarbonization plans, proofs, invoices, an agreeme
 | `projects`, `project_partners`, `project_farms` | A project over a few years with its incentives; its partners (each with roles) and enrolled farms (with their producer). Always at least one of each |
 | `farm_transfers` | A farm handed over to another producer: when, from whom, to whom, why. The farm moves with its data and keeps its projects |
 | `practices` | Each organization's catalogue of reduction practices (A1 … V6 by default): code, name, description, colour, archived or not |
+| `partner_types` | Each organization's list of partner types (the eight former built-in ones by default): name, description, emoji, colour, order, archived or not; `partners.partner_types` and `project_partners.roles` hold their codes |
+| `client_types`, `event_types`, `document_categories` | The organization's other lists (`20261126190100_organization_lists`), same shape plus `system` (values the app relies on: they keep their name and stay offered); `farms.client_type`, `calendar_events.event_type` and `documents.category` hold their codes |
 | `farm_practices`, `farm_practice_years`, `farm_practice_notes` | A practice on a farm, optionally under a project the farm is enrolled in: progress, years, estimated reduction, follow-up, cost, subsidy; its year-by-year observed reduction, proof, verification and incentive eligibility; its notes |
 | `farm_carbon_assessments` | A farm's reference carbon assessment and yearly follow-ups (t CO₂e, kg CO₂e/kg milk, GHG report), typed in from the reports |
 | `audit_log` | Every insert, update and delete, with old and new values and the author |
@@ -88,11 +92,11 @@ Roles live in tables, never in the JWT, so a change applies on the next request.
 | manager | all, read and write | write | manage | no | producers' history |
 | advisor | assigned (and the ones they create) | write, for those | read | no | for those |
 | viewer | all, read only | read only | read | no | producers' history |
-| partner | those whose farms are enrolled in their partner's projects, read only | read only: the enrolled farms, practices under those projects with their years and documents, carbon assessments, handovers | their projects and co-partners | no | none |
+| partner | the name and picture of their projects' producers | in their portal, read only: the enrolled farms, practices under those projects with their years, carbon assessments, the documents shared with their partner | their projects (no notes), co-partners' names and logos | no | none |
 
-A partner user represents one partner (`memberships.partner_id`) and sees nothing else of the organization: no other producer or project, no team, calendar, notes, livestock or estimates. Everything the rest of the team sees of the organization as a whole requires the `organization.read` permission, which every role but partner has. Only admins change the practice catalogue (`settings.manage`). Under Utilisateurs, an admin adds a partner user like a colleague, choosing the partner they represent.
+A partner user represents one partner (`memberships.partner_id`) and reads no table of the program directly: `public.partner_portal()` returns their portal (their projects, the farms enrolled in them, the practices' follow-up and carbon assessments, the documents shared with their partner, the meetings they are invited to), column by column, without the team's notes or the producers' details. A document reaches a partner only once shared with it (`document_shares`, by admins and managers); the database refuses a share to a partner outside the document's projects. Admins and managers open a partner's portal as its users see it (Partenaire → Portail). Everything the rest of the team sees of the organization as a whole requires the `organization.read` permission, which every role but partner has. Only admins change the practice catalogue and the organization's lists (`settings.manage`). An admin adds a partner user from the partner's Portail tab, or under Utilisateurs like a colleague, choosing the partner they represent. `supabase/tests/011_partner_portal.sql` checks the portal and the shares.
 
-Every rule is enforced by RLS policies and checked by `supabase/tests/001_access_and_estimates.sql`; the app only hides what a role cannot use. `000_catalog_safety.sql` fails if a table lacks RLS or anything is granted to `anon`.
+Every rule is enforced by RLS policies and checked by `supabase/tests/001_access_and_estimates.sql`; the app only hides what a role cannot use. On top of the roles, every request needs the second factor (see "Sign-in, second factor and sessions"). `000_catalog_safety.sql` fails if a table lacks RLS or the second-factor rule, or anything is granted to `anon`.
 
 Rules that keep it that way:
 
@@ -111,7 +115,67 @@ A producer's picture lives in `<organization>/producers/<producer>/avatar/`; a t
 
 ## Users
 
-An admin adds a colleague (or a partner user) under Utilisateurs with a temporary password (generated, two farm words and four digits). `public.add_member` creates the confirmed account directly in `auth.users`, so no e-mail is needed. "Must change password" is derived, not a flag: it holds while the account's password hash is still the temporary one, and the app shows only the password screen until then. `public.reset_member_password` issues a new temporary password and signs the person out; it refuses accounts that also belong to an organization the admin does not run. Disabling a membership ends access immediately. Advisors see only the producers assigned to them (producer page, "Suivi par").
+An admin adds a colleague (or a partner user) under Utilisateurs with a temporary password (generated, two farm words and four digits). `public.add_member` creates the confirmed account directly in `auth.users`, so no e-mail is needed. "Must change password" is derived, not a flag: it holds while the account's password hash is still the temporary one, and the app shows only the password screen until then. Before that screen, the first sign-in also has them set up their authenticator app (see below). `public.reset_member_password` issues a new temporary password and signs the person out; it refuses accounts that also belong to an organization the admin does not run. Disabling a membership ends access immediately. Advisors see only the producers assigned to them (producer page, "Suivi par").
+
+## Sign-in, second factor and sessions
+
+Everyone signs in with a password and then the six-digit code of an authenticator app (TOTP: Google Authenticator, Microsoft Authenticator, 1Password…), partner users included. The flow and its screens follow Corhexia Med (`src/auth`, `src/login/LoginPage.tsx`): after the password, an account with an authenticator gets the code step (sent as soon as the sixth digit is in); an account without one goes through the setup. It first asks whether the phone already has an authenticator app, showing Google's and Microsoft's by their icons (App Store artwork in `src/auth/app-icons`) so people recognise them: if so it goes straight to adding the account, if not to the store links first. The account is then added (scan the QR code or type the key, or on a phone open the app directly) and its code typed. Paramètres → Mon compte shows since when it is on and signs out the other devices. A new phone is not set up from there: an admin of the organization (Utilisateurs) or an operator ([console](#operator-console)) removes the old authenticator, and the person sets up the new one at the next sign-in.
+
+**The database enforces it** (migration `20261126120000_second_factor.sql`). `authz.session_ok()` passes only an aal2 token (password and code) whose session still exists in `auth.sessions` and is younger than `private.auth_settings.session_max_hours`. A restrictive policy built on it sits on every table and on the private bucket's files, and every `SECURITY DEFINER` function starts with `perform private.require_mfa()` (they skip the table rules). A password alone, a signed-out session (its token is refused at once, not when it expires) or a session over 12 hours reads nothing, writes nothing and gets `MFA_REQUIRED` from the functions. Only `my_access()` answers at aal1: the sign-in needs it to turn away an account without an organization before asking for a code. `supabase/tests/013_second_factor.sql` checks all of this; `000_catalog_safety.sql` fails when a table, the bucket or a function is left without it.
+
+**Sessions.** `private.auth_settings` holds the length of a session (12 hours from the password step) and how long the app stays open without a click, a key or a scroll (240 minutes). The database enforces the first; the app enforces both (`src/auth/SessionGuard.tsx`: a one-minute warning, activity shared by the tabs, and a computer woken after a night signs out before anything else) and says on the sign-in page why the session ended. Change them with SQL, for every organization at once:
+
+```sql
+update private.auth_settings set session_max_hours = 8, idle_minutes = 120;
+```
+
+Signing out ends this device's session only; a password reset ends them all.
+
+**Forgot password.** "Mot de passe oublié ?" on the sign-in page sends Supabase's recovery e-mail to the address typed above it. Its link opens `/reset-password` (`src/auth/mailLink.ts` holds the sign-in check until then, or react-admin would sign that password-only session out). When the account has an authenticator, Supabase changes the password only with its code, so the page asks for it too. A spent or expired link lands on the sign-in page with a word on why.
+
+**A lost phone.** An admin opens the member under Utilisateurs and uses "Réinitialiser la double authentification" (`public.reset_member_mfa`): the authenticator and every session of the person go, and they set up a new one at their next sign-in. The list shows who has one (`public.member_security`). Refused for one's own account and for an account that also belongs to an organization the admin does not run; logged in the organization's history. Operators do the same from the console, for any organization.
+
+**No active access, no sign-in.** When someone's last active membership is disabled or removed (Utilisateurs, a partner's page, the console), their login account is blocked (`auth.users.banned_until`, 100 years) and their sessions end. Supabase Auth then refuses the password ("Ce compte a été désactivé…" on the sign-in page) and every token refresh. Someone still active in another organization keeps signing in. Turning a membership back on, or adding the person again, lifts the block. Only blocks placed this way are lifted (`private.login_locks` remembers them): a ban set by hand in the dashboard stays. Operators are never blocked this way. Migration `20261126200000_block_disabled_logins.sql`, test `018_block_disabled_logins.sql`; the console shows a blocked account under Sécurité.
+
+Rules that keep it that way:
+
+- A migration that creates a table ends with `select private.require_mfa_on('public.<table>');`.
+- A new `SECURITY DEFINER` function begins with `perform private.require_mfa();` and lives in schema `privileged`, which the API does not expose. It is granted to `authenticated`, and `public` gets a `SECURITY INVOKER` function with the same name, arguments and defaults that only calls it; the app calls that one (`20261126150000_privileged_schema.sql`). Supabase's Security Advisor warns about any `SECURITY DEFINER` function the API can call in `public`, and `000_catalog_safety.sql` fails on one.
+- SQL tests sign in through `test.become()`, which gives an aal2 token of a live session; a hand-made `request.jwt.claims` needs `"aal": "aal2"` and the `session_id` of a row in `auth.sessions`.
+- UI tests against a mock: the fake access token needs `"aal": "aal2"`, or the app stops at the code step.
+
+**Supabase dashboard, once per project:**
+
+1. Authentication → URL Configuration: Site URL = the app's address; Redirect URLs: `https://<the app's address>/**` and `http://localhost:5180/**` (the reset e-mail returns to the address it was asked from, with `?reset=true`).
+2. Authentication → Emails: the built-in sender only reaches members of the Supabase team, about two e-mails an hour. Real users need a custom SMTP server (Resend, Postmark, Brevo, Microsoft 365…), which also allows French templates.
+3. Authentication → Sign In / Providers: turn off "Allow new users to sign up" (accounts come from Utilisateurs).
+4. Authentication → Multi-Factor: TOTP is on by default on every plan; keep it on.
+5. On the Pro plan, Authentication → Sessions: Time-box user sessions = 12 hours and Inactivity timeout = 4 hours (the values of `private.auth_settings`). Supabase then also refuses to refresh such a session, which the app takes as a session ended elsewhere. Turn on leaked password protection there too.
+
+## Operator console
+
+`console/` is a second site, hosted on its own, for the people who run the platform for every organization (as Corhexia Med's carthage does for its clinics). It talks to the same Supabase project and reuses the platform's sign-in steps, theme and messages (`@app/…` is `src/`), in the slate theme so it never passes for the platform.
+
+- **Organisations**: every organization with its users, those still without an authenticator and its admins; create one with its first admin (the practice catalogue comes with it); rename it.
+- **An organization's page, and Comptes** (every account, searchable): for each person, "Réinitialiser la double authentification" (lost or new phone: the authenticator and every session go, the person sets up the new phone at the next sign-in), "Envoyer un courriel pour choisir un mot de passe" (Supabase's recovery e-mail, its link opens the platform's reset page), "Donner un mot de passe temporaire", "Déconnecter de tous les appareils", change a role, disable or enable a membership, add a user. A new account gets either the e-mail (it has no password until the person chooses one) or a temporary password to pass on.
+- **Journal**: every operator action (`private.operator_log`); a reset is also written to the organization's own history.
+
+An operator is a row in `private.operators`, not a claim in the token: removing it (or `active = false`) takes the console away at the next request. Operators sign in with a password and an authenticator code like everyone else and need no organization; anyone else is turned away right after the password, before any code (`public.is_operator()`, which answers at aal1 about the caller only, like `my_access()`). The database does the checking: each `public.operator_*` function (migration `20261126180000_operator_console.sql`, test `015_operator_console.sql`) asks for the code, then for an active operator, and refuses one's own account for the resets. Add the first operator after creating the account in the Supabase dashboard:
+
+```sh
+psql -v email=prenom.nom@example.com -f supabase/seed/operator.sql
+```
+
+```sh
+pnpm console           # http://localhost:5190
+pnpm console:package   # build console/dist (with its .htaccess) into plateforme-carbone-console.zip
+```
+
+Deploy it like the platform, in its own subdomain folder. Settings:
+
+- `VITE_PLATFORM_URL` (in `.env.local`, read by both builds): the platform's address, where the password e-mails sent from the console lead. Without it, Supabase uses the project's Site URL; in development it is `http://localhost:5180/`.
+- Supabase → Authentication → URL Configuration → Redirect URLs: add `https://<the console's address>/**` and `http://localhost:5190/**` (the operators' own "Mot de passe oublié ?" returns to the console).
+- The e-mails need the custom SMTP server above; until then, give a temporary password.
 
 ## Emission estimates
 
@@ -145,7 +209,13 @@ The workbook's rules are applied, not typed (migration `20261123230600_program_r
 
 The overview (Vue d'ensemble) tells the program from the same lists (`src/dashboard/figures.ts`). The program is every project that is not cancelled, and its farms are the farms enrolled in them (withdrawals left out). It shows four figures: the participating farms; their reference emissions (each farm's latest reference assessment added up, the intensity over all the milk, and the change at the latest yearly assessment); the reductions observed against those estimated; and the incentives earned against the most the enrolled farms could earn. Reductions and incentives are computed project by project with the project page's rules, so the numbers match. Below come a card per project (time elapsed, reductions, incentives, who takes part), where the farms stand on the dashboard sheet's three yes / no / pending columns, what is waiting (assessments to enter, GHG reports, yearly follow-ups, proofs, verifications, each linking to the farm), the practices ranked by the yearly reduction they bring, and the coming meetings. A partner user sees the same page for their own projects.
 
-`supabase/tests/006_partners_projects.sql`, `007_practices.sql` and `008_partner_role.sql` check these rules, the partner role included.
+What a partner does is also the organization's own list (Paramètres → Types de partenaire, migration `20261126170000_partner_types`), seeded with the eight types the app used to have built in (funder, auditor, advisory, cooperative, processor, government, research, other), which keep their codes; a type an admin adds gets a `custom-…` code from the database, and codes never change. Admins rename and describe types, give them an emoji and a colour, add their own, reorder them and restore deleted defaults (`public.restore_default_partner_types`). A trigger accepts on a partner or a project role only codes of the organization's list; a type in use cannot be deleted, only archived (it stays where it is, but the pickers no longer offer it). A partner's form picks its types as tiles (emoji, name, what it means) that light up in the type's colour, two small tiles per row on a phone; project roles are coloured chips. A built-in type nobody renamed reads in the user's language; any other name is shown as written. Everyone of the organization reads the list, partner users included, so the portal names their roles (`src/partnerTypes`).
+
+Three more lists work the same way (Paramètres → Listes, migration `20261126190100_organization_lists`, `src/orgLists`): client types (Lactascan, PAEF…), meeting types and document categories, seeded with the values the app had built in. Some values are the app's own (`system`): the program's document categories (GHG report, decarbonization plan, proof of adoption, which drive the program's rules), "other" (a document's default category) and the meeting type "out of office" (its participants are the people away); they keep their name, cannot be archived or deleted, and only their description, emoji, colour and place change. `public.restore_default_options(organization, list)` puts back deleted defaults. Client types are picked as tiles on the farm's Programme tab, and the Excel export's drop-down list follows the organization's list (the built-in ones keep the workbook's own wording).
+
+A farm's productions are the same for every organization and follow the industry's classification, SCIAN / NAICS Canada 2022 (Statistics Canada): animal production (subsector 112: dairy 112120, beef 112110, hogs 112210, poultry and eggs 1123, sheep and goats 1124, other animals 1125/1129) and crops (111: grains and oilseeds 1111, vegetables 1112, fruits 1113, greenhouse and nursery 1114, maple syrup 111994, other crops 1119). Each tile of the farm form shows its code and, on hover, the official title. Migration `20261126190000_productions_scian` retired "horticulture", "mixed" and "other": a farm marked mixed or other took the productions its livestock shows, and one whose livestock says nothing keeps its old code, still shown.
+
+`supabase/tests/006_partners_projects.sql`, `007_practices.sql`, `008_partner_role.sql`, `014_partner_types.sql`, `016_productions_scian.sql` and `017_organization_lists.sql` check these rules, the partner role included.
 
 ## Producer search
 
@@ -161,10 +231,12 @@ Enter opens the profile, ⇧ Enter opens it in a new tab, and Ctrl/⌘ Enter pla
 - Numbers are typed as text (`common/DecimalInput.tsx`): comma or point, an emptied field stays empty, letters are ignored.
 - Years are picked, never typed (`common/YearInput.tsx`: `YearInput` in react-admin forms, `YearPicker` outside them, e.g. the upload dialog): a small scrolling grid of tiles, five years per row (2030–2034), twenty years back and ahead plus the saved year if it falls outside. It opens on the saved year, or on this year (outlined) when empty; arrows move, typing "2031" jumps to it, Enter picks; the cross empties an optional year.
 - Addresses (producers, partners, farms) share one set of fields (`src/address`), country first: every country, named by the browser in the app's language (`Intl.DisplayNames`), Canada, the United States and France on top. For Canada it suggests the provinces and about 4,800 municipalities (Québec's from the MAMH's Répertoire des municipalités, the rest from Statistics Canada's 2021 census subdivisions); picking a municipality or typing a postal code fills in the province, "st-hyacinthe" or "qc" become "Saint-Hyacinthe" and "Québec", and postal codes are checked and written "A1A 1A1" (ZIP codes for the United States, five digits for France). The list is a hashed JSON file fetched the first time a Canadian address form opens; `node scripts/municipalities.mjs` rebuilds it from the sources. The columns are unchanged: `country_code`, `region` (the province's name), `city`, `postal_code`.
-- The top bar has the producer search, the notifications bell (polled every minute) and the language switch; there is no refresh button.
+- The top bar has the producer search and the notifications bell (polled every minute); there is no refresh button. The user menu leads to Paramètres.
+- Paramètres (`src/settings`) is for everyone, partner users included, in tabs kept in the address (`?tab=`): Préférences (language, theme), Mon compte (who is signed in, change the password); admins (`settings.manage`) also get Partage des documents and Pratiques de réduction.
 - Icons are a two-tone family ported from Corhexia Med (`src/icons`, strokes in `styles/app.css`), one colour pair per area.
-- Six themes, picked per device from the user menu (Thème): Forêt (the original green), Érable, Fleuve, Blé, Ardoise and Nuit (dark). Each is one set of colours in `src/themes/palettes.ts`; `theme.ts` builds the MUI theme from it and writes every colour as a `--app-*` CSS variable, which `tokens` points to, so components follow a change without reloading. Mix tokens with `tint()` / `areaTint()` (CSS `color-mix`), never with `alpha()` or a hex suffix. The choice is kept in localStorage (`plateforme-carbone.theme`), apart from react-admin's store, which signing out empties. Excel exports keep the workbook's own colours whatever the theme.
+- Six themes, picked per device in Paramètres > Préférences: Forêt (the original green), Érable, Fleuve, Blé, Ardoise and Nuit (dark). Each is one set of colours in `src/themes/palettes.ts`; `theme.ts` builds the MUI theme from it and writes every colour as a `--app-*` CSS variable, which `tokens` points to, so components follow a change without reloading. Mix tokens with `tint()` / `areaTint()` (CSS `color-mix`), never with `alpha()` or a hex suffix. The choice is kept in localStorage (`plateforme-carbone.theme`), apart from react-admin's store, which signing out empties. Excel exports keep the workbook's own colours whatever the theme.
 - The calendar is the factory app's react-big-calendar setup (`src/calendar`, `Calendar.css`), with farm event types. Links like `/calendar?event=<id>` open an event; `/calendar?producer=<id>` opens a new one for that producer.
+- Phones get a layout of their own (`src/compact`, `src/layout/compact`, ported from Corhexia Med's compact mode): below 900 px, `<html data-compact>` is set and `useCompact()` is true, so CSS (`COMPACT_SEL`) and components switch together. There is no sidebar: a bottom bar (Accueil, Producteurs, Fermes, Calendrier, Plus; for partner users Accueil, Calendrier, Documents, Plus) and a "Plus" sheet with every page of the menu, the computer layout switch and sign-out. The top bar has a back arrow on inner pages. Nothing scrolls sideways: a record's tabs become tiles that wrap (`SectionTiles`), banners shrink, lists and tables become one line per item with their details underneath (`PhoneList`/`PhoneRow` in `common/DataTable.tsx`), filters move into a bottom sheet (`PhoneFilterBar`), dialogs fill the screen with their buttons kept at the bottom, the week view and the Excel view are left to computers. The overview fits in about two screens: its four figures are small tiles, two by two, and a tap opens one across the width while the three others glide into a row beside it (`src/dashboard/KeyFigures.tsx`, `src/compact/motion.ts`; still when the device asks for less motion); projects and to-dos are lines that open in place, the next three meetings and the top three practices show, the rest is one tap away. Documents: "Prendre une photo" opens the camera from the upload dialog (photos taken in a row are added together), every line has a download button, a document's page has Ouvrir / Télécharger / Partager (the phone's share sheet, with the file), PDFs open in the phone's own viewer, photos swipe. "Affichage ordinateur" (the Plus sheet, or Paramètres > Préférences) shows the computer layout on that device (localStorage `plateforme-carbone.layout`); a button floats to come back. Installed from the browser ("Add to Home Screen"), the app opens full screen with its own icon (`public/manifest.webmanifest`, `public/icons`).
 
 ## Code layout
 
@@ -174,18 +246,21 @@ src/
   providers/           Supabase data provider, auth provider, access cache
   i18n/                fr.ts (default), en.ts
   theme.ts, styles/    MUI theme built from the active theme, colour tokens (CSS variables); global CSS (icon classes)
-  themes/              the six colour themes, the device's choice, the picker (user menu > Thème)
+  themes/              the six colour themes, the device's choice, the picker (Paramètres > Préférences)
   icons/               two-tone icon family
-  layout/              top bar (search, bell, language), side menu
+  layout/              top bar (search, bell), user menu, side menu, the menu's model (navModel); compact/: the phone's bars and "Plus" sheet
+  compact/             the phone layout: when it is on (layoutMode, useCompact), bottom sheets, section tiles, swipe
   search/              producer search palette (Ctrl K), recently viewed
   dashboard/           overview page
   producers/ farms/ livestock/ documents/ photos/
   partners/            partner list (cards), profile with logo, creation
   projects/            project list (partner and producer bubbles), page, creation with its partners and producers
   practices/           practice catalogue (chip, settings editor)
+  orgLists/            the organization's lists (partner, client and meeting types, document categories): hook, chips, tile picker, Paramètres → Listes editor
+  partnerTypes/        partner-type wrappers over orgLists for the partner screens
   farmPractices/       a farm's practices: summary cards, practice dialog (progress; tabs for years, details, notes, documents), incentives
   program/             a farm's programme tab (dashboard columns, carbon assessments), a producer's projects
-  settings/            organization settings
+  settings/            Paramètres: preferences, account, organization settings (tabs)
   guide/               the program guide (the workbook's columns explained)
   tracking/            the workbook's sheets, organized by farm or as in Excel, and the .xlsx export
   estimates/           estimate page, formulas, shared breakdown with tooltips

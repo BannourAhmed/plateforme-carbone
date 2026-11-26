@@ -1,8 +1,9 @@
-import { Box, Button, Card, Stack, Typography, useMediaQuery, type Theme } from '@mui/material';
+import { Box, Button, Card, Stack, Typography } from '@mui/material';
 import { CreateButton, Datagrid, FunctionField, List, useCanAccess, useListContext, useLocaleState, useTranslate } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
 import { Bubbles, partnerBubbles, producerBubbles } from '../common/Bubbles';
 import { filtersActive, NoMatch } from '../common/FilterBar';
+import { useCompact } from '../compact/useCompact';
 import { ProjectsIcon } from '../icons';
 import { intlLocale } from '../lib/format';
 import { areaTint, tokens } from '../theme';
@@ -115,7 +116,7 @@ const ProjectCards = () => {
 };
 
 export const ProjectList = () => {
-    const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
+    const phone = useCompact();
     return (
         <List title="app.projects.list_title" sort={{ field: 'start_date', order: 'DESC' }} perPage={50} exporter={false} empty={false} actions={false} component="div">
             <ProjectFilterBar action={<CreateButton variant="contained" label="app.projects.add" />} />

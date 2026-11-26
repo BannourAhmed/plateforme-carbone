@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { useLocaleState, useTranslate } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
+import { useOrgList } from '../orgLists/orgLists';
 import { TriStateDot } from '../common/fields';
 import { asNumber, estimatedTotal, farmIncentives, observedTotal, type FarmPractice } from '../farmPractices/incentives';
 import { PracticeStatusChip } from '../farmPractices/parts';
@@ -153,6 +154,7 @@ export const SheetView = ({
     const translate = useTranslate();
     const navigate = useNavigate();
     const [locale] = useLocaleState();
+    const clientTypes = useOrgList('client_types');
     const { project, producerName, assessmentsOf } = tracking;
 
     const tri = (value: string | null | undefined): Cell => ({ node: value ? <TriStateDot value={value} /> : undefined });
@@ -189,7 +191,7 @@ export const SheetView = ({
             { key: 'agro', label: col('agro'), group: g.experts, minWidth: 130, render: (farm) => text(farm.expert_agro) },
             { key: 'crops', label: col('crops'), group: g.experts, minWidth: 130, render: (farm) => text(farm.expert_crops) },
             { key: 'dairy', label: col('dairy'), group: g.experts, minWidth: 130, render: (farm) => text(farm.expert_dairy) },
-            { key: 'client', label: col('client_type'), group: g.farm, minWidth: 150, render: (farm) => text(farm.client_type ? translate(`app.client_type.${farm.client_type}`) : '') },
+            { key: 'client', label: col('client_type'), group: g.farm, minWidth: 150, render: (farm) => text(clientTypes.label(farm.client_type)) },
             { key: 'ref_year', label: col('reference_year'), group: g.reference, render: (farm) => text(reference(farm)?.year) },
             { key: 'ref_collection', label: col('collection_year'), group: g.reference, render: (farm) => text(reference(farm)?.collection_year) },
             { key: 'ref_t', label: col('t'), group: g.reference, render: (farm) => num(reference(farm)?.total_t_co2e, 0) },

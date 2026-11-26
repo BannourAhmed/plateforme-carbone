@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Box, Button, CircularProgress, IconButton, Stack, Tooltip, alpha } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
@@ -100,12 +101,20 @@ type Props = {
     resource?: string;
     /** Hides the pencil; defaults to the user's right to edit the record. */
     disabled?: boolean;
+    /**
+     * The record's fields the view shows. When none of them is filled, the
+     * card folds to one line ("Non renseigné", and "Ajouter" for those who may)
+     * instead of a grid of dashes.
+     */
+    fields?: string[];
 };
+
+const isBlank = (value: unknown) => value === null || value === undefined || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
 
 const errorText = (error: unknown) =>
     typeof error === 'string' ? error : error instanceof Error ? error.message : 'ra.notification.http_error';
 
-export const InlineEditSection = ({ title, icon, view, form, validate, resource: resourceProp, disabled }: Props) => {
+export const InlineEditSection = ({ title, icon, view, form, validate, resource: resourceProp, disabled, fields }: Props) => {
     const record = useRecordContext();
     const resource = useResourceContext({ resource: resourceProp });
     const translate = useTranslate();
@@ -138,6 +147,24 @@ export const InlineEditSection = ({ title, icon, view, form, validate, resource:
                 },
             );
         });
+
+    if (!editing && fields && fields.every((field) => isBlank(record[field]))) {
+        return (
+            <SectionCard
+                title={title}
+                icon={icon}
+                subtitle={translate('app.inline.empty')}
+                action={
+                    editable ? (
+                        <Button size="small" startIcon={<AddIcon />} onClick={() => setEditing(true)} sx={{ flexShrink: 0 }}>
+                            {translate('app.inline.add')}
+                        </Button>
+                    ) : null
+                }
+                contentSx={{ p: 0, pb: 0.75 }}
+            />
+        );
+    }
 
     if (!editing) {
         return (

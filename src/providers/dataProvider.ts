@@ -44,6 +44,13 @@ const SELECTS: Record<string, string> = {
         '*, practice:practices(id, code, name, color, description, active, scope), project:projects(id, name, code, start_date, end_date), ' +
         'farm:farms(id, name), years:farm_practice_years(*)',
     farm_practice_notes: '*, author:profiles(full_name, email)',
+    // Which partners see each document (public.document_shares), for the "shared" mark of the lists.
+    documents: '*, shares:document_shares(partner_id)',
+    // A share, with its partner and its document (and where that document belongs).
+    document_shares:
+        '*, partner:partners(id, name, logo_path, organization_id), ' +
+        'document:documents(id, title, description, category, year, file_kind, file_path, file_name, thumbnail_path, size_bytes, farm_id, producer_id, ' +
+        'created_at, version_number, farm:farms(id, name), producer:producers(id, display_name))',
 };
 // Typed as '*': supabase-js parses select strings at the type level and cannot
 // parse one chosen at runtime; the rows are untyped here either way.
@@ -52,7 +59,7 @@ const selectFor = (resource: string) => (SELECTS[resource] ?? '*') as '*';
 /** Embedded objects are read-only: never sent back on save. */
 const EMBEDDED_FIELDS = [
     'profile', 'members', 'producer', 'farm', 'farms', 'partners', 'producers', 'projects', 'partner', 'project', 'practice', 'years', 'author',
-    'from_producer', 'to_producer',
+    'from_producer', 'to_producer', 'shares', 'document',
 ];
 
 export const DOCUMENTS_BUCKET = 'private';
@@ -129,6 +136,10 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 /** Database messages that deserve their own sentence. */
 const MESSAGE_KEYS: [RegExp, string][] = [
+    // The second factor (migration 20261126120000): the session is password-only, ended or too old.
+    [/^MFA_REQUIRED$/, 'app.session.code_required'],
+    [/also belongs to another organization/, 'app.members.other_organization'],
+    [/own authenticator/, 'app.members.mfa_reset_self'],
     [/at least one active admin/, 'app.members.last_admin'],
     [/memberships_partner_id_fkey/, 'app.partners.has_users'],
     [/current version cannot be deleted/, 'app.versions.cannot_delete_current'],
@@ -143,10 +154,17 @@ const MESSAGE_KEYS: [RegExp, string][] = [
     [/handed the farm over no longer exists/, 'app.farm.undo_no_producer'],
     [/project_partners_partner_id_fkey/, 'app.partners.in_projects'],
     [/farm_practices_practice_id_fkey/, 'app.practices.in_use'],
+    [/partner type in use/, 'app.partner_types.in_use'],
+    [/option in use/, 'app.org_lists.in_use'],
+    [/system option/, 'app.org_lists.system_hint'],
+    [/_org_name_key/, 'app.org_lists.duplicate'],
+    [/unknown partner type|unknown (client_types|event_types|document_categories) code/, 'app.org_lists.unknown'],
     [/not offered by the organization/, 'app.farm_practices.not_offered'],
     [/farm_practices_farm_id_practice_id_project_id_key/, 'app.farm_practices.already_planned'],
     [/farm_practices_project_id_farm_id_fkey/, 'app.farm_practices.not_enrolled'],
     [/farm_carbon_assessments_farm_id_kind_year_key/, 'app.program.duplicate_assessment'],
+    [/takes part in no project of the document/, 'app.sharing.not_eligible'],
+    [/document_shares_document_id_partner_id_key/, 'app.sharing.already_shared'],
 ];
 
 /** Turns a Supabase error into an HttpError whose message is an i18n key when one fits. */

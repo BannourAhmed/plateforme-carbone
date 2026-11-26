@@ -6,6 +6,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import OpenInFullIcon from '@mui/icons-material/OpenInFull';
 import { Link } from 'react-router-dom';
 import { useLocaleState, useTranslate } from 'react-admin';
+import { useSwipe } from '../compact/useSwipe';
+import { useCompact } from '../compact/useCompact';
 import { formatCalendarDate } from '../lib/format';
 import { FileButtons, type DocumentRecord } from './fields';
 import { useSignedUrl } from './storage';
@@ -32,6 +34,9 @@ export const Lightbox = ({ items, index, onIndexChange, onClose, caption }: Prop
         if (items.length === 0) return;
         onIndexChange((index + step + items.length) % items.length);
     };
+    // On a touch screen: a flick to the side moves to the next or the previous photo.
+    const swipe = useSwipe({ onNext: () => go(1), onPrevious: () => go(-1), disabled: items.length < 2 });
+    const phone = useCompact();
 
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
@@ -52,7 +57,7 @@ export const Lightbox = ({ items, index, onIndexChange, onClose, caption }: Prop
             fullScreen
             slotProps={{ paper: { sx: { bgcolor: 'rgba(12, 18, 13, 0.96)', color: '#fff', borderRadius: 0 } } }}
         >
-            <Stack direction="row" alignItems="center" gap={1} sx={{ px: 2, py: 1.25 }}>
+            <Stack direction="row" alignItems="center" gap={phone ? 0.25 : 1} sx={{ px: phone ? 1.5 : 2, py: 1.25 }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontWeight: 700 }} noWrap>
                         {document.title}
@@ -79,7 +84,7 @@ export const Lightbox = ({ items, index, onIndexChange, onClose, caption }: Prop
                     <CloseIcon />
                 </IconButton>
             </Stack>
-            <Box sx={{ flex: 1, minHeight: 0, position: 'relative', display: 'grid', placeItems: 'center', px: { xs: 1, md: 9 }, pb: 2 }}>
+            <Box {...swipe} sx={{ flex: 1, minHeight: 0, position: 'relative', display: 'grid', placeItems: 'center', px: { xs: 1, md: 9 }, pb: 2, touchAction: 'pan-y pinch-zoom' }}>
                 {url ? (
                     <Box
                         component="img"
@@ -91,7 +96,7 @@ export const Lightbox = ({ items, index, onIndexChange, onClose, caption }: Prop
                 ) : (
                     <Skeleton variant="rounded" width="70%" height="70%" sx={{ bgcolor: 'rgba(255,255,255,0.08)' }} />
                 )}
-                {items.length > 1 && (
+                {items.length > 1 && !phone && (
                     <>
                         <IconButton
                             onClick={() => go(-1)}

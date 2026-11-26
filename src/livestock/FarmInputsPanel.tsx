@@ -38,9 +38,11 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { AddAnotherSwitch, SavedChips, useAddAnother } from '../common/AddAnother';
+import { PhoneList, PhoneRow } from '../common/DataTable';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid, SectionCard } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
+import { useCompact } from '../compact/useCompact';
 import { FARM_INPUT_FIELDS } from '../domain';
 import { InputsIcon } from '../icons';
 import { formatNumber } from '../lib/format';
@@ -179,12 +181,28 @@ export const FarmInputsPanel = () => {
         { enabled: Boolean(farm) },
     );
     const suggestedYears = useSuggestedYears(farm?.id);
+    const phone = useCompact();
     if (!farm) return null;
 
     const handleDelete = (row: InputsRow) => {
         if (!window.confirm(translate('app.inputs.confirm_delete', { year: row.year }))) return;
         remove('farm_inputs', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: () => refresh(), onError: () => notify('app.errors.not_allowed', { type: 'error' }) });
     };
+
+    const rowActions = (row: InputsRow) => (
+        <>
+            <Tooltip title={translate('ra.action.edit')}>
+                <IconButton size="small" onClick={() => setEditing(row)} aria-label={translate('ra.action.edit')}>
+                    <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+            </Tooltip>
+            <Tooltip title={translate('ra.action.delete')}>
+                <IconButton size="small" color="error" onClick={() => handleDelete(row)} aria-label={translate('ra.action.delete')}>
+                    <DeleteOutlineIcon fontSize="small" />
+                </IconButton>
+            </Tooltip>
+        </>
+    );
 
     return (
         <SectionCard
@@ -208,6 +226,26 @@ export const FarmInputsPanel = () => {
                         {translate('app.inputs.empty')}
                     </Typography>
                 </Box>
+            ) : phone ? (
+                // A phone: one line per year, only the inputs it has, nothing to scroll sideways.
+                <PhoneList>
+                    {rows.map((row) => (
+                        <PhoneRow
+                            key={row.id}
+                            main={<Box sx={{ fontWeight: 800, fontSize: 15 }}>{row.year}</Box>}
+                            details={FARM_INPUT_FIELDS.filter((field) => Number(row[field.source])).map((field) => (
+                                <span key={field.source}>
+                                    {translate(`app.inputs.short.${field.source}`)}{' '}
+                                    <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
+                                        {formatNumber(Number(row[field.source]), locale, 2)}
+                                    </Box>{' '}
+                                    {field.unit}
+                                </span>
+                            ))}
+                            end={canAccess ? rowActions(row) : undefined}
+                        />
+                    ))}
+                </PhoneList>
             ) : (
                 <Box sx={{ overflowX: 'auto' }}>
                     <Table size="small">
@@ -232,20 +270,7 @@ export const FarmInputsPanel = () => {
                                         </TableCell>
                                     ))}
                                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                                        {canAccess && (
-                                            <>
-                                                <Tooltip title={translate('ra.action.edit')}>
-                                                    <IconButton size="small" onClick={() => setEditing(row)}>
-                                                        <EditOutlinedIcon fontSize="small" />
-                                                    </IconButton>
-                                                </Tooltip>
-                                                <Tooltip title={translate('ra.action.delete')}>
-                                                    <IconButton size="small" color="error" onClick={() => handleDelete(row)}>
-                                                        <DeleteOutlineIcon fontSize="small" />
-                                                    </IconButton>
-                                                </Tooltip>
-                                            </>
-                                        )}
+                                        {canAccess && rowActions(row)}
                                     </TableCell>
                                 </TableRow>
                             ))}

@@ -18,10 +18,11 @@ import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import { differenceInMinutes, format } from 'date-fns';
 import type { EventProps, EventWrapperProps, HeaderProps, ToolbarProps, View } from 'react-big-calendar';
 import { useLocaleState, useTranslate } from 'react-admin';
-import { EVENT_STATUS_COLORS, EVENT_TYPE_COLORS, EVENT_TYPE_EMOJI, EVENT_TYPES } from '../domain';
+import { EVENT_STATUS_COLORS } from '../domain';
 import { FarmsIcon, ProducersIcon } from '../icons';
 import { formatDate } from '../lib/format';
 import type { CalendarItem } from './calendarUtils';
+import { useEventTypes } from './useEventTypes';
 
 // Pieces of the calendar, ported from the factory app (CalendarToolbar,
 // CalendarDayHeader, CalendarGridWrappers, CalendarEvent, CalendarEventHover,
@@ -138,7 +139,7 @@ export const NowGutter = ({ slotMetrics, children }: { slotMetrics: any; childre
 const HALF_HOUR = 30 * 60_000;
 
 const EventBody = ({ event, title, isAllDay, inline, detail }: EventProps<CalendarItem> & { inline?: boolean; detail?: boolean }) => {
-    const emoji = EVENT_TYPE_EMOJI[event.eventType] ?? '';
+    const emoji = useEventTypes().view(event.eventType).emoji;
     if (isAllDay) {
         return (
             <>
@@ -177,12 +178,15 @@ const EventBody = ({ event, title, isAllDay, inline, detail }: EventProps<Calend
 export const CalendarEvent = (props: EventProps<CalendarItem>) => <EventBody {...props} />;
 export const CalendarDayEvent = (props: EventProps<CalendarItem>) => <EventBody {...props} detail />;
 export const CalendarMonthEvent = (props: EventProps<CalendarItem>) => <EventBody {...props} inline />;
-export const CalendarAgendaEvent = ({ event, title }: EventProps<CalendarItem>) => (
-    <span>
-        <span aria-hidden>{EVENT_TYPE_EMOJI[event.eventType]} </span>
-        {title}
-    </span>
-);
+export const CalendarAgendaEvent = ({ event, title }: EventProps<CalendarItem>) => {
+    const emoji = useEventTypes().view(event.eventType).emoji;
+    return (
+        <span>
+            <span aria-hidden>{emoji} </span>
+            {title}
+        </span>
+    );
+};
 
 const duration = (minutes: number) =>
     minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, '0')}` : ''}`;
@@ -199,7 +203,9 @@ const HoverRow = ({ icon, children }: { icon: ReactElement; children: ReactNode 
 const EventHoverCard = ({ event, memberNames }: { event: CalendarItem; memberNames: (ids: string[]) => string[] }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
-    const type = EVENT_TYPE_COLORS[event.eventType] ?? EVENT_TYPE_COLORS.other;
+    const eventTypes = useEventTypes();
+    const type = eventTypes.swatchOf(event.eventType);
+    const kind = eventTypes.view(event.eventType);
     const statusColor = EVENT_STATUS_COLORS[event.status];
     const day = formatDate(event.start, locale, { weekday: 'long', day: 'numeric', month: 'long' });
     const when = event.allDay
@@ -233,7 +239,7 @@ const EventHoverCard = ({ event, memberNames }: { event: CalendarItem; memberNam
                 component="span"
                 sx={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1, py: 0.25, borderRadius: 999, fontSize: 12, fontWeight: 600, bgcolor: type.bg, color: type.text }}
             >
-                {EVENT_TYPE_EMOJI[event.eventType]} {translate(`app.event_type.${event.eventType}`)}
+                {kind.emoji} {kind.name}
             </Box>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                 {event.resource.producerName && <HoverRow icon={<ProducersIcon size={15} />}>{event.resource.producerName}</HoverRow>}
@@ -304,7 +310,10 @@ export const makeEventHoverWrapper = (memberNames: (ids: string[]) => string[]) 
 /** One chip per kind of event; a click singles that kind out on the grid. */
 export const CalendarLegend = ({ highlighted, onToggle, onClear }: { highlighted: string[]; onToggle: (key: string) => void; onClear: () => void }) => {
     const translate = useTranslate();
+    const eventTypes = useEventTypes();
     const hasHighlight = highlighted.length > 0;
+    // The types offered, and an archived one while it is singled out.
+    const shown = eventTypes.types.filter((type) => type.active || highlighted.includes(type.code)).map((type) => type.code);
     return (
         <Box
             sx={{
@@ -317,8 +326,9 @@ export const CalendarLegend = ({ highlighted, onToggle, onClear }: { highlighted
                 scrollbarWidth: 'none',
             }}
         >
-            {EVENT_TYPES.map((type) => {
-                const color = EVENT_TYPE_COLORS[type].border;
+            {shown.map((type) => {
+                const kind = eventTypes.view(type);
+                const color = kind.color;
                 const on = highlighted.includes(type);
                 return (
                     <Tooltip key={type} title={translate('app.calendar.highlight_hint')} enterDelay={700} enterNextDelay={700}>
@@ -341,7 +351,7 @@ export const CalendarLegend = ({ highlighted, onToggle, onClear }: { highlighted
                         >
                             <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: color, flexShrink: 0 }} />
                             <Typography component="span" sx={{ fontSize: '0.85rem', whiteSpace: 'nowrap', color: on ? 'text.primary' : 'text.secondary', fontWeight: on ? 700 : 500 }}>
-                                {EVENT_TYPE_EMOJI[type]} {translate(`app.event_type.${type}`)}
+                                {kind.emoji} {kind.name}
                             </Typography>
                         </ButtonBase>
                     </Tooltip>

@@ -30,6 +30,11 @@ DirectoryIndex index.html
     RewriteRule ^(.+)$ /#/$1 [NE,R=302,L]
 </IfModule>
 
+# The phone app's description (public/manifest.webmanifest).
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+</IfModule>
+
 <IfModule mod_headers.c>
     # Updates. index.html is checked again on every visit, so a new build
     # shows up at once. Every other built file has a hash in its name that

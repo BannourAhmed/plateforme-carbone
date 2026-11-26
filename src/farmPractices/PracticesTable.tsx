@@ -1,8 +1,9 @@
 import { Fragment, useState } from 'react';
-import { Box, Button, IconButton, Stack, TableBody, TableCell, TableHead, TableRow, Tooltip } from '@mui/material';
+import { Box, Button, ButtonBase, IconButton, Stack, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { useLocaleState, useTranslate } from 'react-admin';
 import { Link } from 'react-router-dom';
@@ -22,6 +23,7 @@ import {
     TooltipLines,
     widthOf,
 } from '../common/DataTable';
+import { useCompact } from '../compact/useCompact';
 import { PRACTICE_STATUS_COLORS } from '../domain';
 import { formatMoney, formatNumber, formatPercent, yearsBetween } from '../lib/format';
 import { tint, tokens } from '../theme';
@@ -206,6 +208,20 @@ export const PracticesTable = ({
     /** A "Projet" column, when the practices belong to several projects. */
     showProject?: boolean;
 }) => {
+    const phone = useCompact();
+    if (phone) return <PracticesPhoneList groups={groups} years={years} onOpen={onOpen} counters={counters} showProject={showProject} />;
+    return <PracticesWideTable groups={groups} years={years} onOpen={onOpen} counters={counters} showProject={showProject} />;
+};
+
+type PracticesTableProps = {
+    groups: PracticeGroup[];
+    years: number[];
+    onOpen: (practice: FarmPractice) => void;
+    counters?: PracticeCounters;
+    showProject?: boolean;
+};
+
+const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = false }: PracticesTableProps) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -541,6 +557,221 @@ export const PracticesTable = ({
                     )}
                 </TableBody>
             </TableFrame>
+        </Stack>
+    );
+};
+
+/** On a phone, a practice's years as small pills that wrap: the year, its eligibility, the reduction observed. */
+const YearPills = ({ practice, years }: { practice: FarmPractice; years: number[] }) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const span = new Set(followedYears(practice, yearsBetween(practice.project?.start_date, practice.project?.end_date)));
+    const pills = years
+        .map((year) => {
+            const row = practiceYear(practice, year);
+            if (!row && !span.has(year)) return null;
+            const eligibility = eligibilityOf(practice, year);
+            const reduction = row?.reduction_t != null ? asNumber(row.reduction_t) : null;
+            return { year, eligibility, reduction };
+        })
+        .filter((pill): pill is NonNullable<typeof pill> => pill !== null);
+    if (pills.length === 0) return null;
+    return (
+        <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 0.75 }} aria-label={translate('app.farm_practices.table.years_caption')}>
+            {pills.map(({ year, eligibility, reduction }) => (
+                <Box
+                    key={year}
+                    component="span"
+                    title={`${year} · ${eligibility ? translate(`app.tri_state.${eligibility}`) : '—'}`}
+                    sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 0.375,
+                        px: 0.75,
+                        height: 24,
+                        borderRadius: '8px',
+                        border: `1px solid ${tokens.divider}`,
+                        bgcolor: tokens.surface,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: 'text.secondary',
+                        fontVariantNumeric: 'tabular-nums',
+                    }}
+                >
+                    {year}
+                    {eligibility && eligibility !== 'na' ? <StateGlyph value={eligibility} size={14} /> : eligibility === 'na' ? <Faint>{translate('app.tri_state.na')}</Faint> : null}
+                    {reduction !== null && (
+                        <Box component="span" sx={{ color: 'text.primary' }}>
+                            {formatNumber(reduction, locale, 1)} t
+                        </Box>
+                    )}
+                </Box>
+            ))}
+        </Stack>
+    );
+};
+
+/**
+ * The practices on a phone: one card per farm (or project) with its totals,
+ * one line per practice (its name, status, estimate and years); a tap opens
+ * the practice, as a click on a line of the table does. Nothing scrolls sideways.
+ */
+const PracticesPhoneList = ({ groups, years, onOpen, counters, showProject = false }: PracticesTableProps) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+    const t = (key: string, options?: object) => translate(`app.farm_practices.table.${key}`, options);
+    const collapsible = groups.length > 1;
+    const tonnes = (value: number) => formatNumber(value, locale, 1);
+    const toggle = (id: string) =>
+        setCollapsed((current) => {
+            const next = new Set(current);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+
+    if (groups.length === 0) {
+        return (
+            <Box sx={{ py: 3, textAlign: 'center', color: 'text.secondary', border: `1px solid ${tokens.divider}`, borderRadius: '12px' }}>
+                {translate('app.farm_practices.empty')}
+            </Box>
+        );
+    }
+
+    return (
+        <Stack gap={1.25}>
+            <Legend>
+                <span>{translate('app.tracking.organized.legend_eligibility')}</span>
+                {(['yes', 'pending', 'no'] as const).map((state) => (
+                    <span key={state}>
+                        <StateGlyph value={state} size={15} />
+                        {translate(`app.tri_state.${state}`)}
+                    </span>
+                ))}
+            </Legend>
+            {groups.map((group) => {
+                const open = !collapsed.has(group.id);
+                const totals = practiceTotals(group.practices);
+                const incentives = group.project ? farmIncentives(group.practices, group.project) : null;
+                const count = translate('app.tracking.organized.practices_count', { smart_count: group.practices.length });
+                return (
+                    <Box key={group.id} sx={{ border: `1px solid ${tokens.divider}`, borderRadius: '14px', overflow: 'hidden', bgcolor: 'background.paper' }}>
+                        <Box sx={{ px: 1.5, pt: 1.25, pb: 1.25, bgcolor: tint(tokens.primary, 5, tokens.paper) }}>
+                            <Stack direction="row" alignItems="center" gap={0.75}>
+                                {collapsible && (
+                                    <IconButton
+                                        size="small"
+                                        aria-expanded={open}
+                                        aria-label={t(open ? 'collapse' : 'expand', { name: group.title })}
+                                        onClick={() => toggle(group.id)}
+                                        sx={{ ml: -0.75, color: 'text.secondary' }}
+                                    >
+                                        <ExpandMoreRoundedIcon fontSize="small" sx={{ transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
+                                    </IconButton>
+                                )}
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }} noWrap>
+                                        {group.title}
+                                    </Typography>
+                                    <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }} noWrap>
+                                        {[group.subtitle, count].filter(Boolean).join(' · ')}
+                                    </Typography>
+                                </Box>
+                                {group.to && (
+                                    <IconButton size="small" component={Link} to={group.to} aria-label={`${group.toLabel ?? ''} ${group.title}`.trim()} sx={{ color: 'text.secondary', mr: -0.5 }}>
+                                        <ArrowForwardRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                )}
+                            </Stack>
+                            <Stack direction="row" gap={1.5} alignItems="flex-end" sx={{ mt: 1 }}>
+                                <Box sx={{ flexShrink: 0, fontSize: 12.5, color: 'text.secondary', lineHeight: 1.35 }}>
+                                    {t('estimated')}
+                                    <Box sx={{ fontSize: 14, fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}>
+                                        {tonnes(totals.yearly)} {translate('app.units.t_co2e')}
+                                    </Box>
+                                </Box>
+                                {incentives && (
+                                    <Box sx={{ flexShrink: 0, fontSize: 12.5, color: 'text.secondary', lineHeight: 1.35 }}>
+                                        {t('incentives')}
+                                        <Box sx={{ fontSize: 14, fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}>
+                                            {formatMoney(incentives.adoption + incentives.performance, locale)}
+                                        </Box>
+                                    </Box>
+                                )}
+                                <Box sx={{ flex: 1, minWidth: 0, fontSize: 13 }}>
+                                    <Meter value={totals.observed} total={totals.estimated} strong format={tonnes} label={translate('app.tracking.organized.observed_vs_estimated')} />
+                                </Box>
+                            </Stack>
+                        </Box>
+                        {open &&
+                            group.practices.map((practice) => {
+                                const notes = counters?.notes.get(String(practice.id)) ?? 0;
+                                const documents = counters?.documents.get(String(practice.id)) ?? 0;
+                                const estimate = practice.estimated_reduction_t != null ? asNumber(practice.estimated_reduction_t) : null;
+                                return (
+                                    <ButtonBase
+                                        key={practice.id}
+                                        onClick={() => onOpen(practice)}
+                                        sx={{
+                                            display: 'flex',
+                                            alignItems: 'flex-start',
+                                            gap: 1,
+                                            width: '100%',
+                                            textAlign: 'left',
+                                            px: 1.5,
+                                            py: 1.25,
+                                            borderTop: `1px solid ${tokens.divider}`,
+                                            opacity: practice.status === 'abandoned' ? 0.6 : 1,
+                                            '&:active': { bgcolor: tokens.surface },
+                                        }}
+                                    >
+                                        <Box sx={{ pt: 0.125 }}>
+                                            <CodeBadge code={practice.practice?.code ?? '?'} color={practice.practice?.color ?? tokens.textSecondary} />
+                                        </Box>
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Typography
+                                                sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+                                            >
+                                                {practice.practice?.name}
+                                            </Typography>
+                                            <Stack
+                                                direction="row"
+                                                columnGap={1.25}
+                                                rowGap={0.25}
+                                                flexWrap="wrap"
+                                                alignItems="center"
+                                                sx={{ mt: 0.375, fontSize: 12.5, color: 'text.secondary', '& > *': { display: 'inline-flex', alignItems: 'center', gap: 0.4 } }}
+                                            >
+                                                <DotLabel color={PRACTICE_STATUS_COLORS[practice.status]} label={translate(`app.practice_status.${practice.status}`)} />
+                                                {estimate !== null && (
+                                                    <span>
+                                                        {formatNumber(estimate, locale, 2)} {translate('app.units.t_co2e')}
+                                                    </span>
+                                                )}
+                                                {showProject && <span>{practice.project ? practice.project.code || practice.project.name : translate('app.farm_practices.no_project')}</span>}
+                                                {notes > 0 && (
+                                                    <span title={translate('app.farm_practices.notes')}>
+                                                        <ChatBubbleOutlineIcon sx={{ fontSize: 14 }} />
+                                                        {notes}
+                                                    </span>
+                                                )}
+                                                {documents > 0 && (
+                                                    <span title={translate('app.tabs.documents')}>
+                                                        <AttachFileIcon sx={{ fontSize: 14, transform: 'rotate(45deg)' }} />
+                                                        {documents}
+                                                    </span>
+                                                )}
+                                            </Stack>
+                                            <YearPills practice={practice} years={years} />
+                                        </Box>
+                                        <ChevronRightRoundedIcon sx={{ color: 'text.disabled', mt: 0.25, flexShrink: 0 }} />
+                                    </ButtonBase>
+                                );
+                            })}
+                    </Box>
+                );
+            })}
         </Stack>
     );
 };

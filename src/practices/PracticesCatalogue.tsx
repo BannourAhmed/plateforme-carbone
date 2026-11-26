@@ -70,14 +70,14 @@ const usePracticeUsage = () =>
     });
 
 /** The palette as swatches, plus the browser's colour picker for anything else. */
-const ColorInput = () => {
+export const ColorInput = ({ label = 'resources.practices.fields.color' }: { label?: string }) => {
     const translate = useTranslate();
     const { field } = useInput({ source: 'color', validate: required() });
     const value = isHexColor(field.value) ? field.value : PRACTICE_PALETTE[0];
     return (
         <Box sx={{ mb: 1.5 }}>
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }} component="div">
-                {translate('resources.practices.fields.color')}
+                {translate(label)}
             </Typography>
             <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 0.75 }} alignItems="center">
                 {PRACTICE_PALETTE.map((color) => (
@@ -128,7 +128,7 @@ const ColorInput = () => {
                     value={field.value ?? ''}
                     onChange={(event) => field.onChange(event.target.value.trim())}
                     sx={{ width: 120, m: 0 }}
-                    slotProps={{ htmlInput: { maxLength: 7, 'aria-label': translate('resources.practices.fields.color') } }}
+                    slotProps={{ htmlInput: { maxLength: 7, 'aria-label': translate(label) } }}
                     error={!isHexColor(field.value)}
                 />
             </Stack>

@@ -110,7 +110,15 @@ export const ProducerContacts = () => {
         <SectionCard
             title="app.sections.contacts"
             icon={<TeamIcon tone="producers" />}
-            subtitle={owned > 0 ? translate('app.contacts.shares_total', { share: formatPercent(owned / 100, locale, 2) }) : undefined}
+            subtitle={
+                owned > 0
+                    ? translate('app.contacts.shares_total', { share: formatPercent(owned / 100, locale, 2) })
+                    : contacts.length === 0
+                      ? translate('app.contacts.none')
+                      : undefined
+            }
+            // No one yet: one line under the title rather than an empty block.
+            contentSx={contacts.length === 0 ? { p: 0, pb: 0.75 } : undefined}
             action={
                 canAccess && (
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing(null)} sx={{ flexShrink: 0 }}>
@@ -125,16 +133,7 @@ export const ProducerContacts = () => {
                 )
             }
         >
-            {contacts.length === 0 ? (
-                <Box sx={{ py: 3.5, textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: 30, lineHeight: 1 }} aria-hidden>
-                        👥
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                        {translate('app.contacts.none')}
-                    </Typography>
-                </Box>
-            ) : (
+            {contacts.length === 0 ? null : (
                 <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))' }}>
                     {contacts.map((contact) => (
                         <ContactCard key={contact.id} contact={contact} locale={locale} onEdit={canAccess ? () => setEditing(contact) : undefined} />

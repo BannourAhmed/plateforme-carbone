@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Box, Typography } from '@mui/material';
-import { List, Pagination, useGetMany, useListContext, useTranslate, type RaRecord } from 'react-admin';
+import { Pagination, useGetMany, useListContext, useTranslate, type RaRecord } from 'react-admin';
+import { ListPage } from '../common/ListPage';
 import { SectionCard } from '../common/SectionCard';
 import { DocumentFilterBar } from '../documents/DocumentFilterBar';
 import type { DocumentRecord } from '../documents/fields';
@@ -59,7 +60,7 @@ const Gallery = () => {
 export const PhotosPage = () => {
     const translate = useTranslate();
     return (
-        <List
+        <ListPage
             resource="documents"
             filter={{ file_kind: 'image' }}
             storeKey="photos"
@@ -76,6 +77,6 @@ export const PhotosPage = () => {
                 <Gallery />
                 <Pagination rowsPerPageOptions={[48, 96]} />
             </SectionCard>
-        </List>
+        </ListPage>
     );
 };

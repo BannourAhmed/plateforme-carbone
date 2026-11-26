@@ -18,8 +18,6 @@ import {
     Tabs,
     Tooltip,
     Typography,
-    useMediaQuery,
-    useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
@@ -43,9 +41,11 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { PhoneList, PhoneRow } from '../common/DataTable';
 import { TriStateDot } from '../common/fields';
 import { Info, InfoGrid } from '../common/SectionCard';
-import { DocumentsTable } from '../documents/DocumentsGrid';
+import { useCompact } from '../compact/useCompact';
+import { DocumentsPhoneList, DocumentsTable } from '../documents/DocumentsGrid';
 import { UploadDocumentsButton } from '../documents/UploadDocumentsButton';
 import type { PracticeStatus } from '../domain';
 import { ProjectsIcon } from '../icons';
@@ -197,6 +197,7 @@ const YearFigures = ({ practice }: { practice: FarmPractice }) => {
  */
 const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: boolean }) => {
     const translate = useTranslate();
+    const phone = useCompact();
     const notify = useNotify();
     const refresh = useRefresh();
     const [locale] = useLocaleState();
@@ -283,6 +284,27 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
         );
     };
 
+    // A year's follow-up: change or delete it once filled, else fill it.
+    const yearActions = (row: PracticeYear | null, year: number) =>
+        row ? (
+            <>
+                <Tooltip title={translate('app.farm_practices.edit_year_hint', { year })}>
+                    <IconButton size="small" onClick={() => setEditing({ row, year })} aria-label={translate('app.farm_practices.edit_year_hint', { year })}>
+                        <EditOutlinedIcon sx={{ fontSize: 18 }} />
+                    </IconButton>
+                </Tooltip>
+                <Tooltip title={translate('app.farm_practices.delete_year_hint', { year })}>
+                    <IconButton size="small" onClick={() => deleteYear(row)} aria-label={translate('app.farm_practices.delete_year_hint', { year })}>
+                        <DeleteOutlineIcon sx={{ fontSize: 18 }} />
+                    </IconButton>
+                </Tooltip>
+            </>
+        ) : (
+            <Button size="small" startIcon={<AddIcon />} onClick={() => setEditing({ row: null, year })} aria-label={translate('app.farm_practices.fill_year_hint', { year })}>
+                {translate('app.farm_practices.fill_year')}
+            </Button>
+        );
+
     return (
         <>
             {allYears.length === 0 ? (
@@ -303,6 +325,62 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                         </Button>
                     )}
                 </Box>
+            ) : phone ? (
+                // A phone: one line per year, its marks under it, nothing to scroll sideways.
+                <PhoneList>
+                    {allYears.map((year) => {
+                        const row = recorded.get(year) ?? null;
+                        const before = practice.implemented_year != null && year < practice.implemented_year;
+                        const field = (key: string) => translate(`resources.farm_practice_years.fields.${key}`);
+                        return (
+                            <PhoneRow
+                                key={year}
+                                main={
+                                    <Stack direction="row" alignItems="baseline" gap={1.25}>
+                                        <Box sx={{ fontWeight: 800, fontSize: 15, color: !row && before ? 'text.secondary' : 'text.primary' }}>{year}</Box>
+                                        {!row && before ? (
+                                            <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>
+                                                {translate('app.farm_practices.not_in_place')}
+                                            </Box>
+                                        ) : (
+                                            <Box component="span" sx={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                {row?.reduction_t != null ? `${formatNumber(asNumber(row.reduction_t), locale, 2)} t` : <Dash />}
+                                                {row?.reduction_pct != null && (
+                                                    <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500, ml: 0.75 }}>
+                                                        ({formatNumber(asNumber(row.reduction_pct), locale, 1)} %)
+                                                    </Box>
+                                                )}
+                                            </Box>
+                                        )}
+                                    </Stack>
+                                }
+                                details={
+                                    !row && before ? (
+                                        proofLinks(year).length > 0 ? <Box sx={{ display: 'inline-flex' }}>{proofLinks(year)}</Box> : undefined
+                                    ) : (
+                                        <>
+                                            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                {field('proof_received')} <TriStateDot value={row?.proof_received} />
+                                                <Box component="span" sx={{ display: 'inline-flex' }}>
+                                                    {proofLinks(year)}
+                                                    {attach(year)}
+                                                </Box>
+                                            </Box>
+                                            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                {field('advisor_verified')} <TriStateDot value={row?.advisor_verified} />
+                                            </Box>
+                                            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                {field('adoption_eligible')} <TriStateDot value={row?.adoption_eligible} />
+                                            </Box>
+                                            {row?.notes && <Box sx={{ flexBasis: '100%', color: 'text.primary', whiteSpace: 'pre-wrap' }}>💬 {row.notes}</Box>}
+                                        </>
+                                    )
+                                }
+                                end={canEdit && !(!row && before) ? yearActions(row, year) : undefined}
+                            />
+                        );
+                    })}
+                </PhoneList>
             ) : (
                 <Box
                     sx={{
@@ -380,37 +458,7 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                                         </TableCell>
                                         {canEdit && (
                                             <TableCell align="right" sx={{ whiteSpace: 'nowrap', width: '1%' }}>
-                                                {row ? (
-                                                    <>
-                                                        <Tooltip title={translate('app.farm_practices.edit_year_hint', { year })}>
-                                                            <IconButton
-                                                                size="small"
-                                                                onClick={() => setEditing({ row, year })}
-                                                                aria-label={translate('app.farm_practices.edit_year_hint', { year })}
-                                                            >
-                                                                <EditOutlinedIcon sx={{ fontSize: 18 }} />
-                                                            </IconButton>
-                                                        </Tooltip>
-                                                        <Tooltip title={translate('app.farm_practices.delete_year_hint', { year })}>
-                                                            <IconButton
-                                                                size="small"
-                                                                onClick={() => deleteYear(row)}
-                                                                aria-label={translate('app.farm_practices.delete_year_hint', { year })}
-                                                            >
-                                                                <DeleteOutlineIcon sx={{ fontSize: 18 }} />
-                                                            </IconButton>
-                                                        </Tooltip>
-                                                    </>
-                                                ) : (
-                                                    <Button
-                                                        size="small"
-                                                        startIcon={<AddIcon />}
-                                                        onClick={() => setEditing({ row: null, year })}
-                                                        aria-label={translate('app.farm_practices.fill_year_hint', { year })}
-                                                    >
-                                                        {translate('app.farm_practices.fill_year')}
-                                                    </Button>
-                                                )}
+                                                {yearActions(row, year)}
                                             </TableCell>
                                         )}
                                     </TableRow>
@@ -669,8 +717,8 @@ const PracticeContent = ({ practice, onClose, phone }: { practice: FarmPractice;
             >
                 <PracticeSteps status={practice.status} onChange={canEdit ? setStatus : undefined} />
                 {canEdit && (
-                    <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 0.5 }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+                    <Stack direction="row" alignItems="center" columnGap={1} flexWrap="wrap" sx={{ mt: 0.5 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 180px' }}>
                             {translate('app.farm_practices.steps_hint')}
                         </Typography>
                         <Button
@@ -687,7 +735,14 @@ const PracticeContent = ({ practice, onClose, phone }: { practice: FarmPractice;
     );
 
     const tabBar = (
-        <Tabs value={tab} onChange={(_event, value: TabKey) => setTab(value)} variant="scrollable" allowScrollButtonsMobile sx={{ mb: '-1px' }}>
+        <Tabs
+            value={tab}
+            onChange={(_event, value: TabKey) => setTab(value)}
+            variant={phone ? 'fullWidth' : 'scrollable'}
+            allowScrollButtonsMobile
+            // A phone: every tab in sight, their words on two lines if need be.
+            sx={{ mb: '-1px', ...(phone ? { '& .MuiTab-root': { minWidth: 0, px: 0.5, fontSize: 13.5, lineHeight: 1.2, whiteSpace: 'normal' } } : {}) }}
+        >
             <Tab value="years" label={translate('app.farm_practices.yearly')} />
             <Tab value="details" label={translate('app.farm_practices.details')} />
             {readsNotes && <Tab value="notes" label={<TabLabel label={translate('app.farm_practices.notes')} count={notes} />} />}
@@ -728,7 +783,7 @@ const PracticeContent = ({ practice, onClose, phone }: { practice: FarmPractice;
                             perPage={50}
                             label={false}
                         >
-                            <DocumentsTable />
+                            {phone ? <DocumentsPhoneList /> : <DocumentsTable />}
                         </ReferenceManyField>
                     </RecordContextProvider>
                 </>
@@ -804,8 +859,7 @@ const PracticeContent = ({ practice, onClose, phone }: { practice: FarmPractice;
  * and the documents.
  */
 export const PracticeDialog = ({ practice, onClose }: { practice: FarmPractice | null; onClose: () => void }) => {
-    const theme = useTheme();
-    const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+    const fullScreen = useCompact();
     // Keeps the last practice while the dialog fades out, so it does not go blank.
     const last = useRef<FarmPractice | null>(practice);
     if (practice) last.current = practice;

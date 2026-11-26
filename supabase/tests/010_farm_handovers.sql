@@ -39,12 +39,19 @@ language sql immutable as $$
     end::uuid
 $$;
 
+-- A password-and-code (aal2) token of a live session, as the second-factor rule
+-- (20261126120000) requires: the session row is the user's own id.
 create function test.become(p_name text) returns void
-language plpgsql as $$
+language plpgsql security definer as $$
 begin
+    if exists (select 1 from auth.users u where u.id = test.id(p_name)) then
+        insert into auth.sessions (id, user_id, created_at) values (test.id(p_name), test.id(p_name), now())
+        on conflict (id) do nothing;
+    end if;
     perform set_config(
         'request.jwt.claims',
-        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com')::text,
+        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com',
+                          'aal', 'aal2', 'session_id', test.id(p_name))::text,
         true
     );
 end
@@ -61,10 +68,11 @@ language sql stable security definer as $$
 $$;
 
 -- What the history holds, read with owner rights.
+-- (The test organization's only: a live database has its own handovers on record.)
 create function test.history(p_table text, p_action text) returns uuid[]
 language sql stable security definer as $$
     select coalesce(array_agg(producer_id order by producer_id), '{}')
-    from public.audit_log where table_name = p_table and action = p_action
+    from public.audit_log where table_name = p_table and action = p_action and organization_id = test.id('org_a')
 $$;
 
 grant execute on all functions in schema test to authenticated, anon;
@@ -141,6 +149,8 @@ insert into public.documents (id, producer_id, farm_id, farm_practice_id, title,
     (test.id('dFarm'), test.id('pa'), test.id('F'), null, 'L''étable', test.file('pa', 'dFarm', 'etable.jpg'), 'etable.jpg'),
     (test.id('dPractice'), test.id('pa'), null, test.id('fp'), 'Preuve A1', test.file('pa', 'dPractice', 'preuve.pdf'), 'preuve.pdf'),
     (test.id('dOwn'), test.id('pa'), null, null, 'Contrat', test.file('pa', 'dOwn', 'contrat.pdf'), 'contrat.pdf');
+-- The proof is shared with partner P (project X).
+insert into public.document_shares (document_id, partner_id) values (test.id('dPractice'), test.id('P'));
 
 insert into public.calendar_events (id, organization_id, title, starts_at, ends_at, producer_id, farm_id) values
     (test.id('evPast'), test.id('org_a'), 'Visite', '2026-02-10 10:00-05', '2026-02-10 11:00-05', test.id('pa'), test.id('F')),
@@ -392,15 +402,30 @@ reset role;
 do $$ begin perform test.become('puser'); end $$;
 set local role authenticated;
 do $$
+declare
+    v_portal jsonb := public.partner_portal();
 begin
-    assert (select array_agg(id) from public.farms) = array[test.id('F')], 'a partner user still sees the project''s farm';
-    assert (select array_agg(id) from public.producers) = array[test.id('pb')], 'through its new producer';
-    assert (select count(*) from public.farm_practice_years) = 2, 'with the practice''s years';
-    assert (select from_name || ' → ' || to_name from public.farm_transfers) = 'Daniel Test → Léa Fortin',
-        'and the handover, with the former producer''s name as it was';
+    assert (select array_agg((farm ->> 'id')::uuid) from jsonb_array_elements(v_portal -> 'farms') as farm) = array[test.id('F')],
+        'a partner user still sees the project''s farm';
+    assert (select array_agg((producer ->> 'id')::uuid) from jsonb_array_elements(v_portal -> 'producers') as producer) = array[test.id('pb')],
+        'through its new producer';
+    assert jsonb_array_length(v_portal -> 'practices' -> 0 -> 'years') = 2, 'with the practice''s years';
+    assert (select array_agg((document ->> 'id')::uuid) from jsonb_array_elements(v_portal -> 'documents') as document) = array[test.id('dPractice')],
+        'and the proof shared with them, which moved with the farm';
+    assert (select producer_id from public.document_shares where document_id = test.id('dPractice')) is null,
+        'the share itself stays the team''s';
+    assert (select count(*) from public.farm_transfers) = 0, 'the handover is the team''s history';
     assert authz.can_read_project_object(test.file('pa', 'dPractice', 'preuve.pdf')), 'the proof filed before the handover';
-    assert not authz.can_read_project_object(test.file('pa', 'dFarm', 'etable.jpg')), 'not a document outside the project''s practices';
+    assert not authz.can_read_project_object(test.file('pa', 'dFarm', 'etable.jpg')), 'not a document that was not shared';
     raise notice 'ok: the project''s partners follow the farm';
+end
+$$;
+reset role;
+
+do $$
+begin
+    assert (select producer_id from public.document_shares where document_id = test.id('dPractice')) = test.id('pb'),
+        'the share follows its document to the new producer';
 end
 $$;
 reset role;

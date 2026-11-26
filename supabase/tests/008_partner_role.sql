@@ -1,6 +1,6 @@
--- Partner users: they read their partner's projects and what hangs from them,
--- nothing else, and change nothing. The team keeps its view. Throwaway
--- fixtures in one transaction that rolls back at the end.
+-- Partner users: they read none of the program's tables (their portal comes
+-- from public.partner_portal(), test 011) and change nothing. The team keeps
+-- its view. Throwaway fixtures in one transaction that rolls back at the end.
 begin;
 
 create schema test;
@@ -35,12 +35,19 @@ language sql immutable as $$
     end::uuid
 $$;
 
+-- A password-and-code (aal2) token of a live session, as the second-factor rule
+-- (20261126120000) requires: the session row is the user's own id.
 create function test.become(p_name text) returns void
-language plpgsql as $$
+language plpgsql security definer as $$
 begin
+    if exists (select 1 from auth.users u where u.id = test.id(p_name)) then
+        insert into auth.sessions (id, user_id, created_at) values (test.id(p_name), test.id(p_name), now())
+        on conflict (id) do nothing;
+    end if;
     perform set_config(
         'request.jwt.claims',
-        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com')::text,
+        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com',
+                          'aal', 'aal2', 'session_id', test.id(p_name))::text,
         true
     );
 end
@@ -124,43 +131,42 @@ insert into public.documents (id, producer_id, farm_practice_id, title, file_pat
     (test.id('dX'), test.id('p1'), test.id('fpX'), 'Preuve A1', test.file('p1', 'dX', 'preuve.pdf'), 'preuve.pdf'),
     (test.id('dFree'), test.id('p1'), null, 'Analyse de sol', test.file('p1', 'dFree', 'analyse.pdf'), 'analyse.pdf');
 
--- What a partner user reads ---------------------------------------------------------------
+-- What a partner user reads directly: nothing of the program ----------------------------
+-- Their portal comes from public.partner_portal() (test 011); the tables
+-- themselves, with the team's notes and the producers' details, stay closed.
 
 do $$ begin perform test.become('puser'); end $$;
 set local role authenticated;
 do $$
 begin
-    assert (select array_agg(id) from public.projects) = array[test.id('X')], 'only their partner''s project';
-    assert (select count(*) from public.project_partners) = 2, 'the partners of that project';
-    assert (select array_agg(id order by name) from public.partners) = array[test.id('P'), test.id('Q')],
-        'their partner and its co-partner, not the others';
-    assert (select array_agg(farm_id) from public.project_farms) = array[test.id('f1')], 'the project''s enrollments';
-    assert (select array_agg(id) from public.producers) = array[test.id('p1')], 'only the enrolled farm''s producer';
-    assert (select array_agg(id) from public.farms) = array[test.id('f1')], 'only the enrolled farm, not the producer''s other one';
-    assert (select array_agg(id) from public.farm_practices) = array[test.id('fpX')], 'only the practices filed under the project';
-    assert (select count(*) from public.farm_practice_years) = 1 and (select farm_practice_id from public.farm_practice_years) = test.id('fpX'),
-        'and their yearly follow-up';
-    assert (select count(*) from public.farm_carbon_assessments) = 1, 'the carbon assessment of the enrolled farm';
-    assert (select array_agg(id) from public.documents) = array[test.id('dX')], 'only the documents tied to those practices';
-    assert (select count(*) from public.document_versions) = 1, 'with their versions';
-    assert (select count(*) from public.practices) = 8, 'the catalogue, to name the practices';
+    assert (select count(*) from public.projects) = 0, 'no project row';
+    assert (select count(*) from public.project_partners) = 0, 'no project partner';
+    assert (select count(*) from public.partners) = 0, 'no partner row, not even their own (it carries the team''s notes)';
+    assert (select count(*) from public.project_farms) = 0, 'no enrollment';
+    assert (select count(*) from public.producers) = 0, 'no producer row (address, phone, e-mail, notes)';
+    assert (select count(*) from public.farms) = 0, 'no farm row';
+    assert (select count(*) from public.farm_practices) = 0, 'no practice row';
+    assert (select count(*) from public.farm_practice_years) = 0, 'no follow-up row (it carries notes)';
+    assert (select count(*) from public.farm_carbon_assessments) = 0, 'no assessment row';
+    assert (select count(*) from public.documents) = 0, 'no document row';
+    assert (select count(*) from public.document_versions) = 0, 'no version row';
+    assert (select count(*) from public.practices) = 0, 'no catalogue row';
 
     assert (select count(*) from public.farm_practice_notes) = 0, 'no internal notes';
     assert (select count(*) from public.livestock_inventories) = 0, 'no livestock';
-    assert (select count(*) from public.calendar_events) = 0, 'no calendar';
+    assert (select count(*) from public.calendar_events) = 0, 'no calendar table (their invitations come with the portal)';
     assert (select count(*) from public.audit_log) = 0, 'no history';
     assert (select count(*) from public.producer_assignments) = 0, 'no assignments';
     assert (select array_agg(user_id) from public.memberships) = array[test.id('puser')], 'only their own membership';
     assert (select array_agg(id) from public.profiles) = array[test.id('puser')], 'only their own profile';
 
-    assert (public.dashboard_summary() ->> 'producers_total')::int = 1, 'the overview counts what they see';
-    assert (select count(*) from public.search_producers('')) = 1, 'the search finds their producer only';
+    assert (public.dashboard_summary() ->> 'producers_total')::int = 0, 'the team''s overview counts nothing for them';
+    assert (select count(*) from public.search_producers('')) = 0, 'the producer search finds nothing';
     assert (public.my_access() -> 'memberships' -> 0 ->> 'partner_id')::uuid = test.id('P'), 'the app learns the partner';
     assert public.my_access() -> 'memberships' -> 0 ->> 'partner_name' = 'Laiterie P', 'and its name';
 
-    assert authz.can_read_project_object(test.file('p1', 'dX', 'preuve.pdf')), 'the file of a project document';
-    assert authz.can_read_project_object(test.file('p1', 'dX', 'v-1234/preuve-v2.pdf')), 'and of its versions';
-    assert not authz.can_read_project_object(test.file('p1', 'dFree', 'analyse.pdf')), 'not another document of the producer';
+    assert not authz.can_read_project_object(test.file('p1', 'dX', 'preuve.pdf')), 'no file that was not shared with them';
+    assert not authz.can_read_project_object(test.file('p1', 'dFree', 'analyse.pdf')), 'nor another document of the producer';
     assert authz.can_read_project_object(test.id('org_a')::text || '/producers/' || test.id('p1')::text || '/avatar/p.jpg'),
         'the enrolled producer''s picture';
     assert not authz.can_read_project_object(test.id('org_a')::text || '/producers/' || test.id('p2')::text || '/avatar/p.jpg'),
@@ -171,7 +177,7 @@ begin
     assert not authz.can_access_partner_object(test.id('org_a')::text || '/partners/' || test.id('R')::text || '/logo/r.png', false),
         'not the logo of a partner outside their projects';
 
-    raise notice 'ok: a partner user reads their projects and what hangs from them, nothing else';
+    raise notice 'ok: a partner user reads none of the program''s tables, only their portal';
 end
 $$;
 reset role;
@@ -294,9 +300,13 @@ do $$ begin perform test.become('puser'); end $$;
 set local role authenticated;
 do $$
 begin
-    assert (select count(*) from public.projects) = 0, 'no project once disabled';
-    assert (select count(*) from public.producers) = 0, 'no producer';
-    assert (select count(*) from public.documents) = 0, 'no document';
+    begin
+        perform public.partner_portal();
+        raise exception 'a disabled partner user opened their portal';
+    exception when insufficient_privilege then null;
+    end;
+    assert not authz.can_read_project_object(test.id('org_a')::text || '/producers/' || test.id('p1')::text || '/avatar/p.jpg'),
+        'nor a picture';
     raise notice 'ok: disabling a partner user ends their access';
 end
 $$;

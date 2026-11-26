@@ -4,6 +4,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { useGetList, useTranslate } from 'react-admin';
 import { SectionCard } from '../common/SectionCard';
+import { useCompact } from '../compact/useCompact';
 import { PhotosIcon } from '../icons';
 import { tokens } from '../theme';
 import type { DocumentRecord } from './fields';
@@ -62,6 +63,8 @@ type Props = {
 /** Photos of a producer or a farm in a strip that scrolls sideways; a click opens them full size. */
 export const PhotoCarousel = ({ filter, upload }: Props) => {
     const translate = useTranslate();
+    // A phone swipes the strip: no arrows.
+    const phone = useCompact();
     const strip = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState<number | null>(null);
     const { data: photos = [], total = 0, isPending } = useGetList<DocumentRecord>('documents', {
@@ -79,10 +82,12 @@ export const PhotoCarousel = ({ filter, upload }: Props) => {
         <SectionCard
             title="app.photos.title"
             icon={<PhotosIcon />}
-            subtitle={total > 0 ? translate('app.photos.count', { smart_count: total }) : undefined}
+            // No photo yet: one line under the title rather than an empty frame.
+            subtitle={total > 0 ? translate('app.photos.count', { smart_count: total }) : !isPending ? translate('app.photos.empty') : undefined}
+            contentSx={!isPending && photos.length === 0 ? { p: 0, pb: 0.75 } : undefined}
             action={
                 <Stack direction="row" gap={0.5} alignItems="center">
-                    {photos.length > 2 && (
+                    {photos.length > 2 && !phone && (
                         <>
                             <IconButton size="small" onClick={() => scroll(-1)} aria-label={translate('ra.navigation.previous')}>
                                 <ChevronLeftIcon />
@@ -111,25 +116,7 @@ export const PhotoCarousel = ({ filter, upload }: Props) => {
                         <Skeleton key={key} variant="rounded" width={210} height={150} sx={{ borderRadius: '14px' }} />
                     ))}
                 </Stack>
-            ) : photos.length === 0 ? (
-                <Box
-                    sx={{
-                        border: `2px dashed ${tokens.border}`,
-                        borderRadius: '14px',
-                        py: 3.5,
-                        px: 2,
-                        textAlign: 'center',
-                        bgcolor: tokens.surface,
-                    }}
-                >
-                    <Typography sx={{ fontSize: 30, lineHeight: 1 }} aria-hidden>
-                        📷
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                        {translate('app.photos.empty')}
-                    </Typography>
-                </Box>
-            ) : (
+            ) : photos.length === 0 ? null : (
                 <Box
                     ref={strip}
                     sx={{

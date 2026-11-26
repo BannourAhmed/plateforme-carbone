@@ -9,7 +9,6 @@ import {
     CreateButton,
     Show,
     TabbedShowLayout,
-    TabbedShowLayoutTabs,
     useGetList,
     useLocaleState,
     useRecordContext,
@@ -17,6 +16,9 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { countryName } from '../address/countries';
+import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
+import { ShowTabs } from '../compact/SectionTiles';
+import { useCompact } from '../compact/useCompact';
 import { StatusDot } from '../common/fields';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
@@ -71,12 +73,22 @@ const ProducerTitle = () => {
 };
 
 const HeroStat = ({ label, value, unit, help }: { label: string; value: string; unit?: string; help?: ReactNode }) => (
-    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: tokens.surface, border: `1px solid ${tokens.divider}`, minWidth: 118 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }} component="div">
+    <Box
+        sx={{
+            px: 2,
+            py: 1.25,
+            borderRadius: 3,
+            bgcolor: tokens.surface,
+            border: `1px solid ${tokens.divider}`,
+            minWidth: 118,
+            [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.875 },
+        }}
+    >
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }} component="div" noWrap>
             {label}
             {help}
         </Typography>
-        <Typography sx={{ fontSize: 21, fontWeight: 800, lineHeight: 1.25 }}>
+        <Typography sx={{ fontSize: 21, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap', [COMPACT_SEL]: { fontSize: 18 } }}>
             {value}
             {unit && (
                 <Box component="span" sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary', ml: 0.5 }}>
@@ -102,6 +114,7 @@ const ProducerHero = () => {
     const producer = useRecordContext<Producer>();
     const translate = useTranslate();
     const [locale] = useLocaleState();
+    const compact = useCompact();
     const { total: farmCount = 0 } = useGetList('farms', { filter: { producer_id: producer?.id }, pagination: { page: 1, perPage: 1 } }, { enabled: Boolean(producer) });
     const { total: documentCount = 0 } = useGetList('documents', { filter: { producer_id: producer?.id }, pagination: { page: 1, perPage: 1 } }, { enabled: Boolean(producer) });
     const emissions = useLatestEmissions(producer?.id);
@@ -109,26 +122,31 @@ const ProducerHero = () => {
 
     const color = STATUS_COLORS[producer.status];
     return (
-        <Card sx={{ mb: 2.5, overflow: 'visible' }}>
+        <Card sx={{ mb: compact ? 1.5 : 2.5, overflow: 'visible' }}>
             <Box
                 sx={{
-                    height: 104,
+                    height: compact ? 56 : 104,
                     borderRadius: '14px 14px 0 0',
                     position: 'relative',
                     overflow: 'hidden',
                     background: tokens.hero,
                 }}
             >
-                <Box aria-hidden sx={{ position: 'absolute', right: 24, top: 6, fontSize: 72, opacity: 0.2, letterSpacing: 8 }}>
+                <Box aria-hidden sx={{ position: 'absolute', right: 24, top: 6, fontSize: compact ? 40 : 72, opacity: 0.2, letterSpacing: 8 }}>
                     🌾🌱
                 </Box>
             </Box>
-            <Stack direction={{ xs: 'column', md: 'row' }} gap={{ xs: 1.5, md: 2.5 }} sx={{ px: { xs: 2, md: 3 }, pb: 2.5 }} alignItems={{ md: 'flex-end' }}>
-                <Box sx={{ mt: -7 }}>
-                    <EditableProducerAvatar producer={producer} />
+            <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                gap={{ xs: 1.25, md: 2.5 }}
+                sx={{ px: { xs: 2, md: 3 }, pb: compact ? 2 : 2.5 }}
+                alignItems={{ md: 'flex-end' }}
+            >
+                <Box sx={{ mt: compact ? -5 : -7 }}>
+                    <EditableProducerAvatar producer={producer} size={compact ? 84 : 112} />
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0, pt: { md: 1.5 } }}>
-                    <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.15, wordBreak: 'break-word' }}>
+                    <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.15, wordBreak: 'break-word', [COMPACT_SEL]: { fontSize: 24 } }}>
                         {producer.display_name}
                     </Typography>
                     <Stack direction="row" gap={0.75} flexWrap="wrap" alignItems="center" sx={{ mt: 1 }}>
@@ -170,7 +188,7 @@ const ProducerHero = () => {
                         )}
                     </Stack>
                 </Box>
-                <Stack direction="row" gap={1} flexWrap="wrap">
+                <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
                     <HeroStat label={translate('app.tabs.farms')} value={formatNumber(farmCount, locale)} />
                     <HeroStat label={translate('app.tabs.documents')} value={formatNumber(documentCount, locale)} />
                     <HeroStat
@@ -294,11 +312,11 @@ const ProducerProfile = () => {
                 <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start' }}>
                     <InlineEditSection title="app.sections.identity" icon={<IdentityIcon />} view={<IdentityView />} form={<IdentityInputs />} validate={validateProducer} />
                     <InlineEditSection title="app.sections.program" icon={<ProgramIcon />} view={<ProgramView />} form={<ProgramInputs />} />
-                    <InlineEditSection title="app.sections.contact" icon={<ContactIcon />} view={<ContactView />} form={<ContactInputs />} />
-                    <InlineEditSection title="app.sections.address" icon={<LocationIcon />} view={<AddressView />} form={<AddressInputs />} />
+                    <InlineEditSection title="app.sections.contact" icon={<ContactIcon />} view={<ContactView />} form={<ContactInputs />} fields={['email', 'phone']} />
+                    <InlineEditSection title="app.sections.address" icon={<LocationIcon />} view={<AddressView />} form={<AddressInputs />} fields={['address_line1', 'city', 'postal_code', 'region']} />
                 </Box>
                 <ProducerContacts />
-                <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<NotesView />} form={<NotesInputs />} />
+                <InlineEditSection title="app.sections.notes" icon={<NotesIcon />} view={<NotesView />} form={<NotesInputs />} fields={['notes']} />
                 <SectionCard title="app.sections.assigned" icon={<TeamIcon />}>
                     <AssignedAdvisors />
                 </SectionCard>
@@ -400,7 +418,7 @@ export const ProducerShow = () => (
     <Show title={<ProducerTitle />} actions={false} component="div">
         <RememberProducer />
         <ProducerHero />
-        <TabbedShowLayout tabs={<TabbedShowLayoutTabs variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile />} sx={{ p: 0 }} spacing={0}>
+        <TabbedShowLayout tabs={<ShowTabs />} sx={{ p: 0 }} spacing={0}>
             <TabbedShowLayout.Tab label="app.tabs.profile" icon={<IdentityIcon size={20} />} iconPosition="start">
                 <ProducerProfile />
             </TabbedShowLayout.Tab>

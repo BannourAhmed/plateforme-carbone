@@ -1,7 +1,7 @@
 import { MAX_UPLOAD_BYTES } from '../domain';
 import { imageSize, makeThumbnail, normalizeIfImage } from '../lib/images';
 import { supabase } from '../lib/supabase';
-import { DOCUMENTS_BUCKET, callRpc, removeStoredFiles } from '../providers/dataProvider';
+import { DOCUMENTS_BUCKET, callRpc, raise, removeStoredFiles } from '../providers/dataProvider';
 
 export type DocumentDetails = {
     organizationId: string;
@@ -14,6 +14,8 @@ export type DocumentDetails = {
     documentDate: string | null;
     /** The follow-up year the document is about (a practice's proof, a GHG report). */
     year?: number | null;
+    /** Share it with the partners of its projects (true), keep it for the team (false), or follow the organization's default (null). */
+    shareOnUpload?: boolean | null;
 };
 
 export type UploadStep = 'waiting' | 'preparing' | 'uploading' | 'saving' | 'done' | 'failed';
@@ -84,7 +86,7 @@ export async function uploadDocument(
         }
 
         onStep('saving');
-        const { error } = await supabase.from('documents').insert({
+        const { error, status } = await supabase.from('documents').insert({
             id,
             producer_id: details.producerId,
             farm_id: details.farmId,
@@ -100,8 +102,11 @@ export async function uploadDocument(
             mime_type: prepared.type || null,
             image_width: size?.width ?? null,
             image_height: size?.height ?? null,
+            // The database shares it from there (public.documents_share); without a choice, the default applies.
+            ...(details.shareOnUpload == null ? {} : { share_on_upload: details.shareOnUpload }),
         });
-        if (error) throw error;
+        // A plain object, not an Error: turned into one whose message the dialog can show.
+        if (error) raise(error, status);
         onStep('done');
     } catch (error) {
         if (uploaded.length > 0) await storage.remove(uploaded);

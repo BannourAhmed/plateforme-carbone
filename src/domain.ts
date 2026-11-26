@@ -24,9 +24,20 @@ export type ProducerKind = (typeof PRODUCER_KINDS)[number];
 export const CONTACT_ROLES = ['owner', 'successor', 'manager', 'employee', 'family', 'accountant', 'agronomist', 'other'] as const;
 export type ContactRole = (typeof CONTACT_ROLES)[number];
 
-export const PRODUCTION_TYPES = [
-    'dairy', 'beef', 'swine', 'poultry', 'sheep_goats', 'crops', 'horticulture', 'mixed', 'other',
-] as const;
+/**
+ * A farm's productions, the same for every organization and aligned with the
+ * industry's classification, SCIAN / NAICS Canada 2022 (Statistics Canada;
+ * migration 20261126190000): animal production (subsector 112), then crops
+ * (111). Each code's SCIAN number and title are in app.production_type_hint.
+ */
+export const PRODUCTION_GROUPS = {
+    animals: ['dairy', 'beef', 'swine', 'poultry', 'sheep_goats', 'other_animals'],
+    crops: ['crops', 'vegetables', 'fruits', 'greenhouse', 'maple', 'other_crops'],
+} as const;
+export const PRODUCTION_TYPES = [...PRODUCTION_GROUPS.animals, ...PRODUCTION_GROUPS.crops] as const;
+/** Before 20261126190000: kept on the farms that have them, no longer offered. */
+export const RETIRED_PRODUCTION_TYPES = ['horticulture', 'mixed', 'other'] as const;
+export type ProductionType = (typeof PRODUCTION_TYPES)[number] | (typeof RETIRED_PRODUCTION_TYPES)[number];
 
 export const LIVESTOCK_CATEGORIES = [
     'dairy_cattle', 'other_cattle', 'buffalo', 'sheep', 'goats', 'swine', 'breeding_swine',
@@ -51,16 +62,22 @@ export const CATEGORY_EMOJI: Record<LivestockCategory, string> = {
     laying_hens: '🥚',
 };
 
-export const PRODUCTION_EMOJI: Record<(typeof PRODUCTION_TYPES)[number], string> = {
+export const PRODUCTION_EMOJI: Record<ProductionType, string> = {
     dairy: '🥛',
     beef: '🐂',
     swine: '🐖',
     poultry: '🐓',
     sheep_goats: '🐑',
+    other_animals: '🐝',
     crops: '🌾',
+    vegetables: '🥕',
+    fruits: '🍎',
+    greenhouse: '🪴',
+    maple: '🍁',
+    other_crops: '🌱',
     horticulture: '🥕',
     mixed: '🔄',
-    other: '🌱',
+    other: '🏷️',
 };
 
 /** How manure is handled (IPCC 2006, vol. 4, table 10.18); drives CH4 and N2O from manure. */
@@ -101,10 +118,8 @@ export const FARM_INPUT_FIELDS = [
     { source: 'propane_l', unit: 'L' },
 ] as const;
 
-export const DOCUMENT_CATEGORIES = [
-    'ghg_report', 'decarbonization_plan', 'proof', 'contract', 'invoice', 'certificate', 'lab_analysis',
-    'fertilization_plan', 'report', 'photo', 'other',
-] as const;
+// A document's category is a code of the organization's list (public.document_categories,
+// src/orgLists). The app relies on ghg_report, decarbonization_plan, proof and other.
 
 /** Derived by the database from the stored file's type (documents.file_kind). */
 export const FILE_KINDS = ['image', 'pdf', 'spreadsheet', 'other'] as const;
@@ -131,46 +146,18 @@ export const GAS_COLORS: Record<Gas, string> = { CH4: '#2a78d6', N2O: '#eb6834',
 
 // Calendar ---------------------------------------------------------------------
 
-export const EVENT_TYPES = [
-    'producer_meeting', 'client_meeting', 'farm_visit', 'data_collection', 'report_review',
-    'training', 'internal', 'out_of_office', 'other',
-] as const;
-export type EventType = (typeof EVENT_TYPES)[number];
+/** A meeting type: a code of the organization's list (public.event_types, src/calendar/useEventTypes). */
+export type EventType = string;
 
 export type Swatch = { bg: string; text: string; border: string };
 
 // The fill and the text are mixed from the strip's colour with the theme's
 // paper and text (CSS variables), so a card reads on light and dark themes.
-const swatch = (border: string): Swatch => ({
+export const swatch = (border: string): Swatch => ({
     bg: `color-mix(in srgb, ${border} 14%, var(--app-paper))`,
     text: `color-mix(in srgb, ${border} 50%, var(--app-text))`,
     border,
 });
-
-/** One tint per kind of event: the card fill, its text and its strip. */
-export const EVENT_TYPE_COLORS: Record<EventType, Swatch> = {
-    producer_meeting: swatch('#2f8f4e'),
-    client_meeting: swatch('#336eac'),
-    farm_visit: swatch('#b8652a'),
-    data_collection: swatch('#0f8b8d'),
-    report_review: swatch('#6a55c8'),
-    training: swatch('#c98a00'),
-    internal: swatch('#5b6b7f'),
-    out_of_office: swatch('#c2416b'),
-    other: swatch('#868d96'),
-};
-
-export const EVENT_TYPE_EMOJI: Record<EventType, string> = {
-    producer_meeting: '🧑‍🌾',
-    client_meeting: '🤝',
-    farm_visit: '🚜',
-    data_collection: '📋',
-    report_review: '📝',
-    training: '🎓',
-    internal: '💬',
-    out_of_office: '🌴',
-    other: '📌',
-};
 
 export const EVENT_STATUSES = ['scheduled', 'confirmed', 'completed', 'cancelled'] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
@@ -194,22 +181,8 @@ export const SIZE_BUCKETS = [
 
 // Partners and projects --------------------------------------------------------------
 
-/** What a partner does (partners.partner_types, project_partners.roles). */
-export const PARTNER_TYPES = [
-    'funder', 'auditor', 'advisory', 'cooperative', 'processor', 'government', 'research', 'other',
-] as const;
-export type PartnerType = (typeof PARTNER_TYPES)[number];
-
-export const PARTNER_TYPE_EMOJI: Record<PartnerType, string> = {
-    funder: '💰',
-    auditor: '🔎',
-    advisory: '🧭',
-    cooperative: '🤝',
-    processor: '🏭',
-    government: '🏛️',
-    research: '🔬',
-    other: '🏷️',
-};
+// What a partner does (partners.partner_types, project_partners.roles) is each
+// organization's own list: public.partner_types, see src/partnerTypes.
 
 export const PARTNER_STATUSES = ['active', 'inactive'] as const;
 export type PartnerStatus = (typeof PARTNER_STATUSES)[number];
@@ -306,8 +279,8 @@ export const PRACTICE_PALETTE = [
 
 // The program's view of a farm ------------------------------------------------------------
 
-export const CLIENT_TYPES = ['full', 'lactascan_only', 'paef_only'] as const;
-export type ClientType = (typeof CLIENT_TYPES)[number];
+/** A farm's client type: a code of the organization's list (public.client_types, src/orgLists). */
+export type ClientType = string;
 
 export const ASSESSMENT_KINDS = ['reference', 'follow_up'] as const;
 export type AssessmentKind = (typeof ASSESSMENT_KINDS)[number];

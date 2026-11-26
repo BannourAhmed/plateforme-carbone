@@ -1,40 +1,148 @@
 import type { AuthProvider } from 'react-admin';
+import type { User } from '@supabase/supabase-js';
+import { waitForMailLink } from '../auth/mailLink';
+import { beginLocalSignOut, decodeClaims, endLocalSignOut, markActivity, noteSignOut, sessionEndsAt } from '../auth/session';
 import { supabase } from '../lib/supabase';
-import { canWriteProducers, clearAccess, currentMembership, loadAccess } from './access';
+import { canWriteProducers, clearAccess, currentMembership, isPartnerUser, loadAccess } from './access';
 
 const READ_ACTIONS = new Set(['list', 'show', 'read', 'export']);
 
+type LoginParams = {
+    email?: string;
+    password?: string;
+    /** The second step: the code of the authenticator app. */
+    totpCode?: string;
+    /** The authenticator was just set up (the session is already aal2). */
+    enrolled?: boolean;
+};
+
+// Carried between the password step and the code step. Another tab can clear
+// the shared auth storage in between; listFactors() would then report "not
+// enrolled" instead of "no session" (Corhexia Med).
+let pendingFactorId: string | null = null;
+
+const verifiedTotp = (user?: User | null) =>
+    user?.factors?.find((factor) => factor.factor_type === 'totp' && factor.status === 'verified')?.id ?? null;
+
+const codeError = (code?: string, message?: string) =>
+    ({ mfa_verification_failed: 'app.mfa.invalid_code', mfa_challenge_expired: 'app.mfa.invalid_code', over_request_rate_limit: 'app.mfa.too_many' })[
+        code ?? ''
+    ] ?? message ?? 'ra.auth.sign_in_error';
+
+/** Ends this device's session only (the default would sign the user out everywhere). */
+const signOutHere = async () => {
+    clearAccess();
+    pendingFactorId = null;
+    beginLocalSignOut();
+    try {
+        await supabase.auth.signOut({ scope: 'local' });
+    } finally {
+        endLocalSignOut();
+    }
+};
+
+// Supabase Auth's refusals at the password step. user_banned: no active access is left
+// (migration 20261126200000 blocks the account when the last membership is disabled).
+const SIGN_IN_ERRORS: Record<string, string> = {
+    invalid_credentials: 'app.auth.invalid_credentials',
+    user_banned: 'app.auth.account_disabled',
+};
+
 export const authProvider: AuthProvider = {
-    async login({ email, password }: { email: string; password: string }) {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) {
-            throw new Error(error.code === 'invalid_credentials' ? 'app.auth.invalid_credentials' : error.message);
+    // Three steps, as in Corhexia Med: the password; then the authenticator's
+    // code (MFA_REQUIRED), or its setup when the account has none yet
+    // (MFA_SETUP_REQUIRED). The database refuses everything but a password-and-code
+    // (aal2) session, partner users included (migration 20261126120000).
+    async login({ email = '', password = '', totpCode, enrolled }: LoginParams) {
+        if (enrolled) {
+            const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+            if (data?.currentLevel !== 'aal2') throw new Error('MFA_SETUP_REQUIRED');
+            await loadAccess(true);
+            markActivity();
+            return;
         }
 
-        const access = await loadAccess(true);
-        if (access.memberships.length === 0) {
-            clearAccess();
-            await supabase.auth.signOut();
-            throw new Error('app.auth.no_membership');
+        if (!totpCode) {
+            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) {
+                throw new Error(SIGN_IN_ERRORS[error.code ?? ''] ?? error.message);
+            }
+            // my_access answers at aal1: an account without an organization is turned away before any code.
+            const access = await loadAccess(true);
+            if (access.memberships.length === 0) {
+                await signOutHere();
+                throw new Error('app.auth.no_membership');
+            }
+
+            pendingFactorId = verifiedTotp(data.user);
+            const { data: level } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+            if (level?.currentLevel === 'aal2') {
+                pendingFactorId = null;
+                markActivity();
+                return;
+            }
+            // Never fall through to success: without a factor, the setup comes first.
+            throw new Error(pendingFactorId ? 'MFA_REQUIRED' : 'MFA_SETUP_REQUIRED');
         }
+
+        let {
+            data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) {
+            // The password session went away between the two steps (another tab): sign in again.
+            const again = await supabase.auth.signInWithPassword({ email, password });
+            if (again.error || !again.data.session) throw new Error('app.mfa.session_lost');
+            session = again.data.session;
+        }
+
+        let factorId = pendingFactorId;
+        if (!factorId) {
+            const factors = await supabase.auth.mfa.listFactors();
+            if (factors.error) throw new Error(factors.error.message);
+            factorId = factors.data.totp[0]?.id ?? null;
+        }
+        if (!factorId) throw new Error('MFA_SETUP_REQUIRED');
+
+        const challenge = await supabase.auth.mfa.challenge({ factorId });
+        if (challenge.error) throw new Error(codeError(challenge.error.code, challenge.error.message));
+        const verify = await supabase.auth.mfa.verify({ factorId, challengeId: challenge.data.id, code: totpCode });
+        if (verify.error) throw new Error(codeError(verify.error.code, verify.error.message));
+
+        pendingFactorId = null;
+        await loadAccess(true);
+        // A new session starts its idle clock now, whatever an older one left behind.
+        markActivity();
     },
 
     async logout() {
-        clearAccess();
-        await supabase.auth.signOut();
+        await signOutHere();
     },
 
+    // A password alone, or a session past its length, is not signed in: back to
+    // the sign-in page (the database would refuse every request anyway).
     async checkAuth() {
+        // Opened from a "forgot password" e-mail: let it reach the reset page first,
+        // or react-admin would sign that session out (src/auth/mailLink.ts).
+        await waitForMailLink();
         const { data } = await supabase.auth.getSession();
-        if (!data.session) {
+        if (!data.session) return Promise.reject({ message: false });
+        if (decodeClaims(data.session.access_token)?.aal !== 'aal2') return Promise.reject({ message: false });
+
+        const access = await loadAccess();
+        const endsAt = sessionEndsAt(access);
+        if (endsAt !== null && Date.now() >= endsAt) {
+            noteSignOut('expired', (access.session?.max_hours ?? 12) * 60);
             return Promise.reject({ message: false });
         }
     },
 
-    // 401 means the session is gone. A 403 is a refused action (RLS): the
-    // user stays signed in and sees the error.
+    // 401 means the session is gone, and MFA_REQUIRED that the database no longer
+    // accepts it (ended, too old, or password only). A 403 is a refused action
+    // (RLS): the user stays signed in and sees the error.
     async checkError(error) {
-        if (error?.status === 401) {
+        const asked = error?.body?.message ?? error?.message;
+        if (error?.status === 401 || asked === 'MFA_REQUIRED') {
+            if (asked === 'MFA_REQUIRED') noteSignOut('code_required');
             clearAccess();
             return Promise.reject();
         }
@@ -46,6 +154,7 @@ export const authProvider: AuthProvider = {
         return {
             id: access.user_id,
             fullName: access.profile?.full_name || access.profile?.email || '',
+            email: access.profile?.email ?? '',
             organizationId: membership?.organization_id,
             organizationName: membership?.organization_name,
             role: membership?.role,
@@ -63,6 +172,8 @@ export const authProvider: AuthProvider = {
         const access = await loadAccess();
         const permissions = currentMembership(access)?.permissions ?? [];
 
+        // Partner users have their portal (public.partner_portal), no resource of the team's.
+        if (isPartnerUser(permissions)) return resource === 'notifications';
         if (resource === 'memberships') return permissions.includes('members.manage');
         if (READ_ACTIONS.has(action)) return true;
 
@@ -83,11 +194,15 @@ export const authProvider: AuthProvider = {
             return canWriteProducers(permissions);
         }
         if (resource === 'partners') return permissions.includes('partners.manage');
+        // What partners see of a producer's documents is decided by those who manage partners.
+        if (resource === 'document_shares') return permissions.includes('partners.manage');
         if (['projects', 'project_partners', 'project_farms'].includes(resource)) return permissions.includes('projects.manage');
         // Handing a farm over takes both producers; the database checks it, this only shows the buttons.
         if (resource === 'farm_transfers') return canWriteProducers(permissions);
-        // The practice catalogue: admins (settings.manage).
-        if (resource === 'practices') return permissions.includes('settings.manage');
+        // The practice catalogue and the organization's lists: admins (settings.manage).
+        if (['practices', 'partner_types', 'client_types', 'event_types', 'document_categories'].includes(resource)) {
+            return permissions.includes('settings.manage');
+        }
         // Who may change a given event is decided by the database (creator,
         // participants, or calendar.manage); this only hides the buttons.
         if (resource === 'calendar_events') return permissions.includes('calendar.write');

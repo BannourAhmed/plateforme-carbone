@@ -32,12 +32,19 @@ language sql immutable as $$
            || test.id(p_document)::text || '/' || p_file
 $$;
 
+-- A password-and-code (aal2) token of a live session, as the second-factor rule
+-- (20261126120000) requires: the session row is the user's own id.
 create function test.become(p_user uuid) returns void
-language plpgsql as $$
+language plpgsql security definer as $$
 begin
+    if exists (select 1 from auth.users u where u.id = p_user) then
+        insert into auth.sessions (id, user_id, created_at) values (p_user, p_user, now())
+        on conflict (id) do nothing;
+    end if;
     perform set_config(
         'request.jwt.claims',
-        json_build_object('sub', p_user, 'role', 'authenticated', 'email', 'tester@example.com')::text,
+        json_build_object('sub', p_user, 'role', 'authenticated', 'email', 'tester@example.com',
+                          'aal', 'aal2', 'session_id', p_user)::text,
         true
     );
 end
@@ -89,11 +96,14 @@ do $$
 declare
     v_document public.documents;
 begin
-    insert into public.documents (id, producer_id, farm_id, category, title, document_date, file_path, thumbnail_path, file_name, mime_type)
-    values (test.id('d1'), test.id('p1'), test.id('f1'), 'lab_analysis', 'Analyse de sol 2025', '2025-09-14',
-            test.path('p1', 'd1', 'analyse.pdf'), test.path('p1', 'd1', 'thumb.jpg'), 'analyse.pdf', 'text/plain')
+    -- The columns the app's upload sends (src/documents/upload.ts), year included.
+    insert into public.documents (id, producer_id, farm_id, farm_practice_id, category, title, description, document_date, year,
+                                  file_path, thumbnail_path, file_name, mime_type, image_width, image_height)
+    values (test.id('d1'), test.id('p1'), test.id('f1'), null, 'lab_analysis', 'Analyse de sol 2025', null, '2025-09-14', 2025,
+            test.path('p1', 'd1', 'analyse.pdf'), test.path('p1', 'd1', 'thumb.jpg'), 'analyse.pdf', 'text/plain', null, null)
     returning * into v_document;
 
+    assert v_document.year = 2025, 'the upload files the document under a year';
     assert v_document.size_bytes = 1234, 'the size comes from Storage';
     assert v_document.mime_type = 'application/pdf', 'the type comes from Storage, not from the client';
     assert v_document.file_kind = 'pdf', 'file_kind is derived from the type';

@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { Alert, Box, Stack, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useLocaleState, useTranslate } from 'react-admin';
+import { useCompact } from '../compact/useCompact';
 import { CATEGORY_EMOJI, GAS_COLORS, GASES, type Gas, type LivestockCategory } from '../domain';
 import { formatNumber, formatPercent, formatTonnes } from '../lib/format';
 import { tokens } from '../theme';
@@ -242,16 +243,20 @@ export const EmissionWarnings = ({ warnings }: { warnings: string[] }) => {
 export const EmissionLinesTable = ({ result }: { result: EmissionResult }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
+    // A phone: the subject under its source, the formula beside it: three columns that fit.
+    const phone = useCompact();
     const factor = (gas: Gas) => (gas === 'CH4' ? result.gwp.ch4 : gas === 'N2O' ? result.gwp.n2o : 1);
     return (
-        <Table size="small" sx={{ '& td, & th': { px: 1.25 }, '& th': { whiteSpace: 'nowrap' } }}>
+        <Table size="small" sx={{ '& td, & th': { px: phone ? 0.75 : 1.25 }, '& th': { whiteSpace: 'nowrap' } }}>
             <TableHead>
                 <TableRow>
                     <TableCell>{translate('app.emissions.source_column')}</TableCell>
-                    <TableCell>{translate('app.emissions.subject_column')}</TableCell>
-                    <TableCell align="center" sx={{ width: 64 }}>
-                        {translate('app.emissions.formula_column')}
-                    </TableCell>
+                    {!phone && <TableCell>{translate('app.emissions.subject_column')}</TableCell>}
+                    {!phone && (
+                        <TableCell align="center" sx={{ width: 64 }}>
+                            {translate('app.emissions.formula_column')}
+                        </TableCell>
+                    )}
                     <TableCell align="right">{translate('app.emissions.kg_column')}</TableCell>
                     <TableCell align="right">{translate('app.emissions.co2e_column')}</TableCell>
                 </TableRow>
@@ -262,7 +267,7 @@ export const EmissionLinesTable = ({ result }: { result: EmissionResult }) => {
                     if (lines.length === 0) return null;
                     return [
                         <TableRow key={`${gas}-head`}>
-                            <TableCell colSpan={5} sx={{ bgcolor: tokens.surface, py: 0.75 }}>
+                            <TableCell colSpan={phone ? 3 : 5} sx={{ bgcolor: tokens.surface, py: 0.75 }}>
                                 <Stack direction="row" alignItems="center" gap={1}>
                                     <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: GAS_COLORS[gas] }} />
                                     <Typography variant="body2" sx={{ fontWeight: 800 }}>
@@ -277,32 +282,45 @@ export const EmissionLinesTable = ({ result }: { result: EmissionResult }) => {
                         </TableRow>,
                         ...lines.map((line, index) => (
                             <TableRow key={`${gas}-${index}`} hover>
-                                <TableCell>{translate(`app.emissions.source.${line.source}`, { _: line.source })}</TableCell>
-                                <TableCell sx={{ color: 'text.secondary' }}>
-                                    <LineSubject line={line} />
-                                </TableCell>
-                                <TableCell align="center">
-                                    <FormulaTooltip line={line}>
-                                        <Box
-                                            component="span"
-                                            tabIndex={0}
-                                            aria-label={translate('app.emissions.show_formula')}
-                                            sx={{
-                                                display: 'inline-grid',
-                                                placeItems: 'center',
-                                                width: 26,
-                                                height: 26,
-                                                borderRadius: '8px',
-                                                cursor: 'help',
-                                                color: 'var(--app-nav-calculator)',
-                                                bgcolor: 'rgba(194, 92, 54, 0.08)',
-                                                border: '1px solid rgba(194, 92, 54, 0.25)',
-                                            }}
-                                        >
-                                            <FormulaGlyph />
+                                {phone ? (
+                                    <TableCell>
+                                        {translate(`app.emissions.source.${line.source}`, { _: line.source })}
+                                        <Box sx={{ color: 'text.secondary', fontSize: 12.5 }}>
+                                            <LineSubject line={line} />
                                         </Box>
-                                    </FormulaTooltip>
-                                </TableCell>
+                                    </TableCell>
+                                ) : (
+                                    <TableCell>{translate(`app.emissions.source.${line.source}`, { _: line.source })}</TableCell>
+                                )}
+                                {!phone && (
+                                    <TableCell sx={{ color: 'text.secondary' }}>
+                                        <LineSubject line={line} />
+                                    </TableCell>
+                                )}
+                                {!phone && (
+                                    <TableCell align="center">
+                                        <FormulaTooltip line={line}>
+                                            <Box
+                                                component="span"
+                                                tabIndex={0}
+                                                aria-label={translate('app.emissions.show_formula')}
+                                                sx={{
+                                                    display: 'inline-grid',
+                                                    placeItems: 'center',
+                                                    width: 26,
+                                                    height: 26,
+                                                    borderRadius: '8px',
+                                                    cursor: 'help',
+                                                    color: 'var(--app-nav-calculator)',
+                                                    bgcolor: 'rgba(194, 92, 54, 0.08)',
+                                                    border: '1px solid rgba(194, 92, 54, 0.25)',
+                                                }}
+                                            >
+                                                <FormulaGlyph />
+                                            </Box>
+                                        </FormulaTooltip>
+                                    </TableCell>
+                                )}
                                 <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                                     {formatNumber(line.kg, locale, line.kg < 10 ? 3 : 1)}
                                 </TableCell>

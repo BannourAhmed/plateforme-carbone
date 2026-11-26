@@ -19,12 +19,19 @@ language sql immutable as $$
     end::uuid
 $$;
 
+-- A password-and-code (aal2) token of a live session, as the second-factor rule
+-- (20261126120000) requires: the session row is the user's own id.
 create function test.become(p_name text) returns void
-language plpgsql as $$
+language plpgsql security definer as $$
 begin
+    if exists (select 1 from auth.users u where u.id = test.id(p_name)) then
+        insert into auth.sessions (id, user_id, created_at) values (test.id(p_name), test.id(p_name), now())
+        on conflict (id) do nothing;
+    end if;
     perform set_config(
         'request.jwt.claims',
-        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com')::text,
+        json_build_object('sub', test.id(p_name), 'role', 'authenticated', 'email', p_name || '@example.com',
+                          'aal', 'aal2', 'session_id', test.id(p_name))::text,
         true
     );
 end
