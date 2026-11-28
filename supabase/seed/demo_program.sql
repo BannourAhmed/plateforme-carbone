@@ -147,6 +147,13 @@ begin
          'Étude d’un biométhaniseur partagé.', date '2026-04-01', date '2028-03-31', null, null, null,
          'Annulé : coûts trop élevés pour le volume de lisier disponible.');
 
+    -- A démarche volontaire: an independent farm asks for the service itself, without partner (and without
+    -- a partner's incentives).
+    insert into public.projects (organization_id, name, code, kind, status, description, start_date, end_date, reference_year)
+    values (v_org, 'Démarche volontaire, Ferme Ouellet', 'DV-2027', 'voluntary', 'active',
+            'La ferme a demandé le service d’elle-même : bilan de référence, plan de décarbonation et suivi de ses pratiques, sans partenaire.',
+            date '2027-01-01', date '2029-12-31', 2026);
+
     insert into public.project_partners (project_id, partner_id, roles)
     select pj.id, pa.id, v.roles
     from (values
@@ -173,7 +180,8 @@ begin
         ('EC-2027', 'Ferme Gagnon', 'enrolled', date '2026-11-05', null),
         ('PP-2024', 'Ferme Tremblay', 'completed', date '2023-11-20', null),
         ('PP-2024', 'Chèvrerie Fortin', 'completed', date '2023-11-20', null),
-        ('BM-2026', 'Coop du Lac, Roberval', 'withdrawn', date '2026-03-15', null)
+        ('BM-2026', 'Coop du Lac, Roberval', 'withdrawn', date '2026-03-15', null),
+        ('DV-2027', 'Ferme Ouellet', 'enrolled', date '2026-11-20', 'Venue d’elle-même, sans partenaire.')
     ) as v (project, farm, status, enrolled_on, notes)
     join public.projects pj on pj.code = v.project and pj.organization_id = v_org
     join public.farms f on f.name = v.farm and f.organization_id = v_org;

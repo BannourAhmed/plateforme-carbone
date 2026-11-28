@@ -9,6 +9,7 @@ import { intlLocale } from '../lib/format';
 import { areaTint, tokens } from '../theme';
 import { ProjectCard, ProjectGrid, ProjectStatusChip, projectProducers, usePeriodText, type ProjectRecord } from './ProjectCard';
 import { ProjectFilterBar } from './ProjectFilters';
+import { VoluntaryMark, kindOf } from './ProjectKind';
 
 const EmptyProjects = () => {
     const translate = useTranslate();
@@ -85,7 +86,13 @@ const ProjectTable = () => {
             <FunctionField<ProjectRecord>
                 label="resources.projects.fields.partners"
                 sortable={false}
-                render={(project) => <Bubbles items={partnerBubbles((project.partners ?? []).map((row) => row.partner))} />}
+                render={(project) =>
+                    kindOf(project) === 'voluntary' ? (
+                        <VoluntaryMark size={26} />
+                    ) : (
+                        <Bubbles items={partnerBubbles((project.partners ?? []).map((row) => row.partner))} />
+                    )
+                }
             />
             <FunctionField<ProjectRecord>
                 label="resources.projects.fields.producers"

@@ -202,6 +202,20 @@ export const PROJECT_STATUS_COLORS: Record<ProjectStatus, string> = {
     cancelled: '#c2416b',
 };
 
+/**
+ * What a project is (projects.kind): run with partners (it keeps at least
+ * one), or a démarche volontaire, an independent farm asking for the service
+ * itself, without partner.
+ */
+export const PROJECT_KINDS = ['partnership', 'voluntary'] as const;
+export type ProjectKind = (typeof PROJECT_KINDS)[number];
+
+/** Each kind's emoji and colour (its tile and its chip): the partners' blue, a sprout's green. */
+export const PROJECT_KIND_LOOK: Record<ProjectKind, { emoji: string; color: string }> = {
+    partnership: { emoji: '🤝', color: '#1c7c99' },
+    voluntary: { emoji: '🌱', color: '#2f8f4e' },
+};
+
 export const ENROLLMENT_STATUSES = ['enrolled', 'withdrawn', 'completed'] as const;
 export type EnrollmentStatus = (typeof ENROLLMENT_STATUSES)[number];
 

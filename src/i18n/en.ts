@@ -598,6 +598,7 @@ const appEn: AppMessages = {
             mfa_on: 'On',
             mfa_off: 'To set up',
             mfa_off_hint: 'Not set up yet: it will be asked at the next sign-in.',
+            mfa_paused_hint: 'Not asked during the testing period: it will be set up at the first sign-in after it.',
             mfa_since: 'Since %{date}.',
             mfa_reset: 'Reset two-factor authentication',
             mfa_reset_title: 'Reset the two-factor authentication of %{email}?',
@@ -621,6 +622,7 @@ const appEn: AppMessages = {
             same_password: 'Choose a password different from the temporary one.',
             weak: 'This password is too weak.',
             changed: 'Password changed',
+            code_hint: 'Your account has an authenticator app: its code confirms the change.',
         },
         mfa: {
             setup_title: 'Secure your account',
@@ -664,6 +666,9 @@ const appEn: AppMessages = {
             card_hint: 'Required for everyone: at each sign-in, your app’s code is asked after the password.',
             card_on: 'On since %{date}.',
             card_off: 'Not set up yet: you will be asked to at your next sign-in.',
+            card_paused: 'Paused during the testing period: the e-mail and password are enough to sign in.',
+            card_on_paused: 'Your app has been set up since %{date}. Keep it: its code will be asked again after the testing period.',
+            card_off_paused: 'Not set up yet: you will be asked to at your first sign-in after the testing period.',
             change: 'Change phone or app',
             change_title: 'New authenticator app',
             change_body: 'Add the account in the new app and enter its code: the old one stops working for this account right away.',
@@ -779,6 +784,12 @@ const appEn: AppMessages = {
             empty: 'Not filled in yet',
             add: 'Add',
         },
+        // A save the form refused (common/Form.tsx): what to fix, and where.
+        form: {
+            to_fix: '%{smart_count} field to fix: |||| %{smart_count} fields to fix:',
+            invalid: 'Fix before saving: %{fields} |||| %{smart_count} fields to fix before saving: %{fields}',
+            go_to: 'Go to “%{name}”',
+        },
         common: { yes: 'Yes', no: 'No', none: 'None', all: 'All', continue: 'Continue' },
         partner_type: {
             funder: 'Funder',
@@ -811,6 +822,12 @@ const appEn: AppMessages = {
         },
         partner_status: { active: 'Active', inactive: 'Inactive' },
         project_status: { planned: 'Planned', active: 'Active', completed: 'Completed', cancelled: 'Cancelled' },
+        // projects.kind: run with partners, or a voluntary approach (démarche volontaire).
+        project_kind: { partnership: 'With partners', voluntary: 'Voluntary approach' },
+        project_kind_hint: {
+            partnership: 'Funded or followed by partners, who see it in their portal.',
+            voluntary: 'The farm asks for the service itself, without partners.',
+        },
         enrollment_status: { enrolled: 'Enrolled', withdrawn: 'Withdrawn', completed: 'Completed' },
         transfer_reason: {
             succession: 'Next generation',
@@ -1059,7 +1076,7 @@ const appEn: AppMessages = {
         },
         projects: {
             list_title: 'Projects',
-            list_hint: 'Each project brings partners and farms together over a few years.',
+            list_hint: 'Each project brings farms together over a few years, with partners or as a voluntary approach.',
             create_title: 'New project',
             add: 'New project',
             search: 'Search projects',
@@ -1069,7 +1086,7 @@ const appEn: AppMessages = {
             no_match_title: 'No project matches these filters',
             no_match_body: 'Remove a filter or reset them to see every project.',
             empty_title: 'No projects yet',
-            empty_body: 'Create a project with at least one partner and one farm.',
+            empty_body: 'Create a project with its farms, and its partners if it has any.',
             general: 'Project',
             period: 'Period',
             incentives: 'Incentives',
@@ -1080,8 +1097,18 @@ const appEn: AppMessages = {
             pick_partners_hint: 'At least one partner. The roles on its profile come ticked: adjust them for this project.',
             pick_farms: 'Project farms',
             pick_farms_hint: 'Look up a producer (or one of their farms): their farms come ticked, untick those not taking part. At least one farm.',
-            need_partner: 'A project needs at least one partner.',
+            need_partner: 'A project with partners needs at least one. Without partners, it is a voluntary approach.',
             need_farm: 'A project needs at least one farm.',
+            voluntary_no_partner: 'A voluntary approach has no partners.',
+            no_partner: 'No partner',
+            partners_leave:
+                '%{names} will leave the project: its portal will no longer show it. |||| Its %{smart_count} partners will leave the project (%{names}): their portal will no longer show it.',
+            confirm_voluntary:
+                'Make this project a voluntary approach? %{names} will leave the project and no longer see it in its portal. |||| Make this project a voluntary approach? Its %{smart_count} partners (%{names}) will leave the project and no longer see it in their portal.',
+            make_voluntary: 'Make it a voluntary approach',
+            confirm_remove_last_partner:
+                '%{name} is the project’s last partner. Removing it makes the project a voluntary approach, without partners; its farms and their practices stay. Continue?',
+            now_voluntary: 'The project is now a voluntary approach.',
             add_partner: 'Add partners',
             add_farms: 'Enroll farms',
             add_partners_count: 'Add %{smart_count} partner |||| Add %{smart_count} partners',
@@ -2042,6 +2069,7 @@ const appEn: AppMessages = {
             name: 'Project |||| Projects',
             fields: {
                 name: 'Project name',
+                kind: 'Project type',
                 code: 'Code',
                 status: 'Status',
                 description: 'Description',
@@ -2172,6 +2200,14 @@ const appEn: AppMessages = {
 export const en: TranslationMessages = {
     ...englishMessages,
     // react-admin's "page not found" adds its own full stop after this sentence.
-    ra: { ...englishMessages.ra, message: { ...englishMessages.ra.message, not_found: 'Either you typed a wrong address, or you followed a broken link' } },
+    // invalid_form: only forms outside common/Form.tsx still say it.
+    ra: {
+        ...englishMessages.ra,
+        message: {
+            ...englishMessages.ra.message,
+            not_found: 'Either you typed a wrong address, or you followed a broken link',
+            invalid_form: 'Some fields need fixing: they are shown in red.',
+        },
+    },
     ...appEn,
 };

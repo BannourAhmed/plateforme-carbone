@@ -21,7 +21,6 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import NotesRoundedIcon from '@mui/icons-material/NotesRounded';
 import { useFormContext, useFormState, useWatch } from 'react-hook-form';
 import {
-    Form,
     SelectInput,
     TextInput,
     maxLength,
@@ -39,6 +38,7 @@ import {
 } from 'react-admin';
 import { useConfirm } from '../common/confirm';
 import { DecimalInput } from '../common/DecimalInput';
+import { Form, FormErrorSummary } from '../common/Form';
 import { FormGrid } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
 import {
@@ -87,8 +87,8 @@ const CategoryTiles = () => {
     const { field, fieldState } = useInput({ source: 'category_code', validate: required() });
     const { setValue, getFieldState } = useFormContext();
     return (
-        <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary', mb: 1 }}>
+        <Box className="ra-input ra-input-category_code" data-label={translate('resources.livestock_inventories.fields.category_code')} sx={{ mb: 2 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, color: fieldState.invalid ? 'error.main' : 'text.secondary', mb: 1 }}>
                 {translate('resources.livestock_inventories.fields.category_code')} *
             </Typography>
             <Box sx={tileGrid(false)}>
@@ -135,6 +135,7 @@ const Actions = ({ onClose, onDelete, deleting }: { onClose: () => void; onDelet
     const { isSubmitting } = useFormState();
     return (
         <DialogActions sx={{ px: 3, pb: 2 }}>
+            <FormErrorSummary />
             {onDelete && (
                 <Button color="error" startIcon={deleting ? <CircularProgress size={16} /> : <DeleteOutlineIcon />} onClick={onDelete} disabled={deleting} sx={{ mr: 'auto' }}>
                     {translate('ra.action.delete')}
@@ -268,8 +269,8 @@ const PickTiles = ({ existing }: { existing: LivestockRow[] }) => {
     };
 
     return (
-        <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary', mb: 1 }}>
+        <Box className="ra-input ra-input-picked" data-label={translate('resources.livestock_inventories.fields.category_code')} sx={{ mb: 2 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, color: fieldState.invalid ? 'error.main' : 'text.secondary', mb: 1 }}>
                 {translate('app.livestock.pick_hint')}
             </Typography>
             <Box sx={tileGrid(true)}>
@@ -444,6 +445,7 @@ const BatchActions = ({ onClose }: { onClose: () => void }) => {
     const picked: LivestockCategory[] = useWatch({ name: 'picked' }) ?? [];
     return (
         <DialogActions sx={{ px: 3, pb: 2 }}>
+            <FormErrorSummary />
             <Button onClick={onClose} color="inherit" disabled={isSubmitting}>
                 {translate('ra.action.cancel')}
             </Button>

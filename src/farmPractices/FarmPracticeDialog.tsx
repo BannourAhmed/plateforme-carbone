@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { useFormContext, useFormState, useWatch } from 'react-hook-form';
 import {
-    Form,
     SelectInput,
     TextInput,
     maxLength,
@@ -19,6 +18,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { DecimalInput } from '../common/DecimalInput';
+import { Form, FormErrorSummary } from '../common/Form';
 import { Section } from '../common/layout';
 import { FormGrid } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
@@ -242,6 +242,7 @@ export const FarmPracticeDialog = ({
                     </FormGrid>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <FormErrorSummary />
                     <Button onClick={onClose} color="inherit">
                         {translate('ra.action.cancel')}
                     </Button>

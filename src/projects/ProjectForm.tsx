@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Autocomplete, Box, Checkbox, FormControlLabel, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Checkbox, FormControlLabel, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import { useWatch } from 'react-hook-form';
 import {
     DateInput,
     FieldTitle,
@@ -12,6 +13,7 @@ import {
     required,
     useGetList,
     useInput,
+    useRecordContext,
     useTranslate,
 } from 'react-admin';
 import { DecimalInput } from '../common/DecimalInput';
@@ -23,13 +25,48 @@ import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { tokens } from '../theme';
 import { RolePicker } from './PartnerRoles';
+import type { ProjectRecord } from './ProjectCard';
+import { ProjectKindInput, kindOf } from './ProjectKind';
 
 // The end cannot come before the start (the database checks it too).
 const endAfterStart = (value: unknown, values: Record<string, unknown>) =>
     value && values.start_date && String(value) < String(values.start_date) ? 'app.calendar.invalid_range' : undefined;
 
+/** The partners who leave a project that becomes a démarche volontaire. */
+const PartnersLeaving = ({ project }: { project: ProjectRecord }) => {
+    const translate = useTranslate();
+    const names = (project.partners ?? []).map((row) => row.partner?.name).filter(Boolean);
+    if (names.length === 0) return null;
+    return (
+        <Alert severity="warning" sx={{ mt: 1.5 }}>
+            {translate('app.projects.partners_leave', { smart_count: names.length, names: names.join(', ') })}
+        </Alert>
+    );
+};
+
+/**
+ * The project's kind. When an existing project changes it, what follows comes
+ * under the tiles: the partners it takes on (at least one), or those who leave.
+ */
+const ProjectKindInputs = () => {
+    const record = useRecordContext<ProjectRecord>();
+    const kind = kindOf({ kind: useWatch({ name: 'kind' }) });
+    const was = record?.id ? kindOf(record) : null;
+    return (
+        <ProjectKindInput>
+            {was === 'voluntary' && kind === 'partnership' && (
+                <Box sx={{ mt: 2 }}>
+                    <PartnerPicker />
+                </Box>
+            )}
+            {was === 'partnership' && kind === 'voluntary' && record && <PartnersLeaving project={record} />}
+        </ProjectKindInput>
+    );
+};
+
 export const ProjectGeneralInputs = () => (
     <>
+        <ProjectKindInputs />
         <FormGrid columns={3}>
             <TextInput source="name" validate={[required(), maxLength(200)]} sx={{ gridColumn: { sm: 'span 2' } }} />
             <TextInput source="code" validate={maxLength(50)} />
@@ -76,21 +113,26 @@ export type FarmPick = { farm_id: string; enrolled_on?: string | null };
 
 const atLeastOne = (message: string) => (value: unknown) => (Array.isArray(value) && value.length > 0 ? undefined : message);
 
+/** A project with partners names one at least; a démarche volontaire none. */
+const partnersNeeded = (value: unknown, values: Record<string, unknown>) =>
+    kindOf(values) === 'voluntary' ? undefined : atLeastOne('app.projects.need_partner')(value);
+
 /**
  * The project's partners: pick them, then tick what each does in the project
- * (several roles at once; the types on its profile come ticked). At least one.
+ * (several roles at once; the types on its profile come ticked). At least one,
+ * unless the project is a démarche volontaire.
  */
 export const PartnerPicker = ({ source = 'partner_list', exclude }: { source?: string; /** Partners already in the project. */ exclude?: Set<string> }) => {
     const translate = useTranslate();
     const partnerTypes = usePartnerTypes();
-    const { field, fieldState, isRequired } = useInput({ source, validate: atLeastOne('app.projects.need_partner'), defaultValue: [] });
+    const { field, fieldState, isRequired } = useInput({ source, validate: partnersNeeded, defaultValue: [] });
     const { data: partners = [] } = useGetList<PartnerOption>('partners', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'name', order: 'ASC' } });
     const picks: PartnerPick[] = Array.isArray(field.value) ? field.value : [];
     const byId = new Map(partners.map((partner) => [String(partner.id), partner]));
     const selected = picks.map((pick) => byId.get(pick.partner_id)).filter((partner): partner is PartnerOption => Boolean(partner));
 
     return (
-        <Box sx={{ mb: 1 }}>
+        <Box className={`ra-input ra-input-${source}`} sx={{ mb: 1 }}>
             <Autocomplete
                 multiple
                 options={partners.filter(
@@ -131,7 +173,8 @@ export const PartnerPicker = ({ source = 'partner_list', exclude }: { source?: s
                     <TextField
                         {...params}
                         label={<FieldTitle label="app.projects.pick_partners" isRequired={isRequired} />}
-                        error={fieldState.invalid && (fieldState.isTouched || fieldState.isDirty)}
+                        inputRef={field.ref}
+                        error={fieldState.invalid}
                         helperText={
                             <InputHelperText
                                 error={fieldState.error?.message}
@@ -225,7 +268,7 @@ export const FarmPicker = ({ source = 'farm_list', exclude }: { source?: string;
     };
 
     return (
-        <Box sx={{ mb: 1 }}>
+        <Box className={`ra-input ra-input-${source}`} sx={{ mb: 1 }}>
             <Autocomplete
                 multiple
                 options={producers}
@@ -270,7 +313,8 @@ export const FarmPicker = ({ source = 'farm_list', exclude }: { source?: string;
                     <TextField
                         {...params}
                         label={<FieldTitle label="app.projects.pick_farms" isRequired={isRequired} />}
-                        error={fieldState.invalid && (fieldState.isTouched || fieldState.isDirty)}
+                        inputRef={field.ref}
+                        error={fieldState.invalid}
                         helperText={<InputHelperText error={fieldState.error?.message} helperText="app.projects.pick_farms_hint" />}
                         onBlur={field.onBlur}
                     />

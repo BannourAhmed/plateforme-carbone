@@ -19,6 +19,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import { useListContext, useTranslate, type RaRecord } from 'react-admin';
 import { BottomSheet } from '../compact/BottomSheet';
+import { COMPACT_SEL } from '../compact/compactSx';
 import { useCompact } from '../compact/useCompact';
 import { tint, tokens } from '../theme';
 
@@ -93,7 +94,10 @@ export const ToggleChips = <T extends string>({
     );
 };
 
-export const ChipDivider = () => <Box aria-hidden sx={{ width: '1px', height: 24, bgcolor: 'divider', mx: 0.5 }} />;
+/** Between two groups of chips; on a phone, where the chips wrap in a sheet, the next group starts a line instead. */
+export const ChipDivider = () => (
+    <Box aria-hidden sx={{ width: '1px', height: 24, bgcolor: 'divider', mx: 0.5, [COMPACT_SEL]: { flexBasis: '100%', width: 0, height: 0, mx: 0 } }} />
+);
 
 export const OptionRow = ({ picture, title, detail }: { picture?: ReactNode; title: string; detail?: string }) => (
     <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>

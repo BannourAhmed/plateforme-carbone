@@ -1,4 +1,4 @@
-import { alpha } from '@mui/material';
+import { alpha, type Theme } from '@mui/material';
 import { defaultTheme, type RaThemeOptions } from 'react-admin';
 import type { NavTone } from './icons/NavIcon';
 import { PALETTES, type AppPalette, type ThemeName } from './themes/palettes';
@@ -141,7 +141,13 @@ export const buildTheme = (name: ThemeName): RaThemeOptions => {
             },
             MuiCard: {
                 styleOverrides: {
-                    root: { border: `1px solid ${tokens.divider}`, boxShadow: tokens.cardShadow, borderRadius: 14 },
+                    root: ({ theme }: { theme: Theme }) => ({
+                        border: `1px solid ${tokens.divider}`,
+                        boxShadow: tokens.cardShadow,
+                        borderRadius: 14,
+                        // A card of a form that holds a field to fix (common/Form.tsx).
+                        '&[data-invalid="true"]': { borderColor: theme.palette.error.main, boxShadow: `0 0 0 3px ${alpha(theme.palette.error.main, 0.14)}` },
+                    }),
                 },
             },
             MuiButton: {
@@ -233,6 +239,9 @@ export const buildTheme = (name: ThemeName): RaThemeOptions => {
             MuiDialogActions: {
                 styleOverrides: {
                     root: {
+                        // A refused save's summary (common/Form.tsx) takes its own line above the buttons.
+                        '&:has(> .app-form-errors)': { flexWrap: 'wrap', rowGap: 8 },
+                        '& > .app-form-errors': { flexBasis: '100%' },
                         [`${PHONE} &`]: {
                             position: 'sticky',
                             bottom: 0,

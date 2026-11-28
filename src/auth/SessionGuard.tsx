@@ -3,12 +3,25 @@ import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography }
 import { useLogout, useTranslate } from 'react-admin';
 import { supabase } from '../lib/supabase';
 import { loadAccess } from '../providers/access';
-import { durationLabel, isLocalSignOut, markActivity, noteSignOut, readActivity, sessionEndsAt, sessionSettings } from './session';
+import {
+    decodeClaims,
+    durationLabel,
+    isLocalSignOut,
+    markActivity,
+    noteSignOut,
+    readActivity,
+    secondFactorRequired,
+    sessionEndsAt,
+    sessionSettings,
+    type SignOutReason,
+} from './session';
 
 const WARNING_SECONDS = 60;
 const TICK_MS = 5_000;
 // Writing on every mouse move would be wasteful: once in a while is enough.
 const WRITE_EVERY_MS = 15_000;
+// A password-only session asks this often whether the code has become required again.
+const RECHECK_MS = 60_000;
 
 type Limits = { idleMinutes: number; maxHours: number; endsAt: number | null };
 
@@ -22,7 +35,9 @@ type Limits = { idleMinutes: number; maxHours: number; endsAt: number | null };
  *
  * Also takes the user to the sign-in page when the session ends elsewhere:
  * another tab, an admin's reset, or (on Supabase's Pro plan) its own time-box
- * and inactivity timeout.
+ * and inactivity timeout. And when the second factor comes back on after the
+ * testing period while the session is password-only: the database then refuses
+ * it, and the pages would only show nothing.
  */
 export const SessionGuard = () => {
     const translate = useTranslate();
@@ -34,7 +49,7 @@ export const SessionGuard = () => {
     const leaving = useRef(false);
 
     const leave = useCallback(
-        (reason: 'idle' | 'expired' | 'ended', minutes?: number) => {
+        (reason: Extract<SignOutReason, 'idle' | 'expired' | 'ended' | 'code_required'>, minutes?: number) => {
             if (leaving.current) return;
             leaving.current = true;
             setSecondsLeft(null);
@@ -123,6 +138,29 @@ export const SessionGuard = () => {
         const timer = window.setInterval(() => check(), 1000);
         return () => window.clearInterval(timer);
     }, [warning, check]);
+
+    // A password-only session (the testing period): is that still enough? Asked now and
+    // then and on coming back to the tab; sessions with the code are never asked.
+    useEffect(() => {
+        const recheck = async () => {
+            if (leaving.current) return;
+            const { data } = await supabase.auth.getSession();
+            if (!data.session || decodeClaims(data.session.access_token)?.aal === 'aal2') return;
+            const access = await loadAccess(true).catch(() => null);
+            if (access && secondFactorRequired(access)) leave('code_required');
+        };
+        const timer = window.setInterval(() => void recheck(), RECHECK_MS);
+        const wake = () => {
+            if (document.visibilityState === 'visible') void recheck();
+        };
+        document.addEventListener('visibilitychange', wake);
+        window.addEventListener('focus', wake);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', wake);
+            window.removeEventListener('focus', wake);
+        };
+    }, [leave]);
 
     // A session ended somewhere else (not by this tab's own sign-out).
     useEffect(() => {

@@ -265,7 +265,9 @@ end
 $$;
 reset role;
 
--- Without the second factor, nothing.
+-- Without the second factor, nothing, when it is required (the testing period turns
+-- it off, 20261128210000; 013 checks both positions of the switch).
+update private.auth_settings set second_factor_required = true;
 do $$
 begin
     perform set_config('request.jwt.claims',

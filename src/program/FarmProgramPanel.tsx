@@ -26,7 +26,6 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import { useFormState, useWatch } from 'react-hook-form';
 import {
-    Form,
     RadioButtonGroupInput,
     SelectInput,
     TextInput,
@@ -49,6 +48,7 @@ import { Link } from 'react-router-dom';
 import { useConfirm } from '../common/confirm';
 import { PhoneList, PhoneRow } from '../common/DataTable';
 import { DecimalInput } from '../common/DecimalInput';
+import { Form, FormErrorSummary } from '../common/Form';
 import { useCompact } from '../compact/useCompact';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { FormGrid, Info, InfoGrid, SectionCard } from '../common/SectionCard';
@@ -482,6 +482,7 @@ const AssessmentDialog = ({
                     <TextInput source="notes" multiline minRows={2} validate={maxLength(2000)} />
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <FormErrorSummary />
                     <Button onClick={onClose} color="inherit">
                         {translate('ra.action.cancel')}
                     </Button>

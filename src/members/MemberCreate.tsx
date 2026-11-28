@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Box, Button, Card, CardContent, IconButton, InputAdornment, Stack, Tooltip, Typography } from '@mui/material';
 import AutorenewIcon from '@mui/icons-material/Autorenew';
 import {
-    Form,
     SaveButton,
     TextInput,
     Title,
@@ -16,6 +15,7 @@ import {
     useTranslate,
 } from 'react-admin';
 import { useFormContext, type FieldValues } from 'react-hook-form';
+import { Form, FormErrorSummary } from '../common/Form';
 import { MIN_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
 import { callRpc } from '../providers/dataProvider';
 import { Credentials } from './Credentials';
@@ -116,8 +116,9 @@ export const MemberCreate = () => {
                                 <TextInput source="email" label="app.members.email" type="email" validate={[required(), email()]} />
                                 <RoleInputs roleLabel="resources.memberships.fields.role" />
                                 <TemporaryPasswordInput />
-                                <Box sx={{ mt: 1 }}>
+                                <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
                                     <SaveButton label="app.members.create" alwaysEnable />
+                                    <FormErrorSummary />
                                 </Box>
                             </Stack>
                         </Form>

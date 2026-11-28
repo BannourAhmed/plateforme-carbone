@@ -599,6 +599,7 @@ export const appFr = {
             mfa_on: 'Activée',
             mfa_off: 'À configurer',
             mfa_off_hint: 'Pas encore configurée : elle sera demandée à la prochaine connexion.',
+            mfa_paused_hint: 'Pas demandée pendant la période de test : elle sera configurée à la première connexion qui suivra.',
             mfa_since: 'Depuis le %{date}.',
             mfa_reset: 'Réinitialiser la double authentification',
             mfa_reset_title: 'Réinitialiser la double authentification de %{email} ?',
@@ -622,6 +623,7 @@ export const appFr = {
             same_password: 'Choisissez un mot de passe différent du mot de passe temporaire.',
             weak: 'Ce mot de passe est trop faible.',
             changed: 'Mot de passe modifié',
+            code_hint: 'Votre compte a une application d’authentification : son code confirme le changement.',
         },
         mfa: {
             setup_title: 'Sécurisez votre compte',
@@ -665,6 +667,9 @@ export const appFr = {
             card_hint: 'Obligatoire pour tous : à chaque connexion, le code de votre application est demandé après le mot de passe.',
             card_on: 'Activée depuis le %{date}.',
             card_off: 'Pas encore configurée : elle vous sera demandée à votre prochaine connexion.',
+            card_paused: 'Suspendue pendant la période de test : le courriel et le mot de passe suffisent pour se connecter.',
+            card_on_paused: 'Votre application est configurée depuis le %{date}. Gardez-la : son code sera de nouveau demandé après la période de test.',
+            card_off_paused: 'Pas encore configurée : elle vous sera demandée à la première connexion après la période de test.',
             change: 'Changer de téléphone ou d’application',
             change_title: 'Nouvelle application d’authentification',
             change_body: 'Ajoutez le compte dans la nouvelle application et entrez son code : l’ancienne cessera aussitôt de fonctionner pour ce compte.',
@@ -780,6 +785,12 @@ export const appFr = {
             empty: 'Non renseigné',
             add: 'Ajouter',
         },
+        // A save the form refused (common/Form.tsx): what to fix, and where.
+        form: {
+            to_fix: '%{smart_count} champ à corriger : |||| %{smart_count} champs à corriger :',
+            invalid: 'À corriger avant d’enregistrer : %{fields} |||| %{smart_count} champs à corriger avant d’enregistrer : %{fields}',
+            go_to: 'Aller au champ « %{name} »',
+        },
         common: { yes: 'Oui', no: 'Non', none: 'Aucun', all: 'Tous', continue: 'Continuer' },
         partner_type: {
             funder: 'Bailleur de fonds',
@@ -812,6 +823,12 @@ export const appFr = {
         },
         partner_status: { active: 'Actif', inactive: 'Inactif' },
         project_status: { planned: 'En préparation', active: 'En cours', completed: 'Terminé', cancelled: 'Annulé' },
+        // projects.kind: run with partners, or a démarche volontaire.
+        project_kind: { partnership: 'Avec partenaires', voluntary: 'Démarche volontaire' },
+        project_kind_hint: {
+            partnership: 'Financé ou suivi par des partenaires, qui le voient dans leur portail.',
+            voluntary: 'La ferme demande le service elle-même, sans partenaire.',
+        },
         enrollment_status: { enrolled: 'Inscrit', withdrawn: 'Retiré', completed: 'Terminé' },
         transfer_reason: {
             succession: 'Relève familiale',
@@ -1060,7 +1077,7 @@ export const appFr = {
         },
         projects: {
             list_title: 'Projets',
-            list_hint: 'Chaque projet réunit des partenaires et des fermes sur quelques années.',
+            list_hint: 'Chaque projet réunit des fermes sur quelques années, avec des partenaires ou en démarche volontaire.',
             create_title: 'Nouveau projet',
             add: 'Nouveau projet',
             search: 'Rechercher un projet',
@@ -1070,7 +1087,7 @@ export const appFr = {
             no_match_title: 'Aucun projet ne correspond à ces filtres',
             no_match_body: 'Retirez un filtre ou réinitialisez-les pour revoir tous les projets.',
             empty_title: 'Aucun projet pour le moment',
-            empty_body: 'Créez un projet avec au moins un partenaire et une ferme.',
+            empty_body: 'Créez un projet avec ses fermes, et ses partenaires s’il en a.',
             general: 'Projet',
             period: 'Période',
             incentives: 'Incitatifs',
@@ -1081,8 +1098,18 @@ export const appFr = {
             pick_partners_hint: 'Au moins un partenaire. Les rôles de sa fiche sont cochés : ajustez-les pour ce projet.',
             pick_farms: 'Fermes du projet',
             pick_farms_hint: 'Cherchez un producteur (ou une de ses fermes) : ses fermes sont cochées, décochez celles qui ne participent pas. Au moins une ferme.',
-            need_partner: 'Un projet doit avoir au moins un partenaire.',
+            need_partner: 'Un projet avec partenaires doit en avoir au moins un. Sans partenaire, c’est une démarche volontaire.',
             need_farm: 'Un projet doit avoir au moins une ferme.',
+            voluntary_no_partner: 'Une démarche volontaire n’a pas de partenaire.',
+            no_partner: 'Sans partenaire',
+            partners_leave:
+                '%{names} quittera le projet : son portail ne le montrera plus. |||| Ses %{smart_count} partenaires quitteront le projet (%{names}) : leur portail ne le montrera plus.',
+            confirm_voluntary:
+                'Passer ce projet en démarche volontaire ? %{names} quittera le projet et ne le verra plus dans son portail. |||| Passer ce projet en démarche volontaire ? Ses %{smart_count} partenaires (%{names}) quitteront le projet et ne le verront plus dans leur portail.',
+            make_voluntary: 'Passer en démarche volontaire',
+            confirm_remove_last_partner:
+                '%{name} est le dernier partenaire du projet. Le retirer en fait une démarche volontaire, sans partenaire ; ses fermes et leurs pratiques restent. Continuer ?',
+            now_voluntary: 'Le projet est maintenant une démarche volontaire.',
             add_partner: 'Ajouter des partenaires',
             add_farms: 'Inscrire des fermes',
             add_partners_count: 'Ajouter %{smart_count} partenaire |||| Ajouter %{smart_count} partenaires',
@@ -2045,6 +2072,7 @@ export const appFr = {
             name: 'Projet |||| Projets',
             fields: {
                 name: 'Nom du projet',
+                kind: 'Type de projet',
                 code: 'Code',
                 status: 'Statut',
                 description: 'Description',
@@ -2177,6 +2205,14 @@ export type AppMessages = typeof appFr;
 export const fr: TranslationMessages = {
     ...frenchMessages,
     // react-admin's "page not found" adds its own full stop after this sentence.
-    ra: { ...frenchMessages.ra, message: { ...frenchMessages.ra.message, not_found: 'L’adresse saisie est incorrecte, ou le lien suivi ne mène nulle part' } },
+    // invalid_form: only forms outside common/Form.tsx still say it.
+    ra: {
+        ...frenchMessages.ra,
+        message: {
+            ...frenchMessages.ra.message,
+            not_found: 'L’adresse saisie est incorrecte, ou le lien suivi ne mène nulle part',
+            invalid_form: 'Certains champs sont à corriger : ils sont en rouge.',
+        },
+    },
     ...appFr,
 };

@@ -1,14 +1,29 @@
 import { Box } from '@mui/material';
-import { Create, Form, LinearProgress, useGetIdentity } from 'react-admin';
+import { useWatch } from 'react-hook-form';
+import { Create, LinearProgress, useGetIdentity } from 'react-admin';
+import { Form } from '../common/Form';
 import { FormFooter } from '../common/FormFooter';
 import { SectionCard } from '../common/SectionCard';
 import { DEFAULT_INCENTIVES } from '../domain';
 import { FarmsIcon, NotesIcon, PartnersIcon, ProgramIcon, ProjectsIcon } from '../icons';
 import { FarmPicker, PartnerPicker, ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
+import { kindOf } from './ProjectKind';
+
+/** The partners' card, for a project with partners only: a démarche volontaire has none. */
+const PartnersSection = () => {
+    const kind = kindOf({ kind: useWatch({ name: 'kind' }) });
+    if (kind === 'voluntary') return null;
+    return (
+        <SectionCard title="app.tabs.partners" icon={<PartnersIcon />}>
+            <PartnerPicker />
+        </SectionCard>
+    );
+};
 
 // A project is created with its partners and farms in one go (the data
-// provider calls public.create_project); the database refuses it without
-// at least one of each. Farms are picked producer by producer. The
+// provider calls public.create_project); the database refuses it without a
+// farm, and a project with partners without one of them (a démarche
+// volontaire has none). Farms are picked producer by producer. The
 // incentives start from the program's guide.
 export const ProjectCreate = () => {
     const { identity, isPending } = useGetIdentity();
@@ -23,6 +38,7 @@ export const ProjectCreate = () => {
         >
             <Form
                 defaultValues={{
+                    kind: 'partnership',
                     status: 'planned',
                     adoption_incentive: DEFAULT_INCENTIVES.adoption,
                     performance_incentive: DEFAULT_INCENTIVES.performance,
@@ -34,9 +50,7 @@ export const ProjectCreate = () => {
                     <SectionCard title="app.projects.general" icon={<ProjectsIcon />} sx={{ gridColumn: '1 / -1' }}>
                         <ProjectGeneralInputs />
                     </SectionCard>
-                    <SectionCard title="app.tabs.partners" icon={<PartnersIcon />}>
-                        <PartnerPicker />
-                    </SectionCard>
+                    <PartnersSection />
                     <SectionCard title="app.tabs.farms" icon={<FarmsIcon />}>
                         <FarmPicker />
                     </SectionCard>

@@ -8,7 +8,7 @@ In short:
 - Each farm is recorded year by year: its animals, and what was spread on the fields or burned in machines.
 - The engine turns a farm's year into kilograms of three gases, then one CO₂e number. Estimates are never edited; a new one replaces the old.
 - The program's own follow-up sits beside it: each farm's carbon assessments (from the GHG reports) and its reduction practices, tracked year by year.
-- Projects bring partners (funders, auditors, coops…) and farms together over a few years, with an adoption and a performance incentive. A producer takes part through their farms.
+- Projects bring farms together over a few years, with an adoption and a performance incentive: with partners (funders, auditors, coops…), or as a *démarche volontaire*, an independent farm asking for the service itself, without partner. A producer takes part through their farms.
 - A farm can be handed over to another producer (sale, next generation, incorporation…): it leaves with all its data and keeps its projects, and the handover stays on record.
 - People see only what their role allows, and every change is kept in the history. Partner users have a portal of their own: their projects, the farms enrolled in them, and only the documents and meetings the team shares with them.
 
@@ -141,16 +141,17 @@ An organization that works with the producers in the projects: it co-funds the i
 
 ### Project (`projects`, *Projet*)
 
-Partners and producers together over a few years. Created with at least one of each, and keeps them.
+Farms together over a few years, with partners or without. Created with at least one farm and keeps one. A project with partners is created with at least one partner and keeps one; a *démarche volontaire* has none. Changing the kind goes through `public.set_project_kind`, which takes the partners along in the same transaction: a project that becomes voluntary loses its partners (their portals no longer show it), one that takes partners on gets at least one.
 
 | Field | Column | Notes |
 |---|---|---|
+| Kind | `kind` | `partnership` (with partners, the default) or `voluntary` (*démarche volontaire*: an independent farm asking for the service itself, no partner) |
 | Name, code, status | `name`, `code`, `status` | planned, active, completed, cancelled |
 | Period | `start_date`, `end_date` | the follow-up years come from it |
 | Reference year | `reference_year` | of the farms' reference carbon assessment |
 | Adoption incentive | `adoption_incentive` | per year in which at least one practice of the farm is eligible (1 500 $) |
 | Performance incentive | `performance_incentive` | at the end, × observed ÷ estimated reduction (8 500 $) |
-| Partners | `project_partners` | each with its roles in the project (`roles`: one or more partner types, or none) |
+| Partners | `project_partners` | each with its roles in the project (`roles`: one or more partner types, or none); none for a démarche volontaire |
 | Farms | `project_farms` | enrolled, withdrawn or completed, since a date; each farm's producer comes with it |
 
 ### Farm handover (`farm_transfers`, *Transfert de ferme*)
@@ -313,7 +314,7 @@ erDiagram
     profiles ||--o{ notifications : receives
     organizations ||--o{ partners : owns
     organizations ||--o{ projects : owns
-    projects ||--|{ project_partners : "at least one"
+    projects ||--o{ project_partners : "at least one, none if voluntary"
     partners ||--o{ project_partners : "takes part"
     projects ||--|{ project_farms : "at least one"
     farms ||--o{ project_farms : enrolled
@@ -508,6 +509,7 @@ flowchart LR
 There is no server of our own, so the database's rules are what keeps the data safe:
 
 - **A password is not enough.** Everyone, partner users included, signs in with a password and then the six-digit code of an authenticator app on their phone. The database refuses anything else, and refuses a session that was signed out or is more than 12 hours old (the app also signs out after 4 hours without activity). An admin resets the authenticator of someone who lost their phone. Someone whose last access is disabled or removed can no longer sign in at all; turning their access back on lets them in again.
+- **Except during the testing period.** Since 2026-11-28, a switch in the database (`private.auth_settings.second_factor_required`) is off. The e-mail and password are then enough to sign in to the platform. Everything else stays: sessions still end on sign-out and after 12 hours, and the roles are unchanged. The operators' console still asks for the code. Turning the switch back on asks everyone for the code again at once, with no new version of the app.
 
 - **Every row knows its organization.** A farm, an animal row or a document takes its organization and producer from its parent.
 - **Estimates come only from the engine.** Nobody can type, edit or delete one; a new calculation replaces the old one and keeps it.
@@ -526,6 +528,6 @@ There is no server of our own, so the database's rules are what keeps the data s
 | Codes: categories, manure systems, statuses | [src/domain.ts](../src/domain.ts) |
 | Hand-checked engine test | [003_farm_engine_versions_calendar.sql](../supabase/tests/003_farm_engine_versions_calendar.sql) |
 | The phone layout (bottom bar, sheets, sections as tiles, lists as lines) | [src/compact](../src/compact), [src/layout/compact](../src/layout/compact) |
-| Sign-in, authenticator codes, forgot password, session timers | [src/auth](../src/auth), [src/login/LoginPage.tsx](../src/login/LoginPage.tsx), [20261126120000_second_factor.sql](../supabase/migrations/20261126120000_second_factor.sql) |
+| Sign-in, authenticator codes, forgot password, session timers | [src/auth](../src/auth), [src/login/LoginPage.tsx](../src/login/LoginPage.tsx), [20261126120000_second_factor.sql](../supabase/migrations/20261126120000_second_factor.sql), [20261128210000_second_factor_switch.sql](../supabase/migrations/20261128210000_second_factor_switch.sql) (testing period: the code switched off) |
 | Operator console (organizations, account help, journal) | [console](../console), [20261126180000_operator_console.sql](../supabase/migrations/20261126180000_operator_console.sql) |
 | Running, deploying, access rules in detail | [README.md](../README.md) |

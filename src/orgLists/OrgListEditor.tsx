@@ -28,7 +28,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useFormState, useWatch } from 'react-hook-form';
 import {
     BooleanInput,
-    Form,
     TextInput,
     maxLength,
     required,
@@ -42,6 +41,7 @@ import {
     useUpdate,
 } from 'react-admin';
 import type { ReactNode } from 'react';
+import { Form, FormErrorSummary } from '../common/Form';
 import { useCompact } from '../compact/useCompact';
 import { useConfirm } from '../common/confirm';
 import { SectionCard } from '../common/SectionCard';
@@ -96,7 +96,7 @@ const EmojiInput = () => {
     const [color] = useWatch({ name: ['color'] });
     const tone = isHexColor(color) ? color : PRACTICE_PALETTE[0];
     return (
-        <Box sx={{ mb: 2 }}>
+        <Box className="ra-input ra-input-emoji" data-label={translate('app.org_lists.emoji')} sx={{ mb: 2 }}>
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }} component="div">
                 {translate('app.org_lists.emoji')}
             </Typography>
@@ -234,6 +234,7 @@ const OptionDialog = ({ list, type, nextOrder, onClose }: { list: OrgListKey; ty
                     {type && !system && <BooleanInput source="active" label="app.org_lists.offered" helperText={`${texts}.archived_hint`} sx={{ mt: 1 }} />}
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <FormErrorSummary />
                     <Button onClick={onClose} color="inherit">
                         {translate('ra.action.cancel')}
                     </Button>

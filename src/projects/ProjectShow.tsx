@@ -3,12 +3,14 @@ import { Box, Card, Chip, Stack, Typography } from '@mui/material';
 import { DeleteButton, Show, TabbedShowLayout, useLocaleState, useRecordContext, useTranslate } from 'react-admin';
 import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
 import { ShowTabs } from '../compact/SectionTiles';
+import { useConfirm } from '../common/confirm';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
 import { formatCalendarDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { ProjectPeople, ProjectStatusChip, projectProducerIds, usePeriodText, type ProjectRecord } from './ProjectCard';
 import { ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
+import { ProjectKindChip, kindOf } from './ProjectKind';
 import { ProjectFarmsPanel, ProjectPartnersPanel } from './ProjectMembers';
 import { ProjectPracticesPanel, useProjectFigures } from './ProjectPractices';
 import { tint, tokens } from '../theme';
@@ -60,6 +62,7 @@ const ProjectHero = () => {
                             <Box sx={{ '& .MuiChip-root': { bgcolor: tint(tokens.paper, 92) } }}>
                                 <ProjectStatusChip status={project.status} />
                             </Box>
+                            <ProjectKindChip kind={kindOf(project)} sx={{ bgcolor: tint(tokens.paper, 92) }} />
                         </Stack>
                         <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, textShadow: '0 2px 12px rgba(0,0,0,0.25)', [COMPACT_SEL]: { fontSize: 24 } }}>
                             {project.name}
@@ -70,7 +73,7 @@ const ProjectHero = () => {
                         </Typography>
                     </Box>
                     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
-                        <Stat label={translate('app.tabs.partners')} value={(project.partners ?? []).length} />
+                        {kindOf(project) === 'partnership' && <Stat label={translate('app.tabs.partners')} value={(project.partners ?? []).length} />}
                         <Stat
                             label={translate('app.tabs.farms')}
                             value={(project.farms ?? []).length}
@@ -103,6 +106,9 @@ const GeneralView = () => {
     if (!project) return null;
     return (
         <InfoGrid columns={3}>
+            <Info label="resources.projects.fields.kind" full>
+                <ProjectKindChip kind={kindOf(project)} />
+            </Info>
             <Info label="resources.projects.fields.name">{project.name}</Info>
             <Info label="resources.projects.fields.code">{project.code}</Info>
             <Info label="resources.projects.fields.status">{translate(`app.project_status.${project.status}`)}</Info>
@@ -167,11 +173,29 @@ const DescriptionView = () => {
 
 const ProjectOverview = () => {
     const project = useRecordContext<ProjectRecord>();
+    const translate = useTranslate();
+    const confirm = useConfirm();
     if (!project) return null;
+    // Becoming a démarche volontaire takes the partners out of the project: said before saving.
+    const confirmKind = (values: Partial<ProjectRecord>) => {
+        const names = (project.partners ?? []).map((row) => row.partner?.name).filter(Boolean);
+        if (kindOf(project) !== 'partnership' || kindOf(values) !== 'voluntary' || names.length === 0) return true;
+        return confirm(translate('app.projects.confirm_voluntary', { smart_count: names.length, names: names.join(', ') }), {
+            confirm: 'app.projects.make_voluntary',
+            cancel: 'app.inline.keep_editing',
+            danger: true,
+        });
+    };
     return (
         <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 380px' }, alignItems: 'start' }}>
             <Stack gap={2.5}>
-                <InlineEditSection title="app.projects.general" icon={<ProjectsIcon />} view={<GeneralView />} form={<ProjectGeneralInputs />} />
+                <InlineEditSection
+                    title="app.projects.general"
+                    icon={<ProjectsIcon />}
+                    view={<GeneralView />}
+                    form={<ProjectGeneralInputs />}
+                    beforeSave={confirmKind}
+                />
                 <InlineEditSection title="app.projects.incentives" icon={<ProgramIcon />} view={<IncentivesView />} form={<ProjectIncentiveInputs />} />
                 <InlineEditSection title="resources.projects.fields.description" icon={<NotesIcon />} view={<DescriptionView />} form={<ProjectDescriptionInputs />} fields={['description', 'notes']} />
             </Stack>
@@ -192,16 +216,20 @@ const ProjectOverview = () => {
     );
 };
 
-export const ProjectShow = () => (
-    <Show title={<ProjectTitle />} actions={false} component="div">
-        <ProjectHero />
+/** The tabs; a démarche volontaire has no partners' tab. */
+const ProjectTabs = () => {
+    const project = useRecordContext<ProjectRecord>();
+    if (!project) return null;
+    return (
         <TabbedShowLayout tabs={<ShowTabs />} sx={{ p: 0 }} spacing={0}>
             <TabbedShowLayout.Tab label="app.tabs.overview" icon={<ProjectsIcon size={20} />} iconPosition="start">
                 <ProjectOverview />
             </TabbedShowLayout.Tab>
-            <TabbedShowLayout.Tab label="app.tabs.partners" path="partners" icon={<PartnersIcon size={20} />} iconPosition="start">
-                <ProjectPartnersPanel />
-            </TabbedShowLayout.Tab>
+            {kindOf(project) === 'partnership' && (
+                <TabbedShowLayout.Tab label="app.tabs.partners" path="partners" icon={<PartnersIcon size={20} />} iconPosition="start">
+                    <ProjectPartnersPanel />
+                </TabbedShowLayout.Tab>
+            )}
             <TabbedShowLayout.Tab label="app.tabs.farms" path="farms" icon={<FarmsIcon size={20} />} iconPosition="start">
                 <ProjectFarmsPanel />
             </TabbedShowLayout.Tab>
@@ -209,5 +237,12 @@ export const ProjectShow = () => (
                 <ProjectPracticesPanel />
             </TabbedShowLayout.Tab>
         </TabbedShowLayout>
+    );
+};
+
+export const ProjectShow = () => (
+    <Show title={<ProjectTitle />} actions={false} component="div">
+        <ProjectHero />
+        <ProjectTabs />
     </Show>
 );

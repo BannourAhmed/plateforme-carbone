@@ -4,7 +4,6 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { useFormContext, useFormState, useWatch } from 'react-hook-form';
 import {
     BooleanInput,
-    Form,
     SelectInput,
     TextInput,
     email,
@@ -21,6 +20,7 @@ import {
 import { AddAnotherSwitch, SavedChips, useAddAnother } from '../common/AddAnother';
 import { useConfirm } from '../common/confirm';
 import { DecimalInput } from '../common/DecimalInput';
+import { Form, FormErrorSummary } from '../common/Form';
 import { FormGrid } from '../common/SectionCard';
 import { CONTACT_ROLES, choices, type ContactRole } from '../domain';
 import { formatPercent } from '../lib/format';
@@ -82,6 +82,7 @@ const Actions = ({ onClose, onDelete, deleting, addAnother }: ActionsProps) => {
     const { isSubmitting } = useFormState();
     return (
         <DialogActions sx={{ px: 3, pb: 2 }}>
+            <FormErrorSummary />
             {addAnother && <AddAnotherSwitch checked={addAnother.on} onChange={addAnother.set} label="app.contacts.add_another" />}
             {onDelete && (
                 <Button color="error" startIcon={deleting ? <CircularProgress size={16} /> : <DeleteOutlineIcon />} onClick={onDelete} disabled={deleting} sx={{ mr: 'auto' }}>

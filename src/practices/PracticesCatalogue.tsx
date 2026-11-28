@@ -26,7 +26,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useFormState, useWatch } from 'react-hook-form';
 import {
     BooleanInput,
-    Form,
     SelectInput,
     TextInput,
     maxLength,
@@ -43,6 +42,7 @@ import {
 } from 'react-admin';
 import { useConfirm } from '../common/confirm';
 import { DecimalInput } from '../common/DecimalInput';
+import { Form, FormErrorSummary } from '../common/Form';
 import { FormGrid, SectionCard } from '../common/SectionCard';
 import { PRACTICE_PALETTE, PRACTICE_SCOPE_EMOJI, PRACTICE_SCOPES } from '../domain';
 import { PracticesIcon } from '../icons';
@@ -76,7 +76,7 @@ export const ColorInput = ({ label = 'resources.practices.fields.color' }: { lab
     const { field } = useInput({ source: 'color', validate: required() });
     const value = isHexColor(field.value) ? field.value : PRACTICE_PALETTE[0];
     return (
-        <Box sx={{ mb: 1.5 }}>
+        <Box className="ra-input ra-input-color" data-label={translate(label)} sx={{ mb: 1.5 }}>
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }} component="div">
                 {translate(label)}
             </Typography>
@@ -221,6 +221,7 @@ const PracticeDialog = ({ practice, nextOrder, onClose }: { practice: Practice |
                     </FormGrid>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <FormErrorSummary />
                     <Button onClick={onClose} color="inherit">
                         {translate('ra.action.cancel')}
                     </Button>

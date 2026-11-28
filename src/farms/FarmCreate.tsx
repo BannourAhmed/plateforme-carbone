@@ -1,5 +1,6 @@
 import { Box } from '@mui/material';
-import { Create, Form } from 'react-admin';
+import { Create } from 'react-admin';
+import { Form } from '../common/Form';
 import { FormFooter } from '../common/FormFooter';
 import { SectionCard } from '../common/SectionCard';
 import { ClimateIcon, FarmsIcon, LocationIcon, NotesIcon } from '../icons';

@@ -1,5 +1,6 @@
-import { Typography } from '@mui/material';
-import { Edit, SaveButton, SelectInput, SimpleForm, Toolbar, required, useRecordContext } from 'react-admin';
+import { CardContent, Stack, Typography } from '@mui/material';
+import { Edit, SaveButton, SelectInput, Toolbar, required, useRecordContext } from 'react-admin';
+import { Form, FormErrorSummary } from '../common/Form';
 import { MEMBERSHIP_STATUSES, choices } from '../domain';
 import { MemberSecuritySection } from './MemberSecurity';
 import { RoleInputs } from './RoleInputs';
@@ -30,23 +31,25 @@ export const MemberEdit = () => (
         title={<MemberTitle />}
         transform={(data) => ({ ...data, partner_id: data.role === 'partner' ? data.partner_id : null })}
     >
-        <SimpleForm
-            sx={{ maxWidth: 560 }}
-            toolbar={
-                <Toolbar>
-                    <SaveButton />
-                </Toolbar>
-            }
-        >
-            <MemberIdentity />
-            <MemberSecuritySection />
-            <RoleInputs />
-            <SelectInput
-                source="status"
-                choices={choices(MEMBERSHIP_STATUSES, 'app.member_status')}
-                validate={required()}
-                helperText="app.members.status_hint"
-            />
-        </SimpleForm>
+        {/* react-admin's SimpleForm, laid out the same, on the app's Form (common/Form.tsx). */}
+        <Form>
+            <CardContent sx={{ maxWidth: 560, pb: { xs: '5em', sm: 2 } }}>
+                <Stack sx={{ alignItems: 'flex-start' }}>
+                    <MemberIdentity />
+                    <MemberSecuritySection />
+                    <RoleInputs />
+                    <SelectInput
+                        source="status"
+                        choices={choices(MEMBERSHIP_STATUSES, 'app.member_status')}
+                        validate={required()}
+                        helperText="app.members.status_hint"
+                    />
+                </Stack>
+            </CardContent>
+            <Toolbar sx={{ gap: 1.5, flexWrap: 'wrap' }}>
+                <SaveButton />
+                <FormErrorSummary />
+            </Toolbar>
+        </Form>
     </Edit>
 );

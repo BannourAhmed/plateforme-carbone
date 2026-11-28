@@ -3,6 +3,7 @@ import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, S
 import PhonelinkEraseOutlinedIcon from '@mui/icons-material/PhonelinkEraseOutlined';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useGetIdentity, useLocaleState, useNotify, useRecordContext, useTranslate } from 'react-admin';
+import { useSecondFactorRequired } from '../auth/useSecondFactorRequired';
 import { formatDate, formatDateTime } from '../lib/format';
 import { callRpc } from '../providers/dataProvider';
 import type { MemberRecord } from './types';
@@ -22,10 +23,14 @@ const useMemberSecurity = (organizationId?: string) =>
 
 const useSecurityOf = (member?: MemberRecord) => useMemberSecurity(member?.organization_id).data?.get(member?.user_id ?? '');
 
+/** Why an account has no authenticator yet: asked at the next sign-in, or after the testing period. */
+const useMfaOffHint = () => (useSecondFactorRequired() === false ? 'app.members.mfa_paused_hint' : 'app.members.mfa_off_hint');
+
 /** "Activée" or "À configurer" (asked at the next sign-in). */
 export const MfaChip = ({ member }: { member: MemberRecord }) => {
     const translate = useTranslate();
     const security = useSecurityOf(member);
+    const offHint = useMfaOffHint();
     if (!security) return null;
     return (
         <Chip
@@ -33,7 +38,7 @@ export const MfaChip = ({ member }: { member: MemberRecord }) => {
             variant="outlined"
             color={security.mfa_enabled ? 'success' : 'default'}
             label={translate(security.mfa_enabled ? 'app.members.mfa_on' : 'app.members.mfa_off')}
-            title={security.mfa_enabled ? undefined : translate('app.members.mfa_off_hint')}
+            title={security.mfa_enabled ? undefined : translate(offHint)}
         />
     );
 };
@@ -104,6 +109,7 @@ export const MemberSecuritySection = () => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
     const security = useSecurityOf(member);
+    const offHint = useMfaOffHint();
     if (!member || !security) return null;
     return (
         <Box sx={{ mb: 2.5 }}>
@@ -115,7 +121,7 @@ export const MemberSecuritySection = () => {
                 <Typography variant="body2" color="text.secondary">
                     {security.mfa_enabled && security.mfa_enabled_at
                         ? translate('app.members.mfa_since', { date: formatDate(security.mfa_enabled_at, locale, { dateStyle: 'long' }) })
-                        : translate('app.members.mfa_off_hint')}
+                        : translate(offHint)}
                 </Typography>
                 <ResetMfaButton />
             </Stack>

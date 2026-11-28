@@ -6,7 +6,6 @@ import CloseIcon from '@mui/icons-material/Close';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { useFormState } from 'react-hook-form';
 import {
-    Form,
     useCanAccess,
     useNotify,
     useRecordContext,
@@ -17,6 +16,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { useConfirm } from './confirm';
+import { Form, FormErrorSummary } from './Form';
 import { SectionCard } from './SectionCard';
 
 // Section-level editing in place (ported from the clinic app's patient
@@ -46,6 +46,7 @@ const SectionActions = ({ onCancel, saving }: { onCancel: () => void; saving: bo
                 display: 'flex',
                 justifyContent: 'flex-end',
                 alignItems: 'center',
+                flexWrap: 'wrap',
                 gap: 1.5,
                 mt: 2,
                 pt: 1.5,
@@ -54,6 +55,7 @@ const SectionActions = ({ onCancel, saving }: { onCancel: () => void; saving: bo
                 bgcolor: 'background.paper',
             }}
         >
+            <FormErrorSummary />
             <Button onClick={onCancel} color="inherit" disabled={saving} startIcon={<CloseIcon />}>
                 {translate('ra.action.cancel')}
             </Button>
@@ -112,6 +114,8 @@ type Props = {
      * instead of a grid of dashes.
      */
     fields?: string[];
+    /** Asked before saving, e.g. to confirm what the change takes along; false keeps the form open, unsaved. */
+    beforeSave?: (values: Partial<RaRecord>) => boolean | Promise<boolean>;
 };
 
 const isBlank = (value: unknown) => value === null || value === undefined || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
@@ -119,7 +123,7 @@ const isBlank = (value: unknown) => value === null || value === undefined || (ty
 const errorText = (error: unknown) =>
     typeof error === 'string' ? error : error instanceof Error ? error.message : 'ra.notification.http_error';
 
-export const InlineEditSection = ({ title, icon, view, form, validate, resource: resourceProp, disabled, fields }: Props) => {
+export const InlineEditSection = ({ title, icon, view, form, validate, resource: resourceProp, disabled, fields, beforeSave }: Props) => {
     const record = useRecordContext();
     const resource = useResourceContext({ resource: resourceProp });
     const translate = useTranslate();
@@ -141,8 +145,9 @@ export const InlineEditSection = ({ title, icon, view, form, validate, resource:
     if (!record || !resource) return null;
     const editable = !disabled && canAccess;
 
-    const handleSubmit = (values: Partial<RaRecord>) =>
-        new Promise<void>((resolve) => {
+    const handleSubmit = async (values: Partial<RaRecord>) => {
+        if (beforeSave && !(await beforeSave(values))) return;
+        await new Promise<void>((resolve) => {
             update(
                 resource,
                 { id: record.id, data: values, previousData: record },
@@ -162,6 +167,7 @@ export const InlineEditSection = ({ title, icon, view, form, validate, resource:
                 },
             );
         });
+    };
 
     if (!editing && fields && fields.every((field) => isBlank(record[field]))) {
         return (

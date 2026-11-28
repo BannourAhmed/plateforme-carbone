@@ -49,7 +49,7 @@ const fr: GuideContent = {
     },
     labels: { where: 'Où', means: 'Ce que ça dit', why: 'Pourquoi', options: 'Choix', computed: 'Calculé', open: 'Ouvrir' },
     journey: [
-        { title: 'Inscription', body: 'La ferme est inscrite à un projet, avec ses partenaires (Projets → Fermes, ou Ferme → Programme).' },
+        { title: 'Inscription', body: 'La ferme est inscrite à un projet, avec ses partenaires, ou seule en démarche volontaire (Projets → Fermes, ou Ferme → Programme).' },
         { title: 'Bilan de référence', body: 'Le bilan carbone de l’année de référence : t CO₂e, kg CO₂e/kg de lait, rapport GES (Ferme → Programme).' },
         { title: 'Plan de décarbonation', body: 'La ferme a-t-elle un plan ? On y joint le document.' },
         { title: 'Pratiques de réduction ?', body: 'Oui ou en attente : on choisit les pratiques, et l’onglet Pratiques apparaît. Non : rien à suivre.' },
@@ -69,6 +69,7 @@ const fr: GuideContent = {
         '« Champs » et « Superficie » ne s’affichent que pour les pratiques au champ ; ailleurs ils valent « NA ».',
         'Chaque bilan affiche son écart avec la référence, et les incitatifs se calculent par ferme et par projet.',
         'Un projet inscrit des fermes, pas des producteurs : on choisit un producteur, ses fermes sont cochées, et on décoche celles qui ne participent pas. Le producteur participe à travers ses fermes.',
+        'Deux types de projet : « Avec partenaires », quand un transformateur, un bailleur de fonds ou un vérificateur finance ou suit le projet (il en garde au moins un, et le voit dans son portail), et « Démarche volontaire », quand une ferme indépendante fait appel au service d’elle-même, sans partenaire. Le type se choisit à la création et se change dans la carte « Projet » ; passer en démarche volontaire retire les partenaires, et retirer le dernier partenaire propose de le faire. La liste des projets se filtre par type.',
         'Une ferme peut changer de producteur (vente, relève, incorporation, location, correction) : « Transférer » sur la fiche de la ferme. Elle part avec tout ce qui la concerne (cheptel, intrants, estimations, bilans, pratiques et leur suivi, notes, documents) et garde ses projets ; ce qui est au producteur lui reste (ses autres fermes, ses documents sans ferme, ses personnes-ressources). La fiche garde ses exploitants successifs, le projet indique qui exploitait la ferme et depuis quand, et le dernier transfert peut être annulé.',
         '« Suivi du programme » s’ouvre sur la « Vue simple » : un tableau, une ligne par ferme ou par pratique, avec l’essentiel en colonnes alignées. Un clic sur une ferme montre le reste de sa ligne du fichier (experts, coop, bilans, commentaires) ; un clic sur une pratique l’ouvre par-dessus la page ; survolez une année pour son détail. La « Vue détaillée » montre tout en cartes et la « Vue Excel » garde le tableau colonne par colonne.',
         'Les pratiques d’un projet, d’une ferme ou d’un producteur se présentent de la même façon : une ligne par pratique sous sa ferme (ou son projet), dont la ligne porte les totaux et les incitatifs ; « Tout replier » ne laisse que les fermes. La « Vue détaillée » garde une carte par pratique.',
@@ -248,7 +249,7 @@ const en: GuideContent = {
     },
     labels: { where: 'Where', means: 'What it says', why: 'Why', options: 'Choices', computed: 'Computed', open: 'Open' },
     journey: [
-        { title: 'Enrollment', body: 'The farm is enrolled in a project, with its partners (Projects → Farms, or Farm → Program).' },
+        { title: 'Enrollment', body: 'The farm is enrolled in a project, with its partners, or on its own as a voluntary approach (Projects → Farms, or Farm → Program).' },
         { title: 'Reference assessment', body: 'The carbon assessment of the reference year: t CO₂e, kg CO₂e/kg of milk, GHG report (Farm → Program).' },
         { title: 'Decarbonization plan', body: 'Does the farm have a plan? Attach the document.' },
         { title: 'Reduction practices?', body: 'Yes or pending: choose the practices, and the Practices tab appears. No: nothing to follow.' },
@@ -268,6 +269,7 @@ const en: GuideContent = {
         '“Fields” and “Area” only show for field practices; elsewhere they read “N/A”.',
         'Each assessment shows its change from the reference, and the incentives are computed per farm and per project.',
         'A project enrolls farms, not producers: pick a producer, their farms come ticked, and untick those not taking part. The producer takes part through their farms.',
+        'Two types of project: “With partners”, when a processor, a funder or a verifier funds or follows the project (it keeps at least one, and they see it in their portal), and “Voluntary approach” (démarche volontaire), when an independent farm asks for the service itself, without partners. The type is chosen when the project is created and changed in its “Project” card; becoming a voluntary approach removes the partners, and removing the last partner offers to do it. The projects list can be filtered by type.',
         'A farm can change producer (sale, next generation, incorporation, lease, correction): “Transfer” on the farm’s page. It leaves with everything about it (livestock, inputs, estimates, assessments, practices and their follow-up, notes, documents) and keeps its projects; what belongs to the producer stays with them (their other farms, their documents without a farm, their contacts). The farm’s page keeps its successive producers, the project shows who ran the farm and since when, and the latest handover can be undone.',
         '“Program tracking” opens on the “Simple view”: a table, one line per farm or per practice, with the essentials in aligned columns. Click a farm to see the rest of its row of the workbook (advisors, coop, assessments, comments); click a practice to open it over the page; hover a year for its details. The “Detailed view” shows everything in cards and the “Excel view” keeps the column-by-column table.',
         'The practices of a project, a farm or a producer look the same: one line per practice under its farm (or project), whose line carries the totals and the incentives; “Collapse all” leaves only the farms. The “Detailed view” keeps one card per practice.',

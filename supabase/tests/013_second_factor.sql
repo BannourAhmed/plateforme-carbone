@@ -9,9 +9,18 @@
 --   * partner users are held to the same rule as the team;
 --   * reset_member_mfa() and member_security(): admins of the member's
 --     organization only, never for oneself or for an account of another
---     organization; a reset removes the authenticator and ends the sessions.
+--     organization; a reset removes the authenticator and ends the sessions;
+--   * the switch (private.auth_settings.second_factor_required, 20261128210000):
+--     off, a password alone opens what the role allows, for partner users too,
+--     while an ended or too old session still opens nothing and the console's
+--     functions still ask for the code; on again, password-only tokens are
+--     refused at once.
 -- Throwaway fixtures in one transaction that rolls back at the end.
 begin;
+
+-- Everything up to the last part checks the second factor ON, whatever the
+-- database's switch says (it is off during the testing period).
+update private.auth_settings set second_factor_required = true;
 
 create schema test;
 grant usage on schema test to authenticated, anon;
@@ -200,6 +209,7 @@ begin
 
     assert jsonb_array_length(v_access -> 'memberships') = 1, 'my_access still answers: the sign-in needs it';
     assert v_access -> 'session' ->> 'max_hours' = '12' and v_access -> 'session' ->> 'idle_minutes' = '240', 'with the session settings';
+    assert v_access -> 'session' ->> 'second_factor_required' = 'true', 'and that the code is asked';
     assert (v_access -> 'session' ->> 'started_at')::timestamptz between now() - interval '2 minutes' and now(),
         'and when this session began';
     raise notice 'ok: a password-only token reads nothing, writes nothing, and is asked for the code by every function';
@@ -359,6 +369,98 @@ do $$
 begin
     assert test.rows() = 0, 'the token of an ended session opens nothing, though not expired yet';
     raise notice 'ok: a reset ends the person''s sessions at once and is logged';
+end
+$$;
+reset role;
+
+-- The switch off: the testing period (20261128210000) -----------------------------------------------
+
+update private.auth_settings set second_factor_required = false;
+
+do $$ begin perform test.token('admin', 'aal1'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_access jsonb := public.my_access();
+    v_errors text[] := test.definer_errors();
+    v_error text;
+begin
+    assert v_access -> 'session' ->> 'second_factor_required' = 'false', 'the app is told not to ask for the code';
+    assert test.rows() > 0, 'a password alone reads the organization';
+    assert exists (select 1 from public.producers where id = test.id('p1')), 'its producers';
+    assert test.files() = 1, 'and its files';
+    assert (public.dashboard_summary() ->> 'producers_total')::int = 1, 'the overview counts them';
+
+    foreach v_error in array v_errors loop
+        if v_error like 'operator\_%' then
+            assert v_error like '%: 42501 MFA_REQUIRED', format('the console still asks for the code: %s', v_error);
+        else
+            assert v_error not like '%MFA_REQUIRED%', format('no function of the platform asks for it: %s', v_error);
+        end if;
+    end loop;
+    assert cardinality(v_errors) >= 12, format('all of them were called (%s)', cardinality(v_errors));
+    raise notice 'ok: second factor off: a password alone opens what the role allows; the console still asks for the code';
+end
+$$;
+reset role;
+
+do $$ begin perform test.token('puser', 'aal1'); end $$;
+set local role authenticated;
+do $$
+begin
+    assert public.partner_portal() -> 'projects' -> 0 ->> 'name' = 'Projet X', 'a partner user opens their portal with the password alone';
+    raise notice 'ok: partner users as well';
+end
+$$;
+reset role;
+
+-- The roles and the session rules stay.
+do $$ begin perform test.token('outsider', 'aal1'); end $$;
+set local role authenticated;
+do $$
+begin
+    assert not exists (select 1 from public.producers where id = test.id('p1')), 'another organization''s admin sees nothing of this one';
+    assert test.files() = 0, 'nor its files';
+end
+$$;
+reset role;
+
+do $$ begin perform test.token('admin', 'aal1', interval '13 hours'); end $$;
+set local role authenticated;
+do $$ begin assert test.rows() = 0 and test.files() = 0, 'a session older than 12 hours still opens nothing'; end $$;
+reset role;
+
+do $$ begin perform test.token('admin', 'aal1', null); end $$;
+set local role authenticated;
+do $$
+begin
+    assert test.rows() = 0 and test.files() = 0, 'nor does a session that was ended';
+    begin
+        perform public.member_security(test.id('org_a'));
+        raise exception 'an ended session got an answer from an owner-rights function';
+    exception when insufficient_privilege then
+        assert sqlerrm = 'MFA_REQUIRED', sqlerrm;
+    end;
+    raise notice 'ok: second factor off, the session rules still hold';
+end
+$$;
+reset role;
+
+-- On again: password-only tokens are refused at once, even of a live session.
+select test.token('admin', 'aal1') as password_session \gset
+set local role authenticated;
+do $$ begin assert test.rows() > 0, 'off: this password-only session reads the organization'; end $$;
+reset role;
+update private.auth_settings set second_factor_required = true;
+select set_config('request.jwt.claims',
+    json_build_object('sub', test.id('admin'), 'role', 'authenticated', 'aal', 'aal1', 'session_id', :'password_session')::text,
+    true) is not null as same_session \gset
+set local role authenticated;
+do $$
+begin
+    assert test.rows() = 0 and test.files() = 0, 'on again: the same session reads nothing';
+    assert public.my_access() -> 'session' ->> 'second_factor_required' = 'true', 'and the app is told to ask for the code';
+    raise notice 'ok: the switch back on refuses password-only sessions at once';
 end
 $$;
 reset role;

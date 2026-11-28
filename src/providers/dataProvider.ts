@@ -145,6 +145,7 @@ const MESSAGE_KEYS: [RegExp, string][] = [
     [/current version cannot be deleted/, 'app.versions.cannot_delete_current'],
     [/nothing recorded for this farm/, 'app.estimate.nothing_recorded'],
     [/at least one partner/, 'app.projects.need_partner'],
+    [/voluntary project has no partners/, 'app.projects.voluntary_no_partner'],
     [/at least one farm/, 'app.projects.need_farm'],
     [/project_farms_project_id_farm_id_key/, 'app.projects.farm_already_enrolled'],
     [/already belongs to this producer/, 'app.farm.transfer_same'],
@@ -375,6 +376,7 @@ export const dataProvider: DataProvider = {
     },
 
     async update(resource, params) {
+        if (resource === 'projects') return { data: await updateProject(params.id, params.data, params.previousData ?? {}) };
         const changes = changedFields(
             toColumns(params.data, [...SERVER_FIELDS, ...FIXED_FIELDS]),
             params.previousData ?? {},
@@ -425,24 +427,52 @@ export const dataProvider: DataProvider = {
     },
 };
 
+type PartnerPicks = { partner_id: string; roles?: string[] }[];
+
 /**
  * A project is created with its partners and farms in one call
- * (public.create_project): the database refuses a project without both.
+ * (public.create_project): the database refuses one without a farm, and a
+ * project with partners without one of them. A démarche volontaire has none:
+ * the partners picked before the kind changed are dropped.
  */
 const createProject = async (values: Row) => {
     const { partner_list: partners = [], farm_list: farms = [], ...project } = values as Row & {
-        partner_list?: { partner_id: string; roles?: string[] }[];
+        partner_list?: PartnerPicks;
         farm_list?: { farm_id: string; enrolled_on?: string | null }[];
     };
     const { data: id, error, status } = await supabase.rpc('create_project', {
         p_project: toColumns(project, SERVER_FIELDS),
-        p_partners: partners,
+        p_partners: project.kind === 'voluntary' ? [] : partners,
         p_farms: farms.map(({ farm_id, enrolled_on }) => ({ farm_id, enrolled_on: enrolled_on || null })),
     });
     if (error) raise(error, status);
     const created = await supabase.from('projects').select(selectFor('projects')).eq('id', id).single();
     if (created.error) raise(created.error, created.status);
     return created.data;
+};
+
+/**
+ * A project's changes; a new kind goes through public.set_project_kind, with
+ * the partners it takes on (`partner_list`), or losing them all to become a
+ * démarche volontaire. The other fields are saved first: when they are
+ * refused, nothing has changed.
+ */
+const updateProject = async (id: Identifier, values: Row, previous: Row) => {
+    const { partner_list: partners = [], ...data } = values as Row & { partner_list?: PartnerPicks };
+    const { kind: picked, ...changes } = changedFields(toColumns(data, [...SERVER_FIELDS, ...FIXED_FIELDS]), previous);
+    // A project read without a kind (a database before 20261128190000) has partners.
+    const kind = picked === undefined || picked === (previous.kind ?? 'partnership') ? undefined : picked;
+    const changed = Object.keys(changes).length > 0;
+    if (kind === undefined && !changed) return previous;
+    if (changed) {
+        const { data: row, error, status } = await supabase.from('projects').update(changes).eq('id', id).select(selectFor('projects')).single();
+        if (error) raise(error, status);
+        if (kind === undefined) return row;
+    }
+    await callRpc('set_project_kind', { p_project_id: id, p_kind: kind, p_partners: kind === 'voluntary' ? [] : partners });
+    const saved = await supabase.from('projects').select(selectFor('projects')).eq('id', id).single();
+    if (saved.error) raise(saved.error, saved.status);
+    return saved.data;
 };
 
 /** Calls a database function, with the same error handling as the provider. */

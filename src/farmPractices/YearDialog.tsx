@@ -1,7 +1,6 @@
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { useFormState, useWatch } from 'react-hook-form';
 import {
-    Form,
     SelectInput,
     TextInput,
     maxLength,
@@ -15,6 +14,7 @@ import {
 } from 'react-admin';
 import { DecimalInput } from '../common/DecimalInput';
 import { TriStateDot } from '../common/fields';
+import { Form, FormErrorSummary } from '../common/Form';
 import { FormGrid } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
 import { TRI_STATES, choices } from '../domain';
@@ -122,6 +122,7 @@ export const YearDialog = ({
                     <TextInput source="notes" multiline minRows={2} validate={maxLength(2000)} sx={{ mt: 1.5 }} />
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <FormErrorSummary />
                     <Button onClick={onClose} color="inherit">
                         {translate('ra.action.cancel')}
                     </Button>

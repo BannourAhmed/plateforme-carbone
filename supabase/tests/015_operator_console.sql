@@ -3,7 +3,8 @@
 -- Pinned here:
 --   * only an active operator (private.operators) with the code (aal2) gets an
 --     answer: an organization's admin gets OPERATOR_REQUIRED, a password-only
---     token MFA_REQUIRED, a deactivated operator OPERATOR_REQUIRED again;
+--     token MFA_REQUIRED (also while the platform's second factor is switched
+--     off), a deactivated operator OPERATOR_REQUIRED again;
 --     is_operator() alone answers after the password, about the caller;
 --   * creating an organization brings its practice catalogue and its first admin
 --     (a new account without a password, or with a temporary one, or an existing
@@ -132,6 +133,9 @@ end
 $$;
 reset role;
 
+-- With the platform's second factor required, and without it (the testing period,
+-- 20261128210000): the console asks for the code either way.
+update private.auth_settings set second_factor_required = true;
 do $$ begin perform test.token('operator', 'aal1'); end $$;
 set local role authenticated;
 do $$
@@ -144,6 +148,22 @@ begin
     -- Right after the password, the console asks this one question, about the caller only.
     assert public.is_operator(), 'is_operator answers yes after the password alone';
     raise notice 'ok: a password-only operator gets MFA_REQUIRED, is_operator() alone answers';
+end
+$$;
+reset role;
+
+update private.auth_settings set second_factor_required = false;
+do $$ begin perform test.token('operator', 'aal1'); end $$;
+set local role authenticated;
+do $$
+declare
+    v_error text;
+begin
+    foreach v_error in array test.console_errors() loop
+        assert v_error like '%: 42501 MFA_REQUIRED', format('the console keeps the code while the platform''s is off: %s', v_error);
+    end loop;
+    assert public.is_operator(), 'is_operator still answers after the password alone';
+    raise notice 'ok: with the platform''s second factor off, the console still asks for the code';
 end
 $$;
 reset role;
@@ -347,7 +367,12 @@ $$;
 -- The journal -------------------------------------------------------------------------------------
 do $$
 declare
-    v_log jsonb := public.operator_log();
+    -- This test's entries only (written in this transaction): a live journal also holds real ones.
+    v_log jsonb := (
+        select coalesce(jsonb_agg(l), '[]'::jsonb)
+        from jsonb_array_elements(public.operator_log()) l
+        where (l ->> 'created_at')::timestamptz >= now()
+    );
     v_actions text[];
 begin
     select array_agg(distinct l ->> 'action' order by l ->> 'action') into v_actions from jsonb_array_elements(v_log) l;

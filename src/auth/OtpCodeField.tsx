@@ -56,7 +56,9 @@ export const OtpCodeField = ({ value, onChange, label, busy = false, inputRef, s
                             width: s.width,
                             height: s.height,
                             [COMPACT_SEL]: { width: s.narrow },
-                            flexShrink: 0,
+                            // Narrower where six boxes do not fit (a 320 px phone): never past the edge.
+                            flexShrink: 1,
+                            minWidth: 0,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',

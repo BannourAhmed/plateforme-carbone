@@ -5,16 +5,19 @@ import { useNavigate } from 'react-router-dom';
 import { Bubbles, partnerBubbles, producerBubbles } from '../common/Bubbles';
 import { ToneChip } from '../common/fields';
 import { FillGrid } from '../common/FillGrid';
-import { PROJECT_STATUS_COLORS, type EnrollmentStatus, type ProjectStatus } from '../domain';
+import { PROJECT_STATUS_COLORS, type EnrollmentStatus, type ProjectKind, type ProjectStatus } from '../domain';
 import { ProjectsIcon } from '../icons';
 import { formatCalendarDate, periodKey } from '../lib/format';
 import type { PartnerLike } from '../partners/PartnerLogo';
 import { areaTint, tokens } from '../theme';
+import { VoluntaryMark, kindOf } from './ProjectKind';
 
 export type ProjectRecord = RaRecord & {
     organization_id: string;
     name: string;
     code: string | null;
+    /** With partners, or a démarche volontaire (none). */
+    kind?: ProjectKind;
     status: ProjectStatus;
     description: string | null;
     start_date: string | null;
@@ -59,7 +62,10 @@ export const ProjectStatusChip = ({ status, size }: { status: ProjectStatus; siz
     return <ToneChip color={PROJECT_STATUS_COLORS[status]} label={translate(`app.project_status.${status}`)} size={size} />;
 };
 
-/** Who takes part, as bubbles: the partners' logos, then the pictures of the farms' producers. */
+/**
+ * Who takes part, as bubbles: the partners' logos (a démarche volontaire says
+ * so instead), then the pictures of the farms' producers.
+ */
 export const ProjectPeople = ({ project, size = 30, linked = true }: { project: ProjectRecord; size?: number; linked?: boolean }) => {
     const translate = useTranslate();
     const partners = (project.partners ?? []).map((row) => row.partner);
@@ -67,12 +73,18 @@ export const ProjectPeople = ({ project, size = 30, linked = true }: { project: 
     const farmCount = (project.farms ?? []).length;
     return (
         <Stack direction="row" gap={{ xs: 2, sm: 3 }} flexWrap="wrap" alignItems="center">
-            <Box sx={{ minWidth: 0 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                    {translate('app.projects.partner_count', { smart_count: partners.filter(Boolean).length })}
-                </Typography>
-                <Bubbles items={partnerBubbles(partners)} size={size} linked={linked} />
-            </Box>
+            {kindOf(project) === 'voluntary' ? (
+                <Box sx={{ minWidth: 0, alignSelf: 'flex-end' }}>
+                    <VoluntaryMark size={size} />
+                </Box>
+            ) : (
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
+                        {translate('app.projects.partner_count', { smart_count: partners.filter(Boolean).length })}
+                    </Typography>
+                    <Bubbles items={partnerBubbles(partners)} size={size} linked={linked} />
+                </Box>
+            )}
             <Box sx={{ minWidth: 0 }}>
                 <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
                     {`${translate('app.projects.producer_count', { smart_count: producers.length })} · ${translate('app.projects.farm_count', { smart_count: farmCount })}`}

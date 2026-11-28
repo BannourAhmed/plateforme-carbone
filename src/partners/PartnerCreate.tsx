@@ -1,5 +1,6 @@
 import { Box } from '@mui/material';
-import { Create, Form, LinearProgress, useGetIdentity } from 'react-admin';
+import { Create, LinearProgress, useGetIdentity } from 'react-admin';
+import { Form } from '../common/Form';
 import { FormFooter } from '../common/FormFooter';
 import { SectionCard } from '../common/SectionCard';
 import { ContactIcon, IdentityIcon, LocationIcon, NotesIcon, PartnersIcon } from '../icons';

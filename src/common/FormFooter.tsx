@@ -2,8 +2,9 @@ import { Box, Button } from '@mui/material';
 import { SaveButton, useTranslate } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
 import { tint, tokens } from '../theme';
+import { FormErrorSummary } from './Form';
 
-/** The bottom bar of a creation page: back, and save. */
+/** The bottom bar of a creation page: what is left to fix (after a refused save), back, and save. */
 export const FormFooter = ({ saveLabel }: { saveLabel?: string }) => {
     const translate = useTranslate();
     const navigate = useNavigate();
@@ -19,6 +20,8 @@ export const FormFooter = ({ saveLabel }: { saveLabel?: string }) => {
                 px: 2,
                 display: 'flex',
                 justifyContent: 'flex-end',
+                alignItems: 'center',
+                flexWrap: 'wrap',
                 gap: 1.5,
                 bgcolor: tint(tokens.background, 92),
                 backdropFilter: 'blur(6px)',
@@ -26,6 +29,7 @@ export const FormFooter = ({ saveLabel }: { saveLabel?: string }) => {
                 borderColor: 'divider',
             }}
         >
+            <FormErrorSummary />
             <Button color="inherit" onClick={() => navigate(-1)}>
                 {translate('ra.action.cancel')}
             </Button>

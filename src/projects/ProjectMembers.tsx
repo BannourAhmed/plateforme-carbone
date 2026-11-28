@@ -23,7 +23,6 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { useFormState, useWatch } from 'react-hook-form';
 import {
     DateInput,
-    Form,
     useCanAccess,
     useDataProvider,
     useDelete,
@@ -35,8 +34,9 @@ import {
     useTranslate,
     type RaRecord,
 } from 'react-admin';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Col, Faint, HeadLabel, PhoneGroup, PhoneList, PhoneRow, TableFrame } from '../common/DataTable';
+import { Form, FormErrorSummary } from '../common/Form';
 import { useCompact } from '../compact/useCompact';
 import { useConfirm } from '../common/confirm';
 import { SectionCard } from '../common/SectionCard';
@@ -47,6 +47,7 @@ import { formatCalendarDate } from '../lib/format';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { localToday } from '../program/FarmProjectsCard';
+import { callRpc } from '../providers/dataProvider';
 import { EnrollmentStatusCell } from '../program/EnrollmentStatus';
 import { handoversDuring, type FarmEnrollment } from '../program/useFarmProjects';
 import { areaTint, tint, tokens } from '../theme';
@@ -129,6 +130,7 @@ const MembersActions = ({ source, label, onClose }: { source: string; label: str
     const picks: unknown[] = useWatch({ name: source }) ?? [];
     return (
         <DialogActions sx={{ px: 3, pb: 2 }}>
+            <FormErrorSummary />
             <Button onClick={onClose} color="inherit" disabled={isSubmitting}>
                 {translate('ra.action.cancel')}
             </Button>
@@ -173,6 +175,8 @@ export const ProjectPartnersPanel = () => {
     const confirm = useConfirm();
     const refresh = useRefresh();
     const failed = useFailed();
+    const notify = useNotify();
+    const navigate = useNavigate();
     const [adding, setAdding] = useState(false);
     const [editingId, setEditingId] = useState<RaRecord['id'] | null>(null);
     const [remove] = useDelete();
@@ -215,6 +219,20 @@ export const ProjectPartnersPanel = () => {
                         size="small"
                         aria-label={`${translate('app.projects.remove')} · ${name}`}
                         onClick={async () => {
+                            // The last one: the project goes on without partners, as a démarche volontaire.
+                            if (rows.length === 1) {
+                                const question = translate('app.projects.confirm_remove_last_partner', { name });
+                                if (!(await confirm(question, { confirm: 'app.projects.make_voluntary', danger: true }))) return;
+                                try {
+                                    await callRpc('set_project_kind', { p_project_id: project.id, p_kind: 'voluntary' });
+                                    notify('app.projects.now_voluntary', { type: 'success' });
+                                    navigate(`/projects/${project.id}/show`);
+                                    refresh();
+                                } catch (error) {
+                                    failed(error);
+                                }
+                                return;
+                            }
                             const question = translate('app.projects.confirm_remove_partner', { name });
                             if (!(await confirm(question, { confirm: 'app.projects.remove', danger: true }))) return;
                             remove('project_partners', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });

@@ -1,9 +1,10 @@
 // What the app knows about the signed-in session, and why it last ended.
 //
 // The database is the real gate (migration 20261126120000): it refuses a token
-// that is not aal2, whose session was ended, or whose session is older than
-// private.auth_settings.session_max_hours. The app signs out a little before
-// that, cleanly, and says why on the sign-in page.
+// whose session was ended or is older than private.auth_settings.session_max_hours,
+// and one that is not aal2 while private.auth_settings.second_factor_required is
+// on (off during the testing period, 20261128210000). The app signs out a little
+// before that, cleanly, and says why on the sign-in page.
 
 import type { Access } from '../providers/access';
 
@@ -30,6 +31,13 @@ export const sessionSettings = (access?: Access | null) => ({
     idleMinutes: access?.session?.idle_minutes ?? DEFAULT_IDLE_MINUTES,
     startedAt: access?.session?.started_at ? Date.parse(access.session.started_at) : null,
 });
+
+/**
+ * Does the sign-in ask for the authenticator's code? Yes unless the database says
+ * otherwise (my_access, session.second_factor_required): an older database, or
+ * none yet, keeps asking.
+ */
+export const secondFactorRequired = (access?: Access | null) => access?.session?.second_factor_required !== false;
 
 /** When this session must end (its start plus the maximum length), or null when unknown. */
 export const sessionEndsAt = (access?: Access | null) => {

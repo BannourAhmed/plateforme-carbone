@@ -20,7 +20,6 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { useFormState } from 'react-hook-form';
 import {
-    Form,
     TextInput,
     maxLength,
     minValue,
@@ -41,6 +40,7 @@ import { AddAnotherSwitch, SavedChips, useAddAnother } from '../common/AddAnothe
 import { useConfirm } from '../common/confirm';
 import { PhoneList, PhoneRow } from '../common/DataTable';
 import { DecimalInput } from '../common/DecimalInput';
+import { Form, FormErrorSummary } from '../common/Form';
 import { FormGrid, SectionCard } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
 import { useCompact } from '../compact/useCompact';
@@ -64,6 +64,7 @@ const SaveActions = ({ onClose, addAnother }: { onClose: () => void; addAnother?
     const { isSubmitting } = useFormState();
     return (
         <DialogActions sx={{ px: 3, pb: 2 }}>
+            <FormErrorSummary />
             {addAnother && <AddAnotherSwitch checked={addAnother.on} onChange={addAnother.set} label="app.inputs.add_another" />}
             <Button onClick={onClose} color="inherit">
                 {translate('ra.action.cancel')}

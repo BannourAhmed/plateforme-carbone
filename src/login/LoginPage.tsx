@@ -6,10 +6,11 @@ import { LocalesMenuButton, useLogin, useNotify, useTranslate } from 'react-admi
 import { MfaSetup } from '../auth/MfaSetup';
 import { mailLinkPending, RESET_FLAG } from '../auth/mailLink';
 import { OTP_LENGTH, OtpCodeField } from '../auth/OtpCodeField';
-import { beginLocalSignOut, durationLabel, endLocalSignOut, takeSignOut, type SignOutReason } from '../auth/session';
+import { beginLocalSignOut, durationLabel, endLocalSignOut, secondFactorRequired, takeSignOut, type SignOutReason } from '../auth/session';
 import { GAS_COLORS, GASES } from '../domain';
 import { gasLabel } from '../estimates/formulas';
 import { supabase } from '../lib/supabase';
+import { loadAccess } from '../providers/access';
 import { tint, tokens } from '../theme';
 
 /**
@@ -111,8 +112,9 @@ const NOTICES: Record<SignOutReason, { severity: AlertColor; key: string }> = {
 /**
  * Sign-in in three steps, as in Corhexia Med: the e-mail and password; then the
  * six-digit code of the authenticator app (sent as soon as the sixth digit is
- * in), or its setup when the account has none yet. "Mot de passe oublié ?"
- * e-mails a link to the address typed above it.
+ * in), or its setup when the account has none yet. During the testing period
+ * (the database's second_factor_required is off) the password is the only step.
+ * "Mot de passe oublié ?" e-mails a link to the address typed above it.
  */
 export const LoginPage = () => {
     const translate = useTranslate();
@@ -149,7 +151,14 @@ export const LoginPage = () => {
             if (!session || !alive) return;
             const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
             if (!alive) return;
-            if (data?.currentLevel === 'aal2') login({ enrolled: true }).catch(() => undefined);
+            if (data?.currentLevel === 'aal2') {
+                login({ resume: true }).catch(() => undefined);
+                return;
+            }
+            // While no code is asked, the password step was all there was.
+            const access = await loadAccess(true).catch(() => null);
+            if (!alive) return;
+            if (!secondFactorRequired(access)) login({ resume: true }).catch(() => undefined);
             else if (data?.nextLevel === 'aal2') setStep('totp');
             else setStep('setup');
         })();
@@ -232,7 +241,7 @@ export const LoginPage = () => {
     };
 
     const finishSetup = () => {
-        login({ enrolled: true }).catch((error) => notify(error instanceof Error ? error.message : 'ra.auth.sign_in_error', { type: 'error' }));
+        login({ resume: true }).catch((error) => notify(error instanceof Error ? error.message : 'ra.auth.sign_in_error', { type: 'error' }));
     };
 
     return (

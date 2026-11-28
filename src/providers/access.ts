@@ -16,11 +16,16 @@ export type Access = {
     user_id: string;
     profile: { email: string; full_name: string | null; locale: 'fr' | 'en'; must_change_password: boolean } | null;
     memberships: Membership[];
-    /** How long a session may last and when this one began (private.auth_settings, auth.sessions). */
-    session?: { max_hours: number; idle_minutes: number; started_at: string | null };
+    /**
+     * How long a session may last and when this one began (private.auth_settings, auth.sessions),
+     * and whether the sign-in asks for the authenticator's code (off during the testing period).
+     */
+    session?: { max_hours: number; idle_minutes: number; started_at: string | null; second_factor_required?: boolean };
 };
 
 let pending: Promise<Access> | null = null;
+// The last answer, for code that cannot wait (a page's first paint).
+let latest: Access | null = null;
 
 const fetchAccess = async (): Promise<Access> => {
     // Anonymous visitors may not call my_access (it would answer 401).
@@ -40,16 +45,25 @@ export const loadAccess = (refresh = false): Promise<Access> => {
     if (pending && !refresh) return pending;
 
     const request = fetchAccess();
-    request.catch(() => {
-        if (pending === request) pending = null;  // a failed load is retried next time
-    });
+    request.then(
+        (access) => {
+            if (pending === request) latest = access;
+        },
+        () => {
+            if (pending === request) pending = null;  // a failed load is retried next time
+        },
+    );
     pending = request;
     return request;
 };
 
 export const clearAccess = () => {
     pending = null;
+    latest = null;
 };
+
+/** The answer loaded last (null before the first one, and after sign-out). */
+export const cachedAccess = () => latest;
 
 /** The organization the app works in: the user's first active membership. */
 export const currentMembership = (access: Access): Membership | undefined => access.memberships[0];

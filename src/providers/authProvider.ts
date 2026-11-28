@@ -1,7 +1,7 @@
 import type { AuthProvider } from 'react-admin';
 import type { User } from '@supabase/supabase-js';
 import { waitForMailLink } from '../auth/mailLink';
-import { beginLocalSignOut, decodeClaims, endLocalSignOut, markActivity, noteSignOut, sessionEndsAt } from '../auth/session';
+import { beginLocalSignOut, decodeClaims, endLocalSignOut, markActivity, noteSignOut, secondFactorRequired, sessionEndsAt } from '../auth/session';
 import { supabase } from '../lib/supabase';
 import { canWriteProducers, clearAccess, currentMembership, isPartnerUser, loadAccess } from './access';
 
@@ -12,8 +12,12 @@ type LoginParams = {
     password?: string;
     /** The second step: the code of the authenticator app. */
     totpCode?: string;
-    /** The authenticator was just set up (the session is already aal2). */
-    enrolled?: boolean;
+    /**
+     * A session is already open: the authenticator was just set up (aal2), or the
+     * sign-in page found one at load (a password-only one is enough while the
+     * second factor is off).
+     */
+    resume?: boolean;
 };
 
 // Carried between the password step and the code step. Another tab can clear
@@ -52,12 +56,18 @@ export const authProvider: AuthProvider = {
     // Three steps, as in Corhexia Med: the password; then the authenticator's
     // code (MFA_REQUIRED), or its setup when the account has none yet
     // (MFA_SETUP_REQUIRED). The database refuses everything but a password-and-code
-    // (aal2) session, partner users included (migration 20261126120000).
-    async login({ email = '', password = '', totpCode, enrolled }: LoginParams) {
-        if (enrolled) {
+    // (aal2) session, partner users included (migration 20261126120000), unless
+    // its switch says otherwise: during the testing period the password is the
+    // only step (private.auth_settings.second_factor_required, 20261128210000).
+    async login({ email = '', password = '', totpCode, resume }: LoginParams) {
+        if (resume) {
+            const access = await loadAccess(true);
+            if (access.memberships.length === 0) {
+                await signOutHere();
+                throw new Error('app.auth.no_membership');
+            }
             const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-            if (data?.currentLevel !== 'aal2') throw new Error('MFA_SETUP_REQUIRED');
-            await loadAccess(true);
+            if (data?.currentLevel !== 'aal2' && secondFactorRequired(access)) throw new Error('MFA_SETUP_REQUIRED');
             markActivity();
             return;
         }
@@ -72,6 +82,12 @@ export const authProvider: AuthProvider = {
             if (access.memberships.length === 0) {
                 await signOutHere();
                 throw new Error('app.auth.no_membership');
+            }
+            // The testing period: the password is enough, with or without an authenticator.
+            if (!secondFactorRequired(access)) {
+                pendingFactorId = null;
+                markActivity();
+                return;
             }
 
             pendingFactorId = verifiedTotp(data.user);
@@ -118,17 +134,19 @@ export const authProvider: AuthProvider = {
         await signOutHere();
     },
 
-    // A password alone, or a session past its length, is not signed in: back to
-    // the sign-in page (the database would refuse every request anyway).
+    // A session past its length is not signed in, nor a password alone while the
+    // code is required: back to the sign-in page (the database would refuse every
+    // request anyway).
     async checkAuth() {
         // Opened from a "forgot password" e-mail: let it reach the reset page first,
         // or react-admin would sign that session out (src/auth/mailLink.ts).
         await waitForMailLink();
         const { data } = await supabase.auth.getSession();
         if (!data.session) return Promise.reject({ message: false });
-        if (decodeClaims(data.session.access_token)?.aal !== 'aal2') return Promise.reject({ message: false });
 
+        // my_access answers a password-only session too: it says whether that is enough.
         const access = await loadAccess();
+        if (secondFactorRequired(access) && decodeClaims(data.session.access_token)?.aal !== 'aal2') return Promise.reject({ message: false });
         const endsAt = sessionEndsAt(access);
         if (endsAt !== null && Date.now() >= endsAt) {
             noteSignOut('expired', (access.session?.max_hours ?? 12) * 60);
@@ -137,12 +155,16 @@ export const authProvider: AuthProvider = {
     },
 
     // 401 means the session is gone, and MFA_REQUIRED that the database no longer
-    // accepts it (ended, too old, or password only). A 403 is a refused action
-    // (RLS): the user stays signed in and sees the error.
+    // accepts it (ended, too old, or password only while the code is required).
+    // A 403 is a refused action (RLS): the user stays signed in and sees the error.
     async checkError(error) {
         const asked = error?.body?.message ?? error?.message;
         if (error?.status === 401 || asked === 'MFA_REQUIRED') {
-            if (asked === 'MFA_REQUIRED') noteSignOut('code_required');
+            if (asked === 'MFA_REQUIRED') {
+                // While no code is asked (the answer cached at sign-in), the session simply ended.
+                const access = await loadAccess().catch(() => null);
+                noteSignOut(secondFactorRequired(access) ? 'code_required' : 'ended');
+            }
             clearAccess();
             return Promise.reject();
         }
@@ -162,7 +184,12 @@ export const authProvider: AuthProvider = {
         };
     },
 
+    // Signed out: no permissions, at once. A refusal would be retried three times
+    // by react-admin (after 1, 2 then 4 s), keeping its "Chargement" page on screen
+    // for 7 s before the sign-in page. Sign-out clears this answer, sign-in asks again.
     async getPermissions() {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) return [];
         const access = await loadAccess();
         return currentMembership(access)?.permissions ?? [];
     },

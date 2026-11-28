@@ -1,15 +1,16 @@
 import { useMemo, type ReactNode } from 'react';
 import { MenuItem, TextField } from '@mui/material';
 import { useGetList, useListContext, useLocaleState, useTranslate, type RaRecord } from 'react-admin';
-import { FilterBar, MultiPicker, ToggleChips } from '../common/FilterBar';
-import { PROJECT_STATUS_COLORS, PROJECT_STATUSES } from '../domain';
+import { ChipDivider, FilterBar, MultiPicker, ToggleChips } from '../common/FilterBar';
+import { PROJECT_KINDS, PROJECT_KIND_LOOK, PROJECT_STATUS_COLORS, PROJECT_STATUSES } from '../domain';
 import { usePartnerTypes } from '../partnerTypes/partnerTypes';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 
-// The projects list's filters: words, status, who takes part, and the year a
-// project runs in. Partners and producers (through their farms) are matched
-// through the projects' own lists (see LINKED_FILTERS in the data provider).
+// The projects list's filters: words, kind (with partners or a démarche
+// volontaire), status, who takes part, and the year a project runs in.
+// Partners and producers (through their farms) are matched through the
+// projects' own lists (see LINKED_FILTERS in the data provider).
 
 type PartnerOption = PartnerLike & { partner_types: string[]; city: string | null };
 type ProducerOption = RaRecord & { organization_id: string; display_name: string; avatar_path: string | null; city: string | null };
@@ -47,22 +48,17 @@ const projectYears = (projects: ProjectDates[], picked: string | undefined) => {
 /** Partners and producers who take part in a project, and the years the projects cover. */
 const useFilterChoices = (yearPicked: string | undefined) => {
     const [locale] = useLocaleState();
-    const { data: partnerLinks = [] } = useGetList<RaRecord & { partner: PartnerOption | null; project: ProjectDates | null }>(
-        'project_partners',
-        ALL_LINKS,
-    );
+    const { data: partnerLinks = [] } = useGetList<RaRecord & { partner: PartnerOption | null }>('project_partners', ALL_LINKS);
     const { data: producerLinks = [] } = useGetList<RaRecord & { producer: ProducerOption | null }>('project_farms', ALL_LINKS);
+    // The years from the projects themselves: a démarche volontaire has no partner's link.
+    const { data: projects = [] } = useGetList<RaRecord & ProjectDates>('projects', ALL_LINKS);
     return useMemo(
         () => ({
             partners: unique(partnerLinks.map((link) => link.partner), (partner) => partner.name, locale),
             producers: unique(producerLinks.map((link) => link.producer), (producer) => producer.display_name, locale),
-            // Every project has a partner: their links reach every project.
-            years: projectYears(
-                partnerLinks.map((link) => link.project).filter((project): project is ProjectDates => Boolean(project)),
-                yearPicked,
-            ),
+            years: projectYears(projects, yearPicked),
         }),
-        [partnerLinks, producerLinks, locale, yearPicked],
+        [partnerLinks, producerLinks, projects, locale, yearPicked],
     );
 };
 
@@ -117,12 +113,22 @@ export const ProjectFilterBar = ({ action }: { action?: ReactNode }) => {
                 </>
             }
             toggles={
-                <ToggleChips
-                    column="status"
-                    values={PROJECT_STATUSES}
-                    label={(status) => translate(`app.project_status.${status}`)}
-                    color={(status) => PROJECT_STATUS_COLORS[status]}
-                />
+                <>
+                    <ToggleChips
+                        column="kind"
+                        values={PROJECT_KINDS}
+                        label={(kind) => `${PROJECT_KIND_LOOK[kind].emoji} ${translate(`app.project_kind.${kind}`)}`}
+                        color={(kind) => PROJECT_KIND_LOOK[kind].color}
+                        dot={false}
+                    />
+                    <ChipDivider />
+                    <ToggleChips
+                        column="status"
+                        values={PROJECT_STATUSES}
+                        label={(status) => translate(`app.project_status.${status}`)}
+                        color={(status) => PROJECT_STATUS_COLORS[status]}
+                    />
+                </>
             }
         />
     );
