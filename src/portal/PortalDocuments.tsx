@@ -83,7 +83,8 @@ const DocumentsPage = ({ data }: { data: PortalData }) => {
                                     size="small"
                                     value={projectId}
                                     onChange={(event) => setProjectId(event.target.value)}
-                                    sx={{ minWidth: 220, mt: 0, mb: 0 }}
+                                    // Not the theme's full width, or it squeezes the search box beside it.
+                                    sx={{ width: { xs: '100%', sm: 280 }, flexShrink: 0, mt: 0, mb: 0 }}
                                     slotProps={{ select: { displayEmpty: true } }}
                                 >
                                     <MenuItem value="">{translate('app.portal.all_projects')}</MenuItem>

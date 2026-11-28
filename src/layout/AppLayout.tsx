@@ -17,6 +17,7 @@ import {
 } from 'react-admin';
 import { ForcedPasswordChange } from '../account/ChangePassword';
 import { SessionGuard } from '../auth/SessionGuard';
+import { ConfirmProvider } from '../common/confirm';
 import { COMPACT_SEL } from '../compact/compactSx';
 import { MobileLayoutBanner } from '../compact/MobileLayoutBanner';
 import { useCompact } from '../compact/useCompact';
@@ -160,7 +161,8 @@ export const AppLayout = ({ children }: LayoutProps) => {
         );
     }
     return (
-        <>
+        // The app's yes/no questions (src/common/confirm.tsx), above any page or dialog.
+        <ConfirmProvider>
             {/* Idle and 12-hour sign-outs, sessions ended elsewhere (src/auth/SessionGuard.tsx). */}
             <SessionGuard />
             <Layout appBar={ResponsiveAppBar} menu={SideMenu} sidebar={ResponsiveSidebar} sx={layoutSx}>
@@ -170,6 +172,6 @@ export const AppLayout = ({ children }: LayoutProps) => {
             </Layout>
             {compact && <CompactChrome />}
             <MobileLayoutBanner />
-        </>
+        </ConfirmProvider>
     );
 };

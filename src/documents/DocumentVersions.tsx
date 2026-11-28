@@ -32,6 +32,7 @@ import {
     useTranslate,
     type RaRecord,
 } from 'react-admin';
+import { useConfirm } from '../common/confirm';
 import { SectionCard } from '../common/SectionCard';
 import { ImageNormalizeError } from '../lib/images';
 import { formatBytes, formatDateTime } from '../lib/format';
@@ -219,6 +220,7 @@ export const NewVersionButton = ({ document }: { document: DocumentRecord }) => 
 /** Every version of a document, newest first; old ones can be opened or deleted. */
 export const DocumentVersionsCard = ({ document }: { document: DocumentRecord }) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [locale] = useLocaleState();
@@ -244,7 +246,7 @@ export const DocumentVersionsCard = ({ document }: { document: DocumentRecord })
         openFile(version.file_path, version.file_name, download).catch(() => notify('app.documents.open_failed', { type: 'error' }));
 
     const remove = async (version: Version) => {
-        if (!window.confirm(translate('app.versions.confirm_delete', { version: version.version_number }))) return;
+        if (!(await confirm(translate('app.versions.confirm_delete', { version: version.version_number }), { confirm: 'ra.action.delete', danger: true }))) return;
         setDeleting(version.id);
         try {
             await deleteVersion(version.id);

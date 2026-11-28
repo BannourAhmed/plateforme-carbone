@@ -21,6 +21,7 @@ import {
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { addDays, startOfDay } from 'date-fns';
 import { useDataProvider, useGetIdentity, useGetList, useNotify, useTranslate, type RaRecord } from 'react-admin';
+import { useConfirm } from '../common/confirm';
 import { EVENT_STATUSES, type EventStatus, type EventType } from '../domain';
 import { useEventTypes } from './useEventTypes';
 import { colorFor, initials } from '../lib/people';
@@ -76,6 +77,7 @@ export const EventDialog = ({
     onSaved,
 }: Props) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const dataProvider = useDataProvider();
     const { identity } = useGetIdentity();
@@ -195,7 +197,7 @@ export const EventDialog = ({
     };
 
     const handleDelete = async () => {
-        if (!event || !window.confirm(translate('app.calendar.confirm_delete'))) return;
+        if (!event || !(await confirm(translate('app.calendar.confirm_delete'), { confirm: 'ra.action.delete', danger: true }))) return;
         setSaving(true);
         try {
             await dataProvider.delete('calendar_events', { id: event.id, previousData: event });

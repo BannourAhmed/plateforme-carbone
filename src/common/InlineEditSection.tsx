@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Box, Button, CircularProgress, IconButton, Stack, Tooltip, alpha } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CheckIcon from '@mui/icons-material/Check';
@@ -16,6 +16,7 @@ import {
     useUpdate,
     type RaRecord,
 } from 'react-admin';
+import { useConfirm } from './confirm';
 import { SectionCard } from './SectionCard';
 
 // Section-level editing in place (ported from the clinic app's patient
@@ -23,14 +24,18 @@ import { SectionCard } from './SectionCard';
 // spot. The form holds the whole record; the data provider sends only the
 // fields that changed, so the history records exactly what was edited.
 
+/** Keeps the section told whether the form holds unsaved changes (the X and Escape sit outside the form). */
+const TrackDirty = ({ dirty }: { dirty: MutableRefObject<boolean> }) => {
+    const { isDirty } = useFormState();
+    useEffect(() => {
+        dirty.current = isDirty;
+    }, [dirty, isDirty]);
+    return null;
+};
+
 const SectionActions = ({ onCancel, saving }: { onCancel: () => void; saving: boolean }) => {
     const translate = useTranslate();
     const { isDirty } = useFormState();
-
-    const cancel = () => {
-        if (isDirty && !window.confirm(translate('app.inline.discard'))) return;
-        onCancel();
-    };
 
     return (
         <Box
@@ -49,7 +54,7 @@ const SectionActions = ({ onCancel, saving }: { onCancel: () => void; saving: bo
                 bgcolor: 'background.paper',
             }}
         >
-            <Button onClick={cancel} color="inherit" disabled={saving} startIcon={<CloseIcon />}>
+            <Button onClick={onCancel} color="inherit" disabled={saving} startIcon={<CloseIcon />}>
                 {translate('ra.action.cancel')}
             </Button>
             <Button
@@ -123,6 +128,15 @@ export const InlineEditSection = ({ title, icon, view, form, validate, resource:
     const [update, { isPending }] = useUpdate();
     const [editing, setEditing] = useState(false);
     const { canAccess } = useCanAccess({ resource: resource ?? '', action: 'edit', record });
+    const confirm = useConfirm();
+    const dirty = useRef(false);
+
+    // "Annuler", the X and Escape: unsaved changes are only dropped once the person says so.
+    const stopEditing = async () => {
+        if (dirty.current && !(await confirm(translate('app.inline.discard'), { confirm: 'app.inline.discard_yes', cancel: 'app.inline.keep_editing' }))) return;
+        dirty.current = false;
+        setEditing(false);
+    };
 
     if (!record || !resource) return null;
     const editable = !disabled && canAccess;
@@ -136,6 +150,7 @@ export const InlineEditSection = ({ title, icon, view, form, validate, resource:
                     mutationMode: 'pessimistic',
                     onSuccess: () => {
                         notify('app.inline.saved', { type: 'success' });
+                        dirty.current = false;
                         setEditing(false);
                         refresh(); // the history blocks show the change
                         resolve();
@@ -181,7 +196,7 @@ export const InlineEditSection = ({ title, icon, view, form, validate, resource:
             highlighted
             action={
                 <Tooltip title={translate('ra.action.cancel')}>
-                    <IconButton size="small" onClick={() => setEditing(false)} aria-label={translate('ra.action.cancel')}>
+                    <IconButton size="small" onClick={stopEditing} aria-label={translate('ra.action.cancel')}>
                         <CloseIcon fontSize="small" />
                     </IconButton>
                 </Tooltip>
@@ -191,13 +206,14 @@ export const InlineEditSection = ({ title, icon, view, form, validate, resource:
                 onKeyDown={(event) => {
                     if (event.key === 'Escape') {
                         event.stopPropagation();
-                        setEditing(false);
+                        void stopEditing();
                     }
                 }}
             >
                 <Form record={record} onSubmit={handleSubmit} validate={validate} resource={resource}>
+                    <TrackDirty dirty={dirty} />
                     <Stack sx={{ pt: 0.5 }}>{form}</Stack>
-                    <SectionActions onCancel={() => setEditing(false)} saving={isPending} />
+                    <SectionActions onCancel={stopEditing} saving={isPending} />
                 </Form>
             </Box>
         </SectionCard>

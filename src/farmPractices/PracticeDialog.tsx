@@ -41,6 +41,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { useConfirm } from '../common/confirm';
 import { PhoneList, PhoneRow } from '../common/DataTable';
 import { TriStateDot } from '../common/fields';
 import { Info, InfoGrid } from '../common/SectionCard';
@@ -197,6 +198,7 @@ const YearFigures = ({ practice }: { practice: FarmPractice }) => {
  */
 const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: boolean }) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const phone = useCompact();
     const notify = useNotify();
     const refresh = useRefresh();
@@ -271,8 +273,8 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
             />
         );
 
-    const deleteYear = (row: PracticeYear) => {
-        if (!window.confirm(translate('app.farm_practices.confirm_delete_year', { year: row.year }))) return;
+    const deleteYear = async (row: PracticeYear) => {
+        if (!(await confirm(translate('app.farm_practices.confirm_delete_year', { year: row.year }), { confirm: 'ra.action.delete', danger: true }))) return;
         remove(
             'farm_practice_years',
             { id: row.id, previousData: row },
@@ -588,6 +590,7 @@ const TabLabel = ({ label, count }: { label: string; count?: number }) => (
 
 const PracticeContent = ({ practice, onClose, phone }: { practice: FarmPractice; onClose: () => void; phone: boolean }) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [tab, setTab] = useState<TabKey>('years');
@@ -627,15 +630,9 @@ const PracticeContent = ({ practice, onClose, phone }: { practice: FarmPractice;
             },
         );
     };
-    const removePractice = () => {
-        if (
-            !window.confirm(
-                translate('app.farm_practices.confirm_delete', {
-                    code: practice.practice?.code ?? '',
-                }),
-            )
-        )
-            return;
+    const removePractice = async () => {
+        const question = translate('app.farm_practices.confirm_delete', { code: practice.practice?.code ?? '' });
+        if (!(await confirm(question, { confirm: 'app.farm_practices.remove', danger: true }))) return;
         remove(
             'farm_practices',
             { id: practice.id, previousData: practice },

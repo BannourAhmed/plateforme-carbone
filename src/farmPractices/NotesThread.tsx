@@ -16,6 +16,7 @@ import {
     useUpdate,
     type RaRecord,
 } from 'react-admin';
+import { useConfirm } from '../common/confirm';
 import { colorFor, initials } from '../lib/people';
 import { formatDateTime, timeAgo } from '../lib/format';
 import { tokens } from '../theme';
@@ -31,6 +32,7 @@ type Note = RaRecord & {
 
 const NoteItem = ({ note, canChange, onChanged }: { note: Note; canChange: boolean; onChanged: () => void }) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const [locale] = useLocaleState();
     const [editing, setEditing] = useState(false);
@@ -70,8 +72,9 @@ const NoteItem = ({ note, canChange, onChanged }: { note: Note; canChange: boole
                             <IconButton
                                 size="small"
                                 aria-label={translate('ra.action.delete')}
-                                onClick={() => {
-                                    if (!window.confirm(translate('app.farm_practices.confirm_delete_note'))) return;
+                                onClick={async () => {
+                                    const question = translate('app.farm_practices.confirm_delete_note');
+                                    if (!(await confirm(question, { confirm: 'ra.action.delete', danger: true }))) return;
                                     remove('farm_practice_notes', { id: note.id, previousData: note }, { mutationMode: 'pessimistic', onSuccess: onChanged, onError: failed });
                                 }}
                             >

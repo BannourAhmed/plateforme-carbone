@@ -1,5 +1,5 @@
 import { Box, Button, Card, CardActionArea, Chip, Stack, Typography } from '@mui/material';
-import { CreateButton, List, useCanAccess, useListContext, useTranslate } from 'react-admin';
+import { CreateButton, List, Pagination, useCanAccess, useListContext, useTranslate } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
 import { filtersActive, NoMatch } from '../common/FilterBar';
 import { PartnersIcon } from '../icons';
@@ -90,7 +90,17 @@ const PartnerCards = () => {
 };
 
 export const PartnerList = () => (
-    <List title="app.partners.list_title" sort={{ field: 'name', order: 'ASC' }} perPage={48} exporter={false} empty={false} actions={false} component="div">
+    <List
+        title="app.partners.list_title"
+        sort={{ field: 'name', order: 'ASC' }}
+        perPage={48}
+        // react-admin's default choices (5, 10, 25, 50) don't hold 48: its box showed empty.
+        pagination={<Pagination rowsPerPageOptions={[24, 48, 96]} />}
+        exporter={false}
+        empty={false}
+        actions={false}
+        component="div"
+    >
         <PartnerFilterBar action={<CreateButton variant="contained" label="app.partners.add" />} />
         <PartnerCards />
     </List>

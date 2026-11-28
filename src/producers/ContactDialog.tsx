@@ -19,6 +19,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { AddAnotherSwitch, SavedChips, useAddAnother } from '../common/AddAnother';
+import { useConfirm } from '../common/confirm';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid } from '../common/SectionCard';
 import { CONTACT_ROLES, choices, type ContactRole } from '../domain';
@@ -110,6 +111,7 @@ type Props = {
 /** Adds or edits one contact person of a producer. */
 export const ContactDialog = ({ producerId, row, others, locale, onClose }: Props) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [create] = useCreate();
@@ -146,8 +148,8 @@ export const ContactDialog = ({ producerId, row, others, locale, onClose }: Prop
             else create('producer_contacts', { data: { ...values, producer_id: producerId } }, done);
         });
 
-    const handleDelete = () => {
-        if (!row || !window.confirm(translate('app.contacts.confirm_delete', { name: row.full_name }))) return;
+    const handleDelete = async () => {
+        if (!row || !(await confirm(translate('app.contacts.confirm_delete', { name: row.full_name }), { confirm: 'ra.action.delete', danger: true }))) return;
         remove(
             'producer_contacts',
             { id: row.id, previousData: row },

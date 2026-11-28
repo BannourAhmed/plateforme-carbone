@@ -33,6 +33,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { useConfirm } from '../common/confirm';
 import { SectionCard } from '../common/SectionCard';
 import { StatusDot } from '../common/fields';
 import { TRANSFER_REASON_EMOJI, TRANSFER_REASONS, type ProducerStatus, type TransferReason } from '../domain';
@@ -349,6 +350,7 @@ const ProducerName = ({ producer, name }: { producer: ProducerLike | null; name:
 /** The farm's handovers, the latest first; the latest can be corrected or undone. */
 const HandoverList = ({ handovers, editable }: { handovers: Handover[]; editable: boolean }) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [locale] = useLocaleState();
@@ -357,7 +359,8 @@ const HandoverList = ({ handovers, editable }: { handovers: Handover[]; editable
     const latest = handovers[0];
 
     const undo = async (handover: Handover) => {
-        if (!window.confirm(translate('app.farm.undo_confirm', { date: formatCalendarDate(handover.transferred_on, locale), name: handover.from_name }))) return;
+        const question = translate('app.farm.undo_confirm', { date: formatCalendarDate(handover.transferred_on, locale), name: handover.from_name });
+        if (!(await confirm(question, { confirm: 'app.farm.undo', cancel: 'app.farm.keep_handover' }))) return;
         setUndoing(true);
         try {
             await callRpc('undo_farm_transfer', { p_transfer_id: handover.id });
@@ -413,7 +416,12 @@ const HandoverList = ({ handovers, editable }: { handovers: Handover[]; editable
                                 {handover.id === latest?.id && (
                                     <Tooltip title={translate('app.farm.undo')}>
                                         <span>
-                                            <IconButton size="small" onClick={() => undo(handover)} disabled={undoing || !handover.from_producer_id}>
+                                            <IconButton
+                                                size="small"
+                                                aria-label={translate('app.farm.undo')}
+                                                onClick={() => undo(handover)}
+                                                disabled={undoing || !handover.from_producer_id}
+                                            >
                                                 <UndoIcon fontSize="small" />
                                             </IconButton>
                                         </span>

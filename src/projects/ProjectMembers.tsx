@@ -38,6 +38,7 @@ import {
 import { Link } from 'react-router-dom';
 import { Col, Faint, HeadLabel, PhoneGroup, PhoneList, PhoneRow, TableFrame } from '../common/DataTable';
 import { useCompact } from '../compact/useCompact';
+import { useConfirm } from '../common/confirm';
 import { SectionCard } from '../common/SectionCard';
 import { PRODUCTION_EMOJI, TRANSFER_REASON_EMOJI } from '../domain';
 import { usePartnerTypes } from '../partnerTypes/partnerTypes';
@@ -169,6 +170,7 @@ const PartnerCell = ({ row }: { row: PartnerRow }) => {
 export const ProjectPartnersPanel = () => {
     const project = useRecordContext<ProjectRecord>();
     const translate = useTranslate();
+    const confirm = useConfirm();
     const refresh = useRefresh();
     const failed = useFailed();
     const [adding, setAdding] = useState(false);
@@ -212,8 +214,9 @@ export const ProjectPartnersPanel = () => {
                     <IconButton
                         size="small"
                         aria-label={`${translate('app.projects.remove')} · ${name}`}
-                        onClick={() => {
-                            if (!window.confirm(translate('app.projects.confirm_remove_partner', { name }))) return;
+                        onClick={async () => {
+                            const question = translate('app.projects.confirm_remove_partner', { name });
+                            if (!(await confirm(question, { confirm: 'app.projects.remove', danger: true }))) return;
                             remove('project_partners', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
                         }}
                         sx={{ color: 'text.secondary' }}
@@ -425,6 +428,7 @@ const FarmCell = ({ row }: { row: FarmEnrollment }) => {
 export const ProjectFarmsPanel = () => {
     const project = useRecordContext<ProjectRecord>();
     const translate = useTranslate();
+    const confirm = useConfirm();
     const refresh = useRefresh();
     const failed = useFailed();
     const [locale] = useLocaleState();
@@ -448,8 +452,9 @@ export const ProjectFarmsPanel = () => {
             <IconButton
                 size="small"
                 aria-label={`${translate('app.projects.remove')} · ${row.farm?.name ?? ''}`}
-                onClick={() => {
-                    if (!window.confirm(translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' }))) return;
+                onClick={async () => {
+                    const question = translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' });
+                    if (!(await confirm(question, { confirm: 'app.projects.remove', danger: true }))) return;
                     remove('project_farms', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: changed, onError: failed });
                 }}
                 sx={{ color: 'text.secondary' }}

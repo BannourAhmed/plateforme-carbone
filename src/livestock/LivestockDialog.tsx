@@ -37,6 +37,7 @@ import {
     useUpdate,
     type RaRecord,
 } from 'react-admin';
+import { useConfirm } from '../common/confirm';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
@@ -155,6 +156,7 @@ const fail = (notify: ReturnType<typeof useNotify>) => (error: unknown) =>
 /** Edits one category of animals for one year. */
 const LivestockEditDialog = ({ row, onClose }: { row: LivestockRow; onClose: () => void }) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [update] = useUpdate();
@@ -181,8 +183,8 @@ const LivestockEditDialog = ({ row, onClose }: { row: LivestockRow; onClose: () 
             ),
         );
 
-    const handleDelete = () => {
-        if (!window.confirm(translate('app.livestock.confirm_delete'))) return;
+    const handleDelete = async () => {
+        if (!(await confirm(translate('app.livestock.confirm_delete'), { confirm: 'ra.action.delete', danger: true }))) return;
         remove(
             'livestock_inventories',
             { id: row.id, previousData: row },

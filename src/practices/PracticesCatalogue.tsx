@@ -41,6 +41,7 @@ import {
     useTranslate,
     useUpdate,
 } from 'react-admin';
+import { useConfirm } from '../common/confirm';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid, SectionCard } from '../common/SectionCard';
 import { PRACTICE_PALETTE, PRACTICE_SCOPE_EMOJI, PRACTICE_SCOPES } from '../domain';
@@ -233,6 +234,7 @@ const PracticeDialog = ({ practice, nextOrder, onClose }: { practice: Practice |
 /** The organization's catalogue of reduction practices (settings). */
 export const PracticesCatalogue = () => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const { identity } = useGetIdentity();
     const { practices, isPending, refetch } = usePracticeCatalogue();
@@ -251,13 +253,13 @@ export const PracticesCatalogue = () => {
             { mutationMode: 'pessimistic', onSuccess: () => refetch(), onError: failed },
         );
 
-    const deletePractice = (practice: Practice) => {
-        if (!window.confirm(translate('app.practices.confirm_delete', { code: practice.code }))) return;
+    const deletePractice = async (practice: Practice) => {
+        if (!(await confirm(translate('app.practices.confirm_delete', { code: practice.code }), { confirm: 'ra.action.delete', danger: true }))) return;
         remove('practices', { id: practice.id, previousData: practice }, { mutationMode: 'pessimistic', onSuccess: () => { refetch(); refetchUsage(); }, onError: failed });
     };
 
     const restore = async () => {
-        if (!identity?.organizationId || !window.confirm(translate('app.practices.restore_confirm'))) return;
+        if (!identity?.organizationId || !(await confirm(translate('app.practices.restore_confirm'), { confirm: 'app.practices.restore' }))) return;
         try {
             const added = await callRpc<number>('restore_default_practices', { p_organization_id: identity.organizationId });
             notify(added > 0 ? 'app.practices.restored' : 'app.practices.nothing_to_restore', {

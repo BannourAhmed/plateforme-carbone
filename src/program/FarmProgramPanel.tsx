@@ -46,6 +46,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { useConfirm } from '../common/confirm';
 import { PhoneList, PhoneRow } from '../common/DataTable';
 import { DecimalInput } from '../common/DecimalInput';
 import { useCompact } from '../compact/useCompact';
@@ -262,6 +263,7 @@ const Question = ({
 const ApproachCard = () => {
     const farm = useRecordContext<Farm>();
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [update] = useUpdate();
@@ -279,9 +281,9 @@ const ApproachCard = () => {
     );
     if (!farm) return null;
 
-    const save = (source: 'decarbonization_plan' | 'reduction_practices', value: TriState) => {
+    const save = async (source: 'decarbonization_plan' | 'reduction_practices', value: TriState) => {
         if (source === 'reduction_practices' && value === 'no' && practices.length > 0) {
-            if (!window.confirm(translate('app.program.confirm_no_practices', { smart_count: practices.length }))) return;
+            if (!(await confirm(translate('app.program.confirm_no_practices', { smart_count: practices.length }), { confirm: 'app.common.continue' }))) return;
         }
         update(
             'farms',
@@ -443,7 +445,7 @@ const AssessmentDialog = ({
         new Promise<void>((resolve) => {
             const done = {
                 onSuccess: () => {
-                    notify('ra.notification.updated', { type: 'success', messageArgs: { smart_count: 1 } });
+                    notify(row ? 'ra.notification.updated' : 'ra.notification.created', { type: 'success', messageArgs: { smart_count: 1 } });
                     onClose();
                     resolve();
                 },
@@ -500,6 +502,7 @@ type Row = { key: string; kind: AssessmentKind; year: number; assessment: Assess
 const AssessmentsCard = () => {
     const farm = useRecordContext<Farm>();
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [locale] = useLocaleState();
@@ -590,8 +593,9 @@ const AssessmentsCard = () => {
                     <IconButton
                         size="small"
                         aria-label={translate('ra.action.delete')}
-                        onClick={() => {
-                            if (!window.confirm(translate('app.program.confirm_delete_assessment', { year: assessment.year }))) return;
+                        onClick={async () => {
+                            const question = translate('app.program.confirm_delete_assessment', { year: assessment.year });
+                            if (!(await confirm(question, { confirm: 'ra.action.delete', danger: true }))) return;
                             remove(
                                 'farm_carbon_assessments',
                                 { id: assessment.id, previousData: assessment },

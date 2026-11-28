@@ -11,7 +11,7 @@ import { PhotosIcon } from '../icons';
 
 const Gallery = () => {
     const translate = useTranslate();
-    const { data = [], isPending } = useListContext<DocumentRecord>();
+    const { data = [], isPending, filterValues } = useListContext<DocumentRecord>();
     const [open, setOpen] = useState<number | null>(null);
     const producerIds = useMemo(() => [...new Set(data.map((photo) => photo.producer_id))], [data]);
     const farmIds = useMemo(() => [...new Set(data.map((photo) => photo.farm_id).filter((id): id is string => Boolean(id)))], [data]);
@@ -33,7 +33,7 @@ const Gallery = () => {
                     📷
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    {translate('app.photos.none_found')}
+                    {translate(Object.keys(filterValues ?? {}).length > 0 ? 'app.photos.none_found' : 'app.photos.empty')}
                 </Typography>
             </Box>
         );
@@ -70,6 +70,8 @@ export const PhotosPage = () => {
             actions={false}
             component="div"
             pagination={false}
+            // No photo at all: the gallery says so itself (react-admin's page would say "document").
+            empty={false}
             title="app.menu.photos"
         >
             <SectionCard title="app.photos.gallery" icon={<PhotosIcon />} subtitle={translate('app.photos.gallery_hint')}>

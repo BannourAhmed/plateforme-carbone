@@ -43,6 +43,7 @@ import {
 } from 'react-admin';
 import type { ReactNode } from 'react';
 import { useCompact } from '../compact/useCompact';
+import { useConfirm } from '../common/confirm';
 import { SectionCard } from '../common/SectionCard';
 import { PRACTICE_PALETTE } from '../domain';
 import { isHexColor } from '../lib/color';
@@ -272,6 +273,7 @@ const RowAction = ({
 /** One of the organization's lists (settings). */
 export const OrgListEditor = ({ list, icon }: { list: OrgListKey; icon: ReactNode }) => {
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const dataProvider = useDataProvider();
     const compact = useCompact();
@@ -299,8 +301,8 @@ export const OrgListEditor = ({ list, icon }: { list: OrgListKey; icon: ReactNod
 
     const toggleActive = (type: OrgOptionRecord) => run(() => dataProvider.update(list, { id: type.id, data: { active: !type.active }, previousData: type }));
 
-    const remove = (type: OrgOptionRecord) => {
-        if (!window.confirm(translate(`${texts}.confirm_delete`, { name: view(type.code).name }))) return;
+    const remove = async (type: OrgOptionRecord) => {
+        if (!(await confirm(translate(`${texts}.confirm_delete`, { name: view(type.code).name }), { confirm: 'ra.action.delete', danger: true }))) return;
         void run(() => dataProvider.delete(list, { id: type.id, previousData: type }));
     };
 
@@ -318,7 +320,7 @@ export const OrgListEditor = ({ list, icon }: { list: OrgListKey; icon: ReactNod
     };
 
     const restore = async () => {
-        if (!identity?.organizationId || !window.confirm(translate('app.org_lists.restore_confirm'))) return;
+        if (!identity?.organizationId || !(await confirm(translate('app.org_lists.restore_confirm'), { confirm: 'app.org_lists.restore' }))) return;
         await run(async () => {
             const [rpc, args] = config.restore(String(identity.organizationId));
             const added = await callRpc<number>(rpc, args);

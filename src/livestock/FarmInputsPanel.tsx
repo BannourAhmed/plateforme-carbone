@@ -38,6 +38,7 @@ import {
     type RaRecord,
 } from 'react-admin';
 import { AddAnotherSwitch, SavedChips, useAddAnother } from '../common/AddAnother';
+import { useConfirm } from '../common/confirm';
 import { PhoneList, PhoneRow } from '../common/DataTable';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid, SectionCard } from '../common/SectionCard';
@@ -169,6 +170,7 @@ const InputsDialog = ({
 export const FarmInputsPanel = () => {
     const farm = useRecordContext();
     const translate = useTranslate();
+    const confirm = useConfirm();
     const notify = useNotify();
     const refresh = useRefresh();
     const [locale] = useLocaleState();
@@ -184,8 +186,8 @@ export const FarmInputsPanel = () => {
     const phone = useCompact();
     if (!farm) return null;
 
-    const handleDelete = (row: InputsRow) => {
-        if (!window.confirm(translate('app.inputs.confirm_delete', { year: row.year }))) return;
+    const handleDelete = async (row: InputsRow) => {
+        if (!(await confirm(translate('app.inputs.confirm_delete', { year: row.year }), { confirm: 'ra.action.delete', danger: true }))) return;
         remove('farm_inputs', { id: row.id, previousData: row }, { mutationMode: 'pessimistic', onSuccess: () => refresh(), onError: () => notify('app.errors.not_allowed', { type: 'error' }) });
     };
 

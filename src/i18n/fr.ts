@@ -223,6 +223,7 @@ export const appFr = {
             handover_saved: 'Transfert corrigé',
             undo: 'Annuler ce transfert',
             undo_confirm: 'Annuler le transfert du %{date} ? La ferme et ses données reviennent à %{name}.',
+            keep_handover: 'Garder le transfert',
             undone: 'Transfert annulé : la ferme revient à %{name}',
             undo_latest_only: 'Seul le dernier transfert de la ferme peut être annulé.',
             undo_no_producer: 'Le producteur qui a cédé la ferme n’existe plus : transférez-la plutôt de nouveau.',
@@ -562,7 +563,7 @@ export const appFr = {
             none: 'Aucun conseiller assigné.',
             add: 'Assigner un conseiller',
             assign: 'Assigner',
-            no_advisors: 'Aucun membre n’a le rôle Conseiller. Ajoutez-en un dans Équipe.',
+            no_advisors: 'Aucun utilisateur n’a le rôle Conseiller. Ajoutez-en un dans Utilisateurs.',
         },
         members: {
             menu: 'Utilisateurs',
@@ -774,10 +775,12 @@ export const appFr = {
             edit: 'Modifier',
             saved: 'Modifications enregistrées',
             discard: 'Abandonner les modifications non enregistrées ?',
+            discard_yes: 'Abandonner',
+            keep_editing: 'Continuer à modifier',
             empty: 'Non renseigné',
             add: 'Ajouter',
         },
-        common: { yes: 'Oui', no: 'Non', none: 'Aucun', all: 'Tous' },
+        common: { yes: 'Oui', no: 'Non', none: 'Aucun', all: 'Tous', continue: 'Continuer' },
         partner_type: {
             funder: 'Bailleur de fonds',
             auditor: 'Audit et vérification',
@@ -1866,6 +1869,8 @@ export const appFr = {
         },
         producers: {
             name: 'Producteur |||| Producteurs',
+            // In react-admin's "nothing yet" page: « Pas encore de producteur. »
+            forcedCaseName: 'producteur',
             fields: {
                 kind: 'Type',
                 status: 'Statut',
@@ -1895,6 +1900,8 @@ export const appFr = {
         },
         farms: {
             name: 'Ferme |||| Fermes',
+            forcedCaseName: 'ferme',
+            invite: 'Voulez-vous en créer une ?',
             fields: {
                 producer_id: 'Producteur',
                 name: 'Nom de la ferme',
@@ -1985,6 +1992,7 @@ export const appFr = {
         },
         documents: {
             name: 'Document |||| Documents',
+            forcedCaseName: 'document',
             fields: {
                 title: 'Titre',
                 description: 'Description',
@@ -2166,4 +2174,9 @@ export const appFr = {
 
 export type AppMessages = typeof appFr;
 
-export const fr: TranslationMessages = { ...frenchMessages, ...appFr };
+export const fr: TranslationMessages = {
+    ...frenchMessages,
+    // react-admin's "page not found" adds its own full stop after this sentence.
+    ra: { ...frenchMessages.ra, message: { ...frenchMessages.ra.message, not_found: 'L’adresse saisie est incorrecte, ou le lien suivi ne mène nulle part' } },
+    ...appFr,
+};

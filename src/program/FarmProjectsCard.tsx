@@ -33,6 +33,7 @@ import {
 import { Link } from 'react-router-dom';
 import { Col, Faint, HeadLabel, PhoneList, PhoneRow, TableFrame } from '../common/DataTable';
 import { useCompact } from '../compact/useCompact';
+import { useConfirm } from '../common/confirm';
 import { SectionCard } from '../common/SectionCard';
 import { ProjectsIcon } from '../icons';
 import { formatCalendarDate } from '../lib/format';
@@ -118,6 +119,7 @@ const EnrollFarmDialog = ({ farmId, enrolled, onClose }: { farmId: RaRecord['id'
 export const FarmProjectsCard = () => {
     const farm = useRecordContext();
     const translate = useTranslate();
+    const confirm = useConfirm();
     const refresh = useRefresh();
     const notify = useNotify();
     const [locale] = useLocaleState();
@@ -137,8 +139,9 @@ export const FarmProjectsCard = () => {
             <IconButton
                 size="small"
                 aria-label={`${translate('app.projects.remove')} · ${label}`}
-                onClick={() => {
-                    if (!window.confirm(translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' }))) return;
+                onClick={async () => {
+                    const question = translate('app.projects.confirm_remove_farm', { name: row.farm?.name ?? '' });
+                    if (!(await confirm(question, { confirm: 'app.projects.remove', danger: true }))) return;
                     remove(
                         'project_farms',
                         { id: row.id, previousData: row },

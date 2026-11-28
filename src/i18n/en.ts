@@ -222,6 +222,7 @@ const appEn: AppMessages = {
             handover_saved: 'Handover corrected',
             undo: 'Undo this handover',
             undo_confirm: 'Undo the handover of %{date}? The farm and its data go back to %{name}.',
+            keep_handover: 'Keep the handover',
             undone: 'Handover undone: the farm is back with %{name}',
             undo_latest_only: 'Only the farm’s latest handover can be undone.',
             undo_no_producer: 'The producer who handed the farm over no longer exists: transfer it again instead.',
@@ -561,7 +562,7 @@ const appEn: AppMessages = {
             none: 'No advisor assigned.',
             add: 'Assign an advisor',
             assign: 'Assign',
-            no_advisors: 'No member has the Advisor role. Add one under Team.',
+            no_advisors: 'No user has the Advisor role. Add one under Users.',
         },
         members: {
             menu: 'Users',
@@ -773,10 +774,12 @@ const appEn: AppMessages = {
             edit: 'Edit',
             saved: 'Changes saved',
             discard: 'Discard unsaved changes?',
+            discard_yes: 'Discard',
+            keep_editing: 'Keep editing',
             empty: 'Not filled in yet',
             add: 'Add',
         },
-        common: { yes: 'Yes', no: 'No', none: 'None', all: 'All' },
+        common: { yes: 'Yes', no: 'No', none: 'None', all: 'All', continue: 'Continue' },
         partner_type: {
             funder: 'Funder',
             auditor: 'Audit and verification',
@@ -1863,6 +1866,8 @@ const appEn: AppMessages = {
         },
         producers: {
             name: 'Producer |||| Producers',
+            // In react-admin's "nothing yet" page: "No producers yet."
+            forcedCaseName: 'producers',
             fields: {
                 kind: 'Type',
                 status: 'Status',
@@ -1892,6 +1897,8 @@ const appEn: AppMessages = {
         },
         farms: {
             name: 'Farm |||| Farms',
+            forcedCaseName: 'farms',
+            invite: 'Do you want to add one?',
             fields: {
                 producer_id: 'Producer',
                 name: 'Farm name',
@@ -1982,6 +1989,7 @@ const appEn: AppMessages = {
         },
         documents: {
             name: 'Document |||| Documents',
+            forcedCaseName: 'documents',
             fields: {
                 title: 'Title',
                 description: 'Description',
@@ -2161,4 +2169,9 @@ const appEn: AppMessages = {
     },
 };
 
-export const en: TranslationMessages = { ...englishMessages, ...appEn };
+export const en: TranslationMessages = {
+    ...englishMessages,
+    // react-admin's "page not found" adds its own full stop after this sentence.
+    ra: { ...englishMessages.ra, message: { ...englishMessages.ra.message, not_found: 'Either you typed a wrong address, or you followed a broken link' } },
+    ...appEn,
+};
