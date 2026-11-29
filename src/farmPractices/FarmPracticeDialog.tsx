@@ -10,6 +10,7 @@ import {
     required,
     useCreate,
     useGetList,
+    useGetOne,
     useLocaleState,
     useNotify,
     useRecordContext,
@@ -26,7 +27,18 @@ import { COST_LEVELS, PRACTICE_SCOPE_EMOJI, PRACTICE_STATUSES, TRI_STATES, choic
 import { formatNumber, formatPercent } from '../lib/format';
 import { PracticeChip, type Practice } from '../practices/PracticeChip';
 import { usePracticeCatalogue } from '../practices/usePracticeCatalogue';
-import { projectDefaults, useFarmProjects, yearOf, type FarmEnrollment } from '../program/useFarmProjects';
+import {
+    ASSESSMENT_INTENSITY,
+    INTENSITY_DIGITS,
+    PRACTICE_INTENSITY,
+    intensityAtEqualProduction,
+    intensityKinds,
+    intensityUnit,
+    intensityValue,
+    type IntensityKind,
+} from '../program/intensity';
+import { projectDefaults, useFarmProjects, type FarmEnrollment } from '../program/useFarmProjects';
+import { defaultDuration } from '../projects/period';
 import type { FarmPractice } from './incentives';
 
 /** A practice of the catalogue in the select: its code on its colour, and its name. */
@@ -47,7 +59,8 @@ const SaveButton = () => {
 
 /**
  * Fills what can be deduced while the form is typed: the duration runs to
- * the end of the project, unless the user typed one.
+ * the end of the project (from its first counted year at the earliest),
+ * unless the user typed one.
  */
 const SmartDefaults = ({ enrollments }: { enrollments: FarmEnrollment[] }) => {
     const { setValue } = useFormContext();
@@ -55,8 +68,8 @@ const SmartDefaults = ({ enrollments }: { enrollments: FarmEnrollment[] }) => {
     const [projectId, plannedYear] = useWatch({ name: ['project_id', 'planned_year'] });
     useEffect(() => {
         if (dirtyFields.duration_years || !plannedYear) return;
-        const end = yearOf(enrollments.find((row) => row.project_id === projectId)?.project?.end_date);
-        if (end && end >= plannedYear) setValue('duration_years', end - plannedYear + 1, { shouldDirty: false });
+        const duration = defaultDuration(enrollments.find((row) => row.project_id === projectId)?.project, Number(plannedYear));
+        if (duration) setValue('duration_years', duration, { shouldDirty: false });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [projectId, plannedYear]);
     return null;
@@ -115,6 +128,121 @@ const EstimateFigures = ({ reference }: { reference: number | null }) => {
     );
 };
 
+/** The farm's latest reference assessment: what the estimates are measured against. */
+type Reference = RaRecord & {
+    year: number;
+    total_t_co2e: number | string | null;
+    intensity_kg_per_kg_milk: number | string | null;
+    intensity_kg_per_kg_meat?: number | string | null;
+};
+
+/**
+ * Under one intensity field, while it is typed: the reference assessment's
+ * intensity and what it becomes, and the value the yearly reduction in t CO₂e
+ * gives at equal production, to take with one click.
+ */
+const IntensityFeedback = ({ kind, reference }: { kind: IntensityKind; reference: Reference | null }) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const { setValue } = useFormContext();
+    const [typed, yearly] = useWatch({ name: [PRACTICE_INTENSITY[kind], 'estimated_reduction_t'] });
+    const before = intensityValue(reference?.[ASSESSMENT_INTENSITY[kind]]);
+    if (!reference || before === null) {
+        return (
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
+                {translate('app.farm_practices.intensity_no_reference', { kind: translate(`app.farm_practices.intensity_kind.${kind}`) })}
+            </Typography>
+        );
+    }
+    const unit = translate(intensityUnit(kind));
+    const number = (value: number) => formatNumber(value, locale, INTENSITY_DIGITS);
+    const cut = intensityValue(typed);
+    const total = intensityValue(reference.total_t_co2e);
+    const suggestion = intensityAtEqualProduction(before, total, intensityValue(yearly));
+    return (
+        <Box sx={{ mb: 1 }}>
+            {cut !== null && cut <= before && (
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {translate('app.farm_practices.intensity_change', {
+                        before: number(before),
+                        after: number(before - cut),
+                        unit,
+                        share: formatPercent(cut / before, locale, 1),
+                        year: reference.year,
+                    })}
+                </Typography>
+            )}
+            {suggestion !== null && suggestion !== cut && (
+                <Typography variant="caption" color="text.secondary" component="div">
+                    {translate('app.farm_practices.intensity_suggestion', {
+                        value: number(suggestion),
+                        unit,
+                        intensity: number(before),
+                        t: formatNumber(Number(yearly), locale, 2),
+                        reference: formatNumber(total ?? 0, locale, 0),
+                    })}
+                    <Button
+                        size="small"
+                        onClick={() => setValue(PRACTICE_INTENSITY[kind], suggestion, { shouldDirty: true, shouldValidate: true })}
+                        sx={{ ml: 0.5, py: 0, minWidth: 0, verticalAlign: 'baseline' }}
+                    >
+                        {translate('app.farm_practices.intensity_use')}
+                    </Button>
+                </Typography>
+            )}
+        </Box>
+    );
+};
+
+/**
+ * "Intensité des émissions", under the yearly reduction: how much the
+ * practice should lower the farm's emissions per kg of corrected milk (dairy
+ * farm) and per kg of meat (beef farm), as its productions call for.
+ */
+const IntensityInputs = ({ kinds, reference }: { kinds: IntensityKind[]; reference: Reference | null }) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    if (kinds.length === 0) {
+        return (
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+                {translate('app.farm_practices.intensity_not_followed')}
+            </Typography>
+        );
+    }
+    // A reduction cannot take the intensity below zero.
+    const notAboveReference = (kind: IntensityKind) => (value: unknown) => {
+        const before = intensityValue(reference?.[ASSESSMENT_INTENSITY[kind]]);
+        const cut = intensityValue(value as number | null);
+        return before !== null && cut !== null && cut > before
+            ? { message: 'app.farm_practices.intensity_over_reference', args: { value: formatNumber(before, locale, INTENSITY_DIGITS) } }
+            : undefined;
+    };
+    return (
+        <Box sx={{ mt: 1 }}>
+            <Typography variant="subtitle2" component="h4" sx={{ fontWeight: 700 }}>
+                {translate('app.farm_practices.intensity')}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>
+                {translate('app.farm_practices.intensity_intro')}
+            </Typography>
+            <FormGrid>
+                {kinds.map((kind) => (
+                    <Box key={kind} sx={{ minWidth: 0 }}>
+                        <DecimalInput
+                            source={PRACTICE_INTENSITY[kind]}
+                            unit={translate(intensityUnit(kind))}
+                            validate={[minValue(0), notAboveReference(kind)]}
+                            helperText={`app.farm_practices.intensity_${kind}_hint`}
+                            sx={{ width: '100%', m: 0, mb: 0.5 }}
+                        />
+                        <IntensityFeedback kind={kind} reference={reference} />
+                    </Box>
+                ))}
+            </FormGrid>
+        </Box>
+    );
+};
+
 /**
  * Plans a practice on a farm, or edits it: the columns of the program's
  * "Pratiques de réduction" sheet, with what can be deduced filled in. The
@@ -138,12 +266,17 @@ export const FarmPracticeDialog = ({
     const [update] = useUpdate();
     const { practices } = usePracticeCatalogue();
     const { enrollments } = useFarmProjects(farm.id);
-    const { data: references = [] } = useGetList<RaRecord & { total_t_co2e: number | null; year: number }>('farm_carbon_assessments', {
+    const { data: references = [] } = useGetList<Reference>('farm_carbon_assessments', {
         filter: { farm_id: farm.id, kind: 'reference' },
         pagination: { page: 1, perPage: 1 },
         sort: { field: 'year', order: 'DESC' },
     });
-    const reference = references[0]?.total_t_co2e != null ? Number(references[0].total_t_co2e) : null;
+    const referenceAssessment = references[0] ?? null;
+    const reference = intensityValue(referenceAssessment?.total_t_co2e);
+    // Which intensities the farm's productions call for (milk, meat), with any already filled in.
+    const { data: farmRecord } = useGetOne<RaRecord & { production_types: string[] | null }>('farms', { id: farm.id });
+    const productionTypes = farmRecord ? farmRecord.production_types : practice?.farm?.production_types;
+    const kinds = productionTypes !== undefined ? intensityKinds(productionTypes, [practice], PRACTICE_INTENSITY) : null;
 
     // Archived practices are not offered, except the one already chosen.
     const practiceChoices = practices.filter((entry) => entry.active || entry.id === practice?.practice_id);
@@ -227,6 +360,7 @@ export const FarmPracticeDialog = ({
                         />
                     </FormGrid>
                     <EstimateFigures reference={reference} />
+                    {kinds && <IntensityInputs kinds={kinds} reference={referenceAssessment} />}
 
                     <Section title="app.program.approach" />
                     <FormGrid columns={2}>

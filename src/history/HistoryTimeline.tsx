@@ -20,12 +20,17 @@ const TABLES = [
 /** Enrollments recorded before projects enrolled farms (public.project_producers) read as farm enrollments. */
 const WITH_OLDER: Record<string, string[]> = { project_farms: ['project_farms', 'project_producers'] };
 
-/** Names for the practice, project, farm, partner and document ids the history rows hold. */
+/** Names for the practice, project, farm, partner, external party and document ids the history rows hold. */
 const useHistoryLookups = (rows: AuditRow[]): HistoryLookups => {
     const { practices } = usePracticeCatalogue();
     const clientTypes = useOrgList('client_types');
     const categories = useOrgList('document_categories');
     const { data: partners = [] } = useGetList<RaRecord & { name: string }>('partners', {
+        pagination: { page: 1, perPage: 500 },
+        sort: { field: 'name', order: 'ASC' },
+    });
+    // External parties: a document can be filed under one (documents.external_party_id).
+    const { data: externalParties = [] } = useGetList<RaRecord & { name: string }>('external_parties', {
         pagination: { page: 1, perPage: 500 },
         sort: { field: 'name', order: 'ASC' },
     });
@@ -49,10 +54,11 @@ const useHistoryLookups = (rows: AuditRow[]): HistoryLookups => {
             projects: new Map(projects.map((project) => [String(project.id), { name: project.name, code: project.code }])),
             farms: new Map(farms.map((farm) => [String(farm.id), farm.name])),
             partners: new Map(partners.map((partner) => [String(partner.id), partner.name])),
+            externalParties: new Map(externalParties.map((party) => [String(party.id), party.name])),
             documents: new Map(documents.map((document) => [String(document.id), document.title])),
             options: { client_type: clientTypes.label, document_category: categories.label },
         }),
-        [practices, projects, farms, partners, documents, clientTypes, categories],
+        [practices, projects, farms, partners, externalParties, documents, clientTypes, categories],
     );
 };
 const ACTIONS = ['insert', 'update', 'delete'] as const;

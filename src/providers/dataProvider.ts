@@ -15,6 +15,7 @@ const SEARCH_COLUMNS: Record<string, string[]> = {
     farms: ['name', 'city'],
     documents: ['title', 'description', 'file_name'],
     partners: ['name', 'legal_name', 'reference', 'city', 'email', 'contact_name'],
+    external_parties: ['name', 'legal_name', 'reference', 'city', 'email', 'contact_name'],
     projects: ['name', 'code', 'description'],
 };
 
@@ -28,21 +29,26 @@ const SELECTS: Record<string, string> = {
         '*, partners:project_partners(id, partner_id, partner:partners(id, name, logo_path, organization_id)), ' +
         'farms:project_farms(id, status, farm_id, producer_id, farm:farms(id, name), producer:producers(id, display_name, avatar_path, organization_id))',
     partners: '*, projects:project_partners(project_id)',
+    // An external party and the projects that name it as their verifier (projects.verifier_id).
+    external_parties: '*, verified:projects!projects_verifier_id_fkey(id)',
     project_partners:
         '*, partner:partners(id, name, logo_path, organization_id, partner_types, city, status), ' +
         'project:projects(id, name, code, status, start_date, end_date)',
     // An enrolled farm, its handovers (who ran it during the project), its producer and its project.
+    // The project comes whole (as for a practice below): its dates and its first counted year
+    // (incentives_start_year, 20261129001000) tell the years that count, and `*` reads that
+    // column where the database has it without failing where it has not yet.
     project_farms:
         '*, farm:farms(id, name, city, region, production_types, transfers:farm_transfers(id, seq, transferred_on, from_name, to_name, reason)), ' +
         'producer:producers(id, display_name, avatar_path, organization_id, city, region, status), ' +
-        'project:projects(id, name, code, status, start_date, end_date, reference_year, adoption_incentive, performance_incentive)',
+        'project:projects(*)',
     // A handover, with both producers when the reader may see them (the names of the time otherwise).
     farm_transfers:
         '*, from_producer:producers!farm_transfers_from_producer_id_fkey(id, display_name, avatar_path, organization_id), ' +
         'to_producer:producers!farm_transfers_to_producer_id_fkey(id, display_name, avatar_path, organization_id), farm:farms(id, name)',
     farm_practices:
-        '*, practice:practices(id, code, name, color, description, active, scope), project:projects(id, name, code, start_date, end_date), ' +
-        'farm:farms(id, name), years:farm_practice_years(*)',
+        '*, practice:practices(id, code, name, color, description, active, scope), project:projects(*), ' +
+        'farm:farms(id, name, production_types), years:farm_practice_years(*)',
     farm_practice_notes: '*, author:profiles(full_name, email)',
     // Which partners see each document (public.document_shares), for the "shared" mark of the lists.
     documents: '*, shares:document_shares(partner_id)',
@@ -56,10 +62,18 @@ const SELECTS: Record<string, string> = {
 // parse one chosen at runtime; the rows are untyped here either way.
 const selectFor = (resource: string) => (SELECTS[resource] ?? '*') as '*';
 
+/** Whether the database has projects.incentives_start_year (20261129001000): a project's first counted year. Asked once. */
+let incentivesStartColumn: Promise<boolean> | undefined;
+export const hasIncentivesStartYear = () =>
+    (incentivesStartColumn ??= (async () => {
+        const { error } = await supabase.from('projects').select('incentives_start_year').limit(1);
+        return error?.code !== '42703';
+    })());
+
 /** Embedded objects are read-only: never sent back on save. */
 const EMBEDDED_FIELDS = [
     'profile', 'members', 'producer', 'farm', 'farms', 'partners', 'producers', 'projects', 'partner', 'project', 'practice', 'years', 'author',
-    'from_producer', 'to_producer', 'shares', 'document',
+    'from_producer', 'to_producer', 'shares', 'document', 'verified',
 ];
 
 export const DOCUMENTS_BUCKET = 'private';
@@ -121,6 +135,8 @@ const SERVER_FIELDS = [
 ];
 /** Set once, when the row is created: its organization and its parents. */
 const FIXED_FIELDS = ['organization_id', 'producer_id', 'farm_id'];
+/** What a document is about can change after it is added (its links); its organization cannot. */
+const fixedFields = (resource: string) => (resource === 'documents' ? ['organization_id'] : FIXED_FIELDS);
 
 /** Postgres and PostgREST codes → i18n keys the notification can translate. */
 const ERROR_MESSAGES: Record<string, string> = {
@@ -159,13 +175,19 @@ const MESSAGE_KEYS: [RegExp, string][] = [
     [/option in use/, 'app.org_lists.in_use'],
     [/system option/, 'app.org_lists.system_hint'],
     [/_org_name_key/, 'app.org_lists.duplicate'],
-    [/unknown partner type|unknown (client_types|event_types|document_categories) code/, 'app.org_lists.unknown'],
+    [/unknown partner type|unknown (client_types|event_types|document_categories|external_party_types) code/, 'app.org_lists.unknown'],
     [/not offered by the organization/, 'app.farm_practices.not_offered'],
     [/farm_practices_farm_id_practice_id_project_id_key/, 'app.farm_practices.already_planned'],
     [/farm_practices_project_id_farm_id_fkey/, 'app.farm_practices.not_enrolled'],
     [/farm_carbon_assessments_farm_id_kind_year_key/, 'app.program.duplicate_assessment'],
     [/takes part in no project of the document/, 'app.sharing.not_eligible'],
     [/document_shares_document_id_partner_id_key/, 'app.sharing.already_shared'],
+    // A project's first counted year stays within its dates (20261129001000).
+    [/projects_incentives_start_year_check/, 'app.projects.incentives_start_outside'],
+    // External parties and a project's third-party verifier (20261128235000).
+    [/projects_verifier_id_fkey/, 'app.external_parties.in_projects'],
+    [/project's verifier must be an external party/, 'app.external_parties.not_a_verifier'],
+    [/still verifies projects/, 'app.external_parties.still_verifies'],
 ];
 
 /** Turns a Supabase error into an HttpError whose message is an i18n key when one fits. */
@@ -312,15 +334,16 @@ const producerFiles = async (producerIds: unknown[]) => {
     return [...filesOf(versions ?? []), ...(producers ?? []).map((row) => row.avatar_path as string | null)];
 };
 
-const partnerFiles = async (partnerIds: unknown[]) => {
-    const { data } = await supabase.from('partners').select('logo_path').in('id', partnerIds);
+/** The logos of partners or of external parties: both keep theirs in `logo_path`. */
+const logoFiles = async (table: 'partners' | 'external_parties', ids: unknown[]) => {
+    const { data } = await supabase.from(table).select('logo_path').in('id', ids);
     return (data ?? []).map((row) => row.logo_path as string | null);
 };
 
 const filesToRemove = (resource: string, ids: unknown[]) => {
     if (resource === 'producers') return producerFiles(ids);
     if (resource === 'documents') return documentFiles(ids);
-    if (resource === 'partners') return partnerFiles(ids);
+    if (resource === 'partners' || resource === 'external_parties') return logoFiles(resource, ids);
     return Promise.resolve([]);
 };
 
@@ -330,7 +353,8 @@ export const dataProvider: DataProvider = {
     async getList(resource, params) {
         const { page, perPage } = params.pagination ?? { page: 1, perPage: 25 };
         const { field, order } = params.sort ?? { field: 'id', order: 'ASC' };
-        const { data, error, count, status } = await listQuery(resource, await withContactMatches(resource, params.filter))
+        const filter = await withContactMatches(resource, params.filter);
+        const { data, error, count, status } = await listQuery(resource, filter)
             .order(field, { ascending: order === 'ASC' })
             .range((page - 1) * perPage, page * perPage - 1);
         if (error) raise(error, status);
@@ -378,7 +402,7 @@ export const dataProvider: DataProvider = {
     async update(resource, params) {
         if (resource === 'projects') return { data: await updateProject(params.id, params.data, params.previousData ?? {}) };
         const changes = changedFields(
-            toColumns(params.data, [...SERVER_FIELDS, ...FIXED_FIELDS]),
+            toColumns(params.data, [...SERVER_FIELDS, ...fixedFields(resource)]),
             params.previousData ?? {},
         );
         if (Object.keys(changes).length === 0) return { data: params.previousData };
@@ -396,7 +420,7 @@ export const dataProvider: DataProvider = {
     async updateMany(resource, params) {
         const { data, error, status } = await supabase
             .from(resource)
-            .update(toColumns(params.data, [...SERVER_FIELDS, ...FIXED_FIELDS]))
+            .update(toColumns(params.data, [...SERVER_FIELDS, ...fixedFields(resource)]))
             .in('id', params.ids)
             .select('id');
         if (error) raise(error, status);
@@ -446,6 +470,12 @@ const createProject = async (values: Row) => {
         p_farms: farms.map(({ farm_id, enrolled_on }) => ({ farm_id, enrolled_on: enrolled_on || null })),
     });
     if (error) raise(error, status);
+    // create_project lists the columns it fills: the first counted year is set right after.
+    const firstYear = project.incentives_start_year;
+    if (firstYear !== undefined && firstYear !== null && firstYear !== '' && (await hasIncentivesStartYear())) {
+        const set = await supabase.from('projects').update({ incentives_start_year: firstYear }).eq('id', id);
+        if (set.error) raise(set.error, set.status);
+    }
     const created = await supabase.from('projects').select(selectFor('projects')).eq('id', id).single();
     if (created.error) raise(created.error, created.status);
     return created.data;

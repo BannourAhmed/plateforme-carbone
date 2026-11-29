@@ -196,6 +196,16 @@ export const PartnersIcon = (props: NavIconProps) => (
     </NavIcon>
 );
 
+/** An office building, its windows and its door: an outside organization that is not a partner. */
+export const ExternalPartiesIcon = (props: NavIconProps) => (
+    <NavIcon tone="partners" {...props}>
+        <rect className="f" x="5" y="3.4" width="14" height="17.4" rx="1.9" />
+        <path className="hs" d="M8.7 7.7h2.1M13.2 7.7h2.1M8.7 11.5h2.1M13.2 11.5h2.1" />
+        <rect className="pf" x="10.1" y="15.2" width="3.8" height="5.6" rx=".7" />
+        <path className="s" d="M3.2 20.8h17.6" />
+    </NavIcon>
+);
+
 /** A flag on its pole: a project and its goal. */
 export const ProjectsIcon = (props: NavIconProps) => (
     <NavIcon tone="projects" {...props}>

@@ -8,6 +8,7 @@ import { asNumber, estimatedTotal, farmIncentives, observedTotal, type FarmPract
 import { PracticeStatusChip } from '../farmPractices/parts';
 import { formatMoney, formatNumber } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
+import { ASSESSMENT_INTENSITY, INTENSITY_DIGITS, PRACTICE_INTENSITY, intensityKindsOf, intensityValue, type IntensityKind } from '../program/intensity';
 import { tint, tokens } from '../theme';
 import { eligibilityOf, isFieldPractice, practiceYear, type Farm, type Tracking } from './data';
 
@@ -165,6 +166,8 @@ export const SheetView = ({
     const text = (value: string | number | null | undefined): Cell => ({ text: value === null || value === undefined ? '' : String(value) });
     const col = (key: string) => translate(`app.tracking.col.${key}`);
     const yearLabel = (key: string, year: number) => translate('app.tracking.col.year_suffix', { label: col(key), year });
+    // The workbook's "kg CO2eq/kg lait", and "kg CO2eq/kg viande" when beef farms are followed.
+    const intensityKey = (kind: IntensityKind) => (kind === 'milk' ? 'intensity' : 'intensity_meat');
 
     if (tab === 'dashboard') {
         const years = tracking.dashboardYears;
@@ -177,6 +180,10 @@ export const SheetView = ({
         };
         const reference = (farm: Farm) => assessmentsOf(farm).reference;
         const followUp = (farm: Farm, year: number) => assessmentsOf(farm).years.get(year);
+        const kinds = intensityKindsOf(
+            tracking.farms,
+            tracking.farms.flatMap((farm) => [reference(farm), ...assessmentsOf(farm).years.values()]),
+        );
         const columns: Column<Farm>[] = [
             { key: 'farm', label: col('farm'), group: g.farm, minWidth: 180, render: (farm) => ({ node: <Box component="span" sx={{ fontWeight: 800 }}>{farm.name}</Box> }) },
             { key: 'producer', label: col('producer'), group: g.farm, minWidth: 150, render: (farm) => text(producerName(farm.producer_id)) },
@@ -195,7 +202,14 @@ export const SheetView = ({
             { key: 'ref_year', label: col('reference_year'), group: g.reference, render: (farm) => text(reference(farm)?.year) },
             { key: 'ref_collection', label: col('collection_year'), group: g.reference, render: (farm) => text(reference(farm)?.collection_year) },
             { key: 'ref_t', label: col('t'), group: g.reference, render: (farm) => num(reference(farm)?.total_t_co2e, 0) },
-            { key: 'ref_intensity', label: col('intensity'), group: g.reference, render: (farm) => num(reference(farm)?.intensity_kg_per_kg_milk, 2) },
+            ...kinds.map(
+                (kind): Column<Farm> => ({
+                    key: `ref_${intensityKey(kind)}`,
+                    label: col(intensityKey(kind)),
+                    group: g.reference,
+                    render: (farm) => num(reference(farm)?.[ASSESSMENT_INTENSITY[kind]], 2),
+                }),
+            ),
             { key: 'ref_report', label: col('report'), group: g.reference, render: (farm) => tri(reference(farm)?.report_status) },
             { key: 'plan', label: col('plan'), group: g.approach, render: (farm) => tri(farm.decarbonization_plan) },
             { key: 'practices', label: col('practices'), group: g.approach, render: (farm) => tri(farm.reduction_practices) },
@@ -207,7 +221,14 @@ export const SheetView = ({
                     render: (farm) => text(followUp(farm, year)?.collection_year),
                 },
                 { key: `y${year}_t`, label: yearLabel('t', year), group: g.project, render: (farm) => num(followUp(farm, year)?.total_t_co2e, 0) },
-                { key: `y${year}_intensity`, label: yearLabel('intensity', year), group: g.project, render: (farm) => num(followUp(farm, year)?.intensity_kg_per_kg_milk, 2) },
+                ...kinds.map(
+                    (kind): Column<Farm> => ({
+                        key: `y${year}_${intensityKey(kind)}`,
+                        label: yearLabel(intensityKey(kind), year),
+                        group: g.project,
+                        render: (farm) => num(followUp(farm, year)?.[ASSESSMENT_INTENSITY[kind]], 2),
+                    }),
+                ),
                 { key: `y${year}_report`, label: yearLabel('report', year), group: g.project, render: (farm) => tri(followUp(farm, year)?.report_status) },
             ]),
             { key: 'comments', label: col('comments'), group: col('comments'), minWidth: 240, render: (farm) => text(farm.notes) },
@@ -239,6 +260,12 @@ export const SheetView = ({
         totals: translate('app.tracking.group_totals'),
     };
     const forPractice = (render: (practice: FarmPractice) => Cell) => (row: PracticeRow): Cell => (row.kind === 'practice' ? render(row.practice) : {});
+    // Beside t CO2 eq and %: the estimated reduction of the intensity, per kg of milk and of meat.
+    const practiceKinds = intensityKindsOf(
+        tracking.groups.map((group) => group.farm),
+        tracking.groups.flatMap((group) => group.practices),
+        PRACTICE_INTENSITY,
+    );
     const columns: Column<PracticeRow>[] = [
         {
             key: 'farm',
@@ -299,6 +326,20 @@ export const SheetView = ({
                     ? num(row.practices.reduce((sum, practice) => sum + asNumber(practice.estimated_reduction_pct), 0), 1)
                     : num(row.practice.estimated_reduction_pct, 1),
         },
+        ...practiceKinds.map(
+            (kind): Column<PracticeRow> => ({
+                key: `estimated_${intensityKey(kind)}`,
+                label: col(intensityKey(kind)),
+                group: p.estimated,
+                // The farm's total adds the practices' reductions up, once one of them has one.
+                render: (row) =>
+                    row.kind === 'total'
+                        ? row.practices.some((practice) => intensityValue(practice[PRACTICE_INTENSITY[kind]]) !== null)
+                            ? num(row.practices.reduce((sum, practice) => sum + asNumber(practice[PRACTICE_INTENSITY[kind]]), 0), INTENSITY_DIGITS)
+                            : {}
+                        : num(row.practice[PRACTICE_INTENSITY[kind]], INTENSITY_DIGITS),
+            }),
+        ),
         { key: 'follow_up', label: col('follow_up'), group: p.support, render: forPractice((practice) => tri(practice.follow_up)) },
         { key: 'cost', label: col('cost'), group: p.support, render: forPractice((practice) => text(practice.cost_level ? translate(`app.cost_level.${practice.cost_level}`) : '')) },
         { key: 'subsidy', label: col('subsidy'), group: p.support, render: forPractice((practice) => tri(practice.subsidy)) },

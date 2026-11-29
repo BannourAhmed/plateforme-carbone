@@ -9,8 +9,10 @@ import { useSignedUrl } from '../documents/storage';
 import { ENROLLMENT_STATUS_COLORS } from '../domain';
 import { asNumber } from '../farmPractices/incentives';
 import { DocumentsIcon, EmissionsIcon, PracticesIcon, ProjectsIcon } from '../icons';
-import { formatCalendarDate, formatNumber, yearsBetween } from '../lib/format';
+import { formatCalendarDate, formatNumber } from '../lib/format';
+import { countedYears } from '../projects/period';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
+import { ASSESSMENT_INTENSITY, intensityKinds, intensityUnit, intensityValue } from '../program/intensity';
 import { ProjectStatusChip } from '../projects/ProjectCard';
 import { tint, tokens } from '../theme';
 import { EmptyNote, HeroFigure, NotInPortal, PortalGate, ProductionChips, placeOf, reductionsOf, useTonnes } from './parts';
@@ -121,6 +123,8 @@ const Assessments = ({ data, farm }: { data: PortalData; farm: PortalFarm }) => 
     const translate = useTranslate();
     const [locale] = useLocaleState();
     const rows = data.assessments.filter((row) => row.farm_id === String(farm.id)).sort((a, b) => b.year - a.year || a.kind.localeCompare(b.kind));
+    // Per kg of corrected milk for a dairy farm, per kg of meat for beef.
+    const kinds = intensityKinds(farm.production_types, rows);
     return (
         <SectionCard title="app.portal.assessments" icon={<EmissionsIcon />} subtitle={translate('app.portal.assessments_hint')}>
             {rows.length === 0 ? (
@@ -135,7 +139,11 @@ const Assessments = ({ data, farm }: { data: PortalData; farm: PortalFarm }) => 
                                 <TableCell>{translate('app.portal.practice.year')}</TableCell>
                                 <TableCell>{translate('app.portal.assessment_kind')}</TableCell>
                                 <TableCell align="right">t CO₂e</TableCell>
-                                <TableCell align="right">{translate('app.units.kg_per_kg_milk')}</TableCell>
+                                {kinds.map((kind) => (
+                                    <TableCell key={kind} align="right">
+                                        {translate(intensityUnit(kind))}
+                                    </TableCell>
+                                ))}
                                 <TableCell align="center">{translate('app.portal.report')}</TableCell>
                             </TableRow>
                         </TableHead>
@@ -145,9 +153,14 @@ const Assessments = ({ data, farm }: { data: PortalData; farm: PortalFarm }) => 
                                     <TableCell sx={{ fontWeight: 700 }}>{row.year}</TableCell>
                                     <TableCell>{translate(`app.assessment_kind.${row.kind}`)}</TableCell>
                                     <TableCell align="right">{row.total_t_co2e != null ? formatNumber(asNumber(row.total_t_co2e), locale, 1) : '—'}</TableCell>
-                                    <TableCell align="right">
-                                        {row.intensity_kg_per_kg_milk != null ? formatNumber(asNumber(row.intensity_kg_per_kg_milk), locale, 2) : '—'}
-                                    </TableCell>
+                                    {kinds.map((kind) => {
+                                        const value = intensityValue(row[ASSESSMENT_INTENSITY[kind]]);
+                                        return (
+                                            <TableCell key={kind} align="right">
+                                                {value !== null ? formatNumber(value, locale, 2) : '—'}
+                                            </TableCell>
+                                        );
+                                    })}
                                     <TableCell align="center">{row.report_status ? <StateGlyph value={row.report_status} /> : '—'}</TableCell>
                                 </TableRow>
                             ))}
@@ -166,7 +179,7 @@ const FarmPage = ({ data, farmId }: { data: PortalData; farmId: string }) => {
     const years = useMemo(() => {
         const all = new Set<number>();
         for (const project of data.projects) {
-            if ((project.farms ?? []).some((row) => row.farm_id === farmId)) for (const year of yearsBetween(project.start_date, project.end_date)) all.add(year);
+            if ((project.farms ?? []).some((row) => row.farm_id === farmId)) for (const year of countedYears(project)) all.add(year);
         }
         return [...all].sort((a, b) => a - b);
     }, [data.projects, farmId]);

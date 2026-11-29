@@ -39,7 +39,7 @@ export const PracticePicker = ({ farm, onClose }: { farm: RaRecord & { producer_
     const refresh = useRefresh();
     const dataProvider = useDataProvider();
     const { practices: catalogue } = usePracticeCatalogue();
-    const { enrollments } = useFarmProjects(farm.id);
+    const { enrollments, isPending: projectsPending } = useFarmProjects(farm.id);
     const { data: existing = [], isPending } = useGetList<FarmPractice>('farm_practices', {
         filter: { farm_id: farm.id },
         pagination: { page: 1, perPage: 500 },
@@ -54,9 +54,10 @@ export const PracticePicker = ({ farm, onClose }: { farm: RaRecord & { producer_
 
     const enrolled = enrollments.filter((row) => row.status === 'enrolled');
     const [projectId, setProjectId] = useState<string>('');
+    // Once the farm's projects are known: its current project, else none.
     useEffect(() => {
-        if (!projectId && !isPending) setProjectId(enrolled[0]?.project_id ?? NONE);
-    }, [projectId, isPending, enrolled]);
+        if (!projectId && !isPending && !projectsPending) setProjectId(enrolled[0]?.project_id ?? NONE);
+    }, [projectId, isPending, projectsPending, enrolled]);
     const project = enrollments.find((row) => row.project_id === projectId)?.project;
 
     const current = useMemo(

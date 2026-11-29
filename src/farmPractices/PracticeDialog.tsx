@@ -50,8 +50,10 @@ import { DocumentsPhoneList, DocumentsTable } from '../documents/DocumentsGrid';
 import { UploadDocumentsButton } from '../documents/UploadDocumentsButton';
 import type { PracticeStatus } from '../domain';
 import { ProjectsIcon } from '../icons';
-import { formatNumber, formatPercent, yearsBetween } from '../lib/format';
+import { formatNumber, formatPercent } from '../lib/format';
+import { countedYears } from '../projects/period';
 import { PracticeChip } from '../practices/PracticeChip';
+import { INTENSITY_DIGITS, PRACTICE_INTENSITY, intensityKinds, intensityUnit, intensityValue } from '../program/intensity';
 import { tokens } from '../theme';
 import { FarmPracticeDialog } from './FarmPracticeDialog';
 import { asNumber, estimatedTotal, followedYears, observedTotal, type FarmPractice, type PracticeYear } from './incentives';
@@ -215,10 +217,13 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
         pagination: { page: 1, perPage: 200 },
         sort: { field: 'document_date', order: 'ASC' },
     });
-    const projectYears = yearsBetween(practice.project?.start_date, practice.project?.end_date);
+    const projectYears = countedYears(practice.project);
     const recorded = new Map((practice.years ?? []).map((row) => [row.year, row]));
     // A proof filed under a year outside the project still gets its row, so it is never hidden.
     const allYears = [...new Set([...followedYears(practice, projectYears), ...recorded.keys(), ...proofs.map(proofYear)])].sort((a, b) => a - b);
+    // The third party's answers: information only, so set apart from the eligibility by a line.
+    const thirdParty = (row: PracticeYear | null) => row?.third_party_verified != null || row?.third_party_proof != null;
+    const thirdPartyStart = { borderLeft: `1px solid ${tokens.divider}` };
     const failed = (error: unknown) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
 
     // A proof saved for a year: that year's proof is received.
@@ -374,6 +379,16 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                                             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                                                 {field('adoption_eligible')} <TriStateDot value={row?.adoption_eligible} />
                                             </Box>
+                                            {thirdParty(row) && (
+                                                <>
+                                                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                        {field('third_party_verified')} <TriStateDot value={row?.third_party_verified} />
+                                                    </Box>
+                                                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                                        {field('third_party_proof')} <TriStateDot value={row?.third_party_proof} />
+                                                    </Box>
+                                                </>
+                                            )}
                                             {row?.notes && <Box sx={{ flexBasis: '100%', color: 'text.primary', whiteSpace: 'pre-wrap' }}>💬 {row.notes}</Box>}
                                         </>
                                     )
@@ -403,6 +418,12 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                                         <span>{translate('resources.farm_practice_years.fields.adoption_eligible')} ⓘ</span>
                                     </Tooltip>
                                 </TableCell>
+                                <TableCell sx={thirdPartyStart}>
+                                    <Tooltip title={translate('app.farm_practices.third_party_intro')}>
+                                        <span>{translate('resources.farm_practice_years.fields.third_party_verified')} ⓘ</span>
+                                    </Tooltip>
+                                </TableCell>
+                                <TableCell>{translate('resources.farm_practice_years.fields.third_party_proof')}</TableCell>
                                 {canEdit && <TableCell sx={{ width: '1%' }} />}
                             </TableRow>
                         </TableHead>
@@ -414,7 +435,7 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                                     return (
                                         <TableRow key={year} sx={{ bgcolor: tokens.surface }}>
                                             <TableCell sx={{ fontWeight: 800, color: 'text.secondary' }}>{year}</TableCell>
-                                            <TableCell colSpan={4} sx={{ color: 'text.secondary' }}>
+                                            <TableCell colSpan={6} sx={{ color: 'text.secondary' }}>
                                                 <Stack direction="row" alignItems="center" gap={1}>
                                                     <TriStateDot value="na" />
                                                     <span>{translate('app.farm_practices.not_in_place')}</span>
@@ -457,6 +478,12 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                                                     </Box>
                                                 </Tooltip>
                                             )}
+                                        </TableCell>
+                                        <TableCell sx={thirdPartyStart}>
+                                            <TriStateDot value={row?.third_party_verified} />
+                                        </TableCell>
+                                        <TableCell>
+                                            <TriStateDot value={row?.third_party_proof} />
                                         </TableCell>
                                         {canEdit && (
                                             <TableCell align="right" sx={{ whiteSpace: 'nowrap', width: '1%' }}>
@@ -534,6 +561,15 @@ const DetailsPanel = ({ practice }: { practice: FarmPractice }) => {
                 <Info label="app.farm_practices.estimated_total">
                     {practice.estimated_total_t != null ? `${formatNumber(estimatedTotal(practice), locale, 1)} t CO₂e` : null}
                 </Info>
+                {/* Emission intensity: per kg of corrected milk, of meat, as the farm's productions call for. */}
+                {intensityKinds(practice.farm?.production_types, [practice], PRACTICE_INTENSITY).map((kind) => {
+                    const cut = intensityValue(practice[PRACTICE_INTENSITY[kind]]);
+                    return (
+                        <Info key={kind} label={`resources.farm_practices.fields.${PRACTICE_INTENSITY[kind]}`}>
+                            {cut !== null ? `${formatNumber(cut, locale, INTENSITY_DIGITS)} ${translate(intensityUnit(kind))}` : null}
+                        </Info>
+                    );
+                })}
             </Group>
             {inFields && (
                 <Group title="app.farm_practices.group_fields">

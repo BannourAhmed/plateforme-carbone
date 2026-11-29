@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Autocomplete, Box, Checkbox, FormControlLabel, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { useWatch } from 'react-hook-form';
@@ -23,14 +23,28 @@ import { PROJECT_STATUSES, choices } from '../domain';
 import { usePartnerTypes } from '../partnerTypes/partnerTypes';
 import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
+import { hasIncentivesStartYear } from '../providers/dataProvider';
 import { tokens } from '../theme';
+import { VerifierInput } from '../externalParties/ProjectVerifier';
 import { RolePicker } from './PartnerRoles';
+import { countedYears, preparationYears } from './period';
 import type { ProjectRecord } from './ProjectCard';
 import { ProjectKindInput, kindOf } from './ProjectKind';
 
 // The end cannot come before the start (the database checks it too).
 const endAfterStart = (value: unknown, values: Record<string, unknown>) =>
     value && values.start_date && String(value) < String(values.start_date) ? 'app.calendar.invalid_range' : undefined;
+
+// The project's first counted year (incentives_start_year) stays within its dates (the database checks it too).
+const firstYearOf = (values: Record<string, unknown>) => (values.incentives_start_year ? Number(values.incentives_start_year) : null);
+const startKeepsFirstYear = (value: unknown, values: Record<string, unknown>) => {
+    const first = firstYearOf(values);
+    return value && first !== null && Number(String(value).slice(0, 4)) > first ? 'app.projects.incentives_start_outside' : undefined;
+};
+const endKeepsFirstYear = (value: unknown, values: Record<string, unknown>) => {
+    const first = firstYearOf(values);
+    return value && first !== null && Number(String(value).slice(0, 4)) < first ? 'app.projects.incentives_start_outside' : undefined;
+};
 
 /** The partners who leave a project that becomes a démarche volontaire. */
 const PartnersLeaving = ({ project }: { project: ProjectRecord }) => {
@@ -73,14 +87,75 @@ export const ProjectGeneralInputs = () => (
         </FormGrid>
         <FormGrid columns={3}>
             <SelectInput source="status" choices={choices(PROJECT_STATUSES, 'app.project_status')} validate={required()} />
-            <DateInput source="start_date" size="medium" />
-            <DateInput source="end_date" validate={endAfterStart} size="medium" />
+            <DateInput source="start_date" validate={startKeepsFirstYear} size="medium" />
+            <DateInput source="end_date" validate={[endAfterStart, endKeepsFirstYear]} size="medium" />
         </FormGrid>
         <FormGrid columns={3}>
             <YearInput source="reference_year" />
+            {/* Optional, for any kind of project: the outside body that verifies it. */}
+            <VerifierInput sx={{ gridColumn: { sm: 'span 2' } }} />
         </FormGrid>
     </>
 );
+
+const yearOfDate = (value: unknown) => (value ? Number(String(value).slice(0, 4)) : null);
+
+// The first counted year stays within the project's dates (the database checks it too).
+const withinProject = (value: unknown, values: Record<string, unknown>) => {
+    if (value === null || value === undefined || value === '') return undefined;
+    const [start, end] = [yearOfDate(values.start_date), yearOfDate(values.end_date)];
+    return (start !== null && Number(value) < start) || (end !== null && Number(value) > end) ? 'app.projects.incentives_start_outside' : undefined;
+};
+
+/** Whether the database knows a project's first counted year (20261129001000): its input shows only then. */
+const useHasIncentivesStartYear = () => {
+    const [known, setKnown] = useState(false);
+    useEffect(() => {
+        let mounted = true;
+        void hasIncentivesStartYear().then((has) => {
+            if (mounted) setKnown(has);
+        });
+        return () => {
+            mounted = false;
+        };
+    }, []);
+    return known;
+};
+
+/**
+ * The first year the project counts for the follow-up, the incentives and the
+ * totals: a project often starts with a year or two of preparation (papers
+ * signed, plans made). Offered among the project's own years; under it, what
+ * the choice gives.
+ */
+const IncentivesStartInput = () => {
+    const translate = useTranslate();
+    const supported = useHasIncentivesStartYear();
+    const [start, end, first] = useWatch({ name: ['start_date', 'end_date', 'incentives_start_year'] });
+    if (!supported) return null;
+    const period = { start_date: start ? String(start) : null, end_date: end ? String(end) : null, incentives_start_year: first ? Number(first) : null };
+    const counted = countedYears(period);
+    const preparation = preparationYears(period);
+    return (
+        <Box sx={{ gridColumn: '1 / -1', mb: 1 }}>
+            <FormGrid>
+                <YearInput
+                    source="incentives_start_year"
+                    from={yearOfDate(start) ?? undefined}
+                    to={yearOfDate(end) ?? undefined}
+                    validate={withinProject}
+                    helperText="app.projects.incentives_start_hint"
+                />
+                {counted.length > 0 && (
+                    <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center', mb: 1 }}>
+                        {translate('app.projects.counted_years', { smart_count: counted.length, first: counted[0], last: counted[counted.length - 1] })}
+                        {preparation.length > 0 && ` ${translate('app.projects.preparation_years', { smart_count: preparation.length, years: preparation.join(', ') })}`}
+                    </Typography>
+                )}
+            </FormGrid>
+        </Box>
+    );
+};
 
 export const ProjectIncentiveInputs = () => {
     const translate = useTranslate();
@@ -93,6 +168,7 @@ export const ProjectIncentiveInputs = () => {
                 helperText="app.projects.adoption_hint"
             />
             <DecimalInput source="performance_incentive" unit="$" validate={minValue(0)} helperText="app.projects.performance_hint" />
+            <IncentivesStartInput />
         </FormGrid>
     );
 };

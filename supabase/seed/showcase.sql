@@ -7,14 +7,16 @@
 --   node scripts/showcase-documents.mjs upload     (its documents, needs the secret key)
 --
 -- What it holds:
---   two partners: Laiterie Boréale (funder, processor) and Vérifications
---     Agro-Carbone (auditor);
+--   a partner, Laiterie Boréale (funder, processor), and an external party,
+--     Vérifications Agro-Carbone (type verifier), named on the project as its
+--     third-party verifier;
 --   two producers and three farms:
 --     Daniel Lachance, Ferme Lachance: the program workbook's example
 --       (plateforme.xlsx, "Ferme Test" / "Daniel" there), value for value:
 --       dashboard row (Avantis, Sylvie Gagné, 100 % client, reference 2026:
 --       1 791 t, 1,17 kg/kg, reports) and practices A1 and A3 with their
---       years 2027–2031 (325 t observed for 350 t estimated);
+--       years 2027–2031 (325 t observed for 350 t estimated), each with the
+--       reduction of the intensity it should bring (kg CO2e/kg lait corrigé);
 --     Ferme Gendron et Fils inc., two dairy sites: Saint-Hyacinthe (plan
 --       done, a lipid supplement planned, a milking robot on order) and
 --       Saint-Pie (plan being written, GHG report pending);
@@ -73,12 +75,13 @@ begin
             '400, boulevard Laurier', 'Saint-Hyacinthe', 'Québec', 'J2S 3T4',
             'Transformateur laitier régional. Cofinance les incitatifs des fermes qui lui livrent leur lait.');
     end if;
-    if not exists (select 1 from public.partners where organization_id = v_org and name = 'Vérifications Agro-Carbone') then
-        insert into public.partners (
-            organization_id, reference, name, partner_types, status, website, email, phone,
+    if not exists (select 1 from public.external_parties where organization_id = v_org and name = 'Vérifications Agro-Carbone') then
+        -- An external party, not a partner (20261128235000): an auditor, named on the project as its third-party verifier.
+        insert into public.external_parties (
+            organization_id, reference, name, party_types, status, website, email, phone,
             contact_name, contact_title, contact_email, address_line1, city, region, postal_code, description
         ) values (
-            v_org, 'P-002', 'Vérifications Agro-Carbone', array['auditor'], 'active',
+            v_org, 'P-002', 'Vérifications Agro-Carbone', array['verifier'], 'active',
             'agrocarbone.example', 'verification@agrocarbone.example', '418-555-0203',
             'Paul Ouellet', 'Vérificateur principal', 'paul.ouellet@agrocarbone.example',
             '75, rue des Forges', 'Lévis', 'Québec', 'G6V 4R2',
@@ -123,16 +126,19 @@ begin
          'Agiska', 'lactascan_only', 'Julie Bergeron', null, 'Nadia Ouellet', 'pending', 'pending',
          'Site acheté en 2025 ; plan de décarbonation en rédaction.');
 
-    -- The project, its partners and its farms ------------------------------------------------------
-    insert into public.projects (organization_id, name, code, status, description, start_date, end_date, reference_year, adoption_incentive, performance_incentive)
+    -- The project, its verifier, its partner and its farms -------------------------------------------
+    insert into public.projects (
+        organization_id, name, code, status, description, start_date, end_date, reference_year, adoption_incentive, performance_incentive, verifier_id
+    )
     values (v_org, 'Lait carboneutre 2027-2031', 'LC-2027', 'active',
             'Accompagner les fermes laitières dans l’adoption de pratiques de réduction pendant cinq ans. Incitatif à l’adoption versé chaque année dès qu’au moins une pratique prévue est vérifiée ; incitatif de performance versé à la fin, proportionnellement à l’atteinte des objectifs.',
-            date '2027-01-01', date '2031-12-31', 2026, 1500, 8500)
+            date '2027-01-01', date '2031-12-31', 2026, 1500, 8500,
+            (select id from public.external_parties where organization_id = v_org and name = 'Vérifications Agro-Carbone'))
     returning id into v_project;
 
     insert into public.project_partners (project_id, partner_id, roles)
     select v_project, pa.id, v.roles
-    from (values ('Laiterie Boréale', array['funder', 'processor']), ('Vérifications Agro-Carbone', array['auditor'])) as v (name, roles)
+    from (values ('Laiterie Boréale', array['funder', 'processor'])) as v (name, roles)
     join public.partners pa on pa.name = v.name and pa.organization_id = v_org;
 
     insert into public.project_farms (project_id, farm_id, status, enrolled_on)
@@ -148,17 +154,20 @@ begin
     -- An actual year promotes a practice to implemented; a verified year to verified.
     insert into public.farm_practices (
         farm_id, practice_id, project_id, status, planned_year, implemented_year, duration_years,
-        estimated_reduction_t, estimated_reduction_pct, follow_up, cost_level, subsidy, performance_eligible
+        estimated_reduction_t, estimated_reduction_pct, follow_up, cost_level, subsidy, performance_eligible,
+        estimated_reduction_kg_per_kg_milk
     )
-    select f.id, pr.id, v_project, v.status, v.planned, v.implemented, v.duration, v.t, v.pct, v.follow_up, v.cost, v.subsidy, v.perf
+    select f.id, pr.id, v_project, v.status, v.planned, v.implemented, v.duration, v.t, v.pct, v.follow_up, v.cost, v.subsidy, v.perf, v.milk
     from (values
-        -- The workbook's two rows, value for value.
-        ('Ferme Lachance', 'A1', 'planned', 2027, 2027, 5, 50::numeric, 4::numeric, 'pending', 'low', 'no', 'yes'),
-        ('Ferme Lachance', 'A3', 'planned', 2028, 2029, 4, 25, 2, 'pending', 'medium', 'no', 'yes'),
-        ('Ferme Gendron, Saint-Hyacinthe', 'A2', 'planned', 2027, null, 5, 40, 3, 'yes', 'medium', 'yes', null),
-        ('Ferme Gendron, Saint-Hyacinthe', 'A7', 'in_progress', 2027, null, 5, 30, 2, 'yes', 'high', 'pending', null),
-        ('Ferme Gendron, Saint-Pie', 'V6', 'planned', 2027, null, 5, 15, 2, 'pending', 'low', 'no', null)
-    ) as v (farm, code, status, planned, implemented, duration, t, pct, follow_up, cost, subsidy, perf)
+        -- The workbook's two rows, value for value, plus the reduction of the intensity in kg CO2e per kg of
+        -- corrected milk: A1 at equal production (1,17 × 50 ÷ 1 791 = 0,033), A3 and A7 (health, a milking
+        -- robot) more than that, as they also raise production.
+        ('Ferme Lachance', 'A1', 'planned', 2027, 2027, 5, 50::numeric, 4::numeric, 'pending', 'low', 'no', 'yes', 0.033::numeric),
+        ('Ferme Lachance', 'A3', 'planned', 2028, 2029, 4, 25, 2, 'pending', 'medium', 'no', 'yes', 0.04),
+        ('Ferme Gendron, Saint-Hyacinthe', 'A2', 'planned', 2027, null, 5, 40, 3, 'yes', 'medium', 'yes', null, 0.032),
+        ('Ferme Gendron, Saint-Hyacinthe', 'A7', 'in_progress', 2027, null, 5, 30, 2, 'yes', 'high', 'pending', null, 0.055),
+        ('Ferme Gendron, Saint-Pie', 'V6', 'planned', 2027, null, 5, 15, 2, 'pending', 'low', 'no', null, 0.025)
+    ) as v (farm, code, status, planned, implemented, duration, t, pct, follow_up, cost, subsidy, perf, milk)
     join public.farms f on f.name = v.farm and f.organization_id = v_org
     join public.practices pr on pr.code = v.code and pr.organization_id = v_org;
 

@@ -33,6 +33,7 @@ export type PortalProject = Pick<
     | 'start_date'
     | 'end_date'
     | 'reference_year'
+    | 'incentives_start_year'
     | 'adoption_incentive'
     | 'performance_incentive'
 > & {
@@ -54,7 +55,8 @@ export type PortalFarm = OverviewFarm & {
 export type PortalProducer = { id: string; organization_id: string; display_name: string; avatar_path: string | null };
 
 /** A shared document (without who uploaded it: the portal does not say). */
-export type PortalDocument = DocumentRecord & { shared_at: string };
+/** Only a producer's documents can be shared (public.document_shares): a portal document always has one. */
+export type PortalDocument = DocumentRecord & { producer_id: string; shared_at: string };
 
 export type PortalEvent = {
     id: string;

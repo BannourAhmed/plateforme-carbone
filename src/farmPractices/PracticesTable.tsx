@@ -25,7 +25,8 @@ import {
 } from '../common/DataTable';
 import { useCompact } from '../compact/useCompact';
 import { PRACTICE_STATUS_COLORS } from '../domain';
-import { formatMoney, formatNumber, formatPercent, yearsBetween } from '../lib/format';
+import { formatCalendarDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
+import { countedYears } from '../projects/period';
 import { tint, tokens } from '../theme';
 import {
     asNumber,
@@ -70,7 +71,7 @@ export type PracticeCounters = { notes: Map<string, number>; documents: Map<stri
 export const practiceColumns = (practices: FarmPractice[]) => {
     const years = new Set<number>();
     for (const practice of practices) {
-        for (const year of followedYears(practice, yearsBetween(practice.project?.start_date, practice.project?.end_date))) years.add(year);
+        for (const year of followedYears(practice, countedYears(practice.project))) years.add(year);
         for (const row of practice.years ?? []) years.add(row.year);
     }
     return [...years].sort((a, b) => a - b);
@@ -184,6 +185,60 @@ const YearCell = ({ practice, year, inSpan, compact }: { practice: FarmPractice;
                         {!compact && (reduction !== null ? formatNumber(reduction, locale, 1) : <Faint />)}
                     </>
                 )}
+            </Box>
+        </Tooltip>
+    );
+};
+
+/**
+ * The performance incentive, under the project's last year on the farm's line:
+ * paid once, at the end of the project, as the amount × observed ÷ estimated
+ * reduction (practices eligible for it). Before the end it is the figure so far.
+ */
+const PerformanceMark = ({ incentives, endDate, compact }: { incentives: ReturnType<typeof farmIncentives>; endDate: string; compact: boolean }) => {
+    const translate = useTranslate();
+    const [locale] = useLocaleState();
+    const o = (key: string, options?: object) => translate(`app.tracking.organized.${key}`, options);
+    const tonnes = (value: number) => formatNumber(value, locale, 1);
+    const none = incentives.estimated <= 0;
+    const ended = endDate.slice(0, 10) < new Date().toISOString().slice(0, 10);
+    const amount = formatMoney(incentives.performance, locale);
+    return (
+        <Tooltip
+            arrow
+            disableInteractive
+            title={
+                <TooltipLines
+                    title={o('performance_title', { date: formatCalendarDate(endDate.slice(0, 10), locale) })}
+                    lines={
+                        none
+                            ? [o('performance_none')]
+                            : [
+                                  translate('app.farm_practices.performance_formula', {
+                                      amount: formatMoney(incentives.performanceAmount, locale),
+                                      observed: tonnes(incentives.observed),
+                                      estimated: tonnes(incentives.estimated),
+                                  }),
+                                  o('performance_result', { amount, share: formatPercent(incentives.ratio, locale) }),
+                                  ended ? null : o('performance_so_far'),
+                              ]
+                    }
+                />
+            }
+        >
+            {/* Right-aligned; an amount wider than its year column runs left, under the year before, which is empty there. */}
+            <Box
+                component="span"
+                sx={{
+                    display: 'flex',
+                    justifyContent: compact ? 'center' : 'flex-end',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                    color: incentives.performance > 0 ? 'success.main' : 'text.disabled',
+                }}
+            >
+                {compact ? '+$' : `+ ${amount}`}
             </Box>
         </Tooltip>
     );
@@ -328,8 +383,11 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                         const incentives = group.project ? farmIncentives(group.practices, group.project) : null;
                         const count = translate('app.tracking.organized.practices_count', { smart_count: group.practices.length });
                         const groupYears = new Set(
-                            group.practices.flatMap((practice) => followedYears(practice, yearsBetween(practice.project?.start_date, practice.project?.end_date))),
+                            group.practices.flatMap((practice) => followedYears(practice, countedYears(practice.project))),
                         );
+                        // The project's end: when the performance incentive is paid.
+                        const endDate = group.practices.find((practice) => practice.project?.end_date)?.project?.end_date ?? null;
+                        const endYear = endDate ? Number(endDate.slice(0, 4)) : null;
                         return (
                             <Fragment key={group.id}>
                                 <TableRow
@@ -392,6 +450,9 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                                                         {paid ? (compact ? '$' : formatMoney(incentives.adoptionAmount, locale)) : '—'}
                                                     </Box>
                                                 </Tooltip>
+                                                {endDate && year === endYear && incentives.performanceAmount > 0 && (
+                                                    <PerformanceMark incentives={incentives} endDate={endDate} compact={compact} />
+                                                )}
                                             </TableCell>
                                         );
                                     })}
@@ -451,7 +512,7 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                                     group.practices.map((practice) => {
                                         const notes = counters?.notes.get(String(practice.id)) ?? 0;
                                         const documents = counters?.documents.get(String(practice.id)) ?? 0;
-                                        const span = new Set(followedYears(practice, yearsBetween(practice.project?.start_date, practice.project?.end_date)));
+                                        const span = new Set(followedYears(practice, countedYears(practice.project)));
                                         const estimate = practice.estimated_reduction_t != null ? asNumber(practice.estimated_reduction_t) : null;
                                         const abandoned = practice.status === 'abandoned';
                                         return (
@@ -565,7 +626,7 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
 const YearPills = ({ practice, years }: { practice: FarmPractice; years: number[] }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
-    const span = new Set(followedYears(practice, yearsBetween(practice.project?.start_date, practice.project?.end_date)));
+    const span = new Set(followedYears(practice, countedYears(practice.project)));
     const pills = years
         .map((year) => {
             const row = practiceYear(practice, year);

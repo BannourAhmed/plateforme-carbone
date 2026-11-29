@@ -93,7 +93,7 @@ insert into public.farms (id, producer_id, name) values
 
 insert into public.partners (id, organization_id, name, partner_types) values
     (test.id('partner1'), test.id('org_a'), 'Laiterie du Nord', array['funder', 'processor']),
-    (test.id('partner2'), test.id('org_a'), 'Vérif Carbone', array['auditor']),
+    (test.id('partner2'), test.id('org_a'), 'Vérif Carbone', array['research']),
     (test.id('partnerb'), test.id('org_b'), 'Partenaire B', '{}');
 
 -- Partners: managers create, everyone reads -------------------------------------------
@@ -215,8 +215,8 @@ begin
             'id', gen_random_uuid(), 'created_by', test.id('admin')),
         jsonb_build_array(
             jsonb_build_object('partner_id', test.id('partner1'), 'roles', jsonb_build_array('funder', 'processor')),
-            jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('auditor')),
-            jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('auditor'))),
+            jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('research')),
+            jsonb_build_object('partner_id', test.id('partner2'), 'roles', jsonb_build_array('research'))),
         jsonb_build_array(
             jsonb_build_object('farm_id', test.id('f1'), 'enrolled_on', '2026-11-01'),
             jsonb_build_object('farm_id', test.id('f2')),
@@ -255,8 +255,8 @@ declare
     v_row uuid;
 begin
     select id into v_row from public.project_partners where project_id = v_project_id and partner_id = test.id('partner2');
-    update public.project_partners set roles = array['auditor', 'advisory'] where id = v_row;
-    assert (select roles from public.project_partners where id = v_row) = array['auditor', 'advisory'],
+    update public.project_partners set roles = array['research', 'advisory'] where id = v_row;
+    assert (select roles from public.project_partners where id = v_row) = array['research', 'advisory'],
         'a manager changes a partner''s roles';
     assert test.audited('project_partners', v_row, 'update', array['roles']), 'role changes are in the history';
 

@@ -90,7 +90,8 @@ export const DocumentSharingCard = ({ document }: { document: DocumentRecord }) 
     const refresh = useRefresh();
     const dataProvider = useDataProvider();
     const { canAccess: canShare } = useCanAccess({ resource: 'document_shares', action: 'create' });
-    const { targets, isPending } = useShareTargets(document);
+    // Partners see a producer's documents only: one of no producer has nobody to share with.
+    const { targets, isPending } = useShareTargets(document, Boolean(document.producer_id));
     const { data: shares = [], refetch } = useGetList<Share>('document_shares', {
         filter: { document_id: document.id },
         pagination: MANY,
@@ -201,6 +202,15 @@ export const DocumentSharingCard = ({ document }: { document: DocumentRecord }) 
 
     const sharedCount = shares.length - stale.length;
     const hasTargets = targets.length > 0 || stale.length > 0;
+    if (!document.producer_id && shares.length === 0) {
+        return (
+            <SectionCard title="app.sharing.title" icon={<PartnersIcon />} subtitle={translate('app.sharing.private')}>
+                <Typography variant="body2" color="text.secondary">
+                    {translate('app.sharing.no_producer')}
+                </Typography>
+            </SectionCard>
+        );
+    }
     return (
         <SectionCard
             title="app.sharing.title"

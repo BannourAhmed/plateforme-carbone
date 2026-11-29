@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { useTranslate } from 'react-admin';
-import { CalendarIcon, DocumentsIcon, FarmsIcon, PartnersIcon } from '../icons';
+import { CalendarIcon, DocumentsIcon, ExternalPartiesIcon, FarmsIcon, PartnersIcon } from '../icons';
 import { tint, tokens } from '../theme';
 import { OrgListEditor } from './OrgListEditor';
 import { ORG_LIST_KEYS, ORG_LISTS, useOrgList, type OrgListKey } from './orgLists';
 
-// Paramètres → Listes: the organization's own lists, one at a time. The four
-// lists are cards above the editor (two by two on a phone); the one shown is
-// in the address (?list=), so each can be linked to.
+// Paramètres → Listes: the organization's own lists, one at a time. The lists
+// are cards above the editor (two per row on a phone); the one shown is in
+// the address (?list=), so each can be linked to.
 
 export const ORG_LIST_ICONS: Record<OrgListKey, ReactNode> = {
     partner_types: <PartnersIcon />,
+    external_party_types: <ExternalPartiesIcon />,
     client_types: <FarmsIcon />,
     event_types: <CalendarIcon />,
     document_categories: <DocumentsIcon />,
@@ -64,7 +65,7 @@ export const OrgListsTab = ({ list, onPick }: { list: OrgListKey; onPick: (list:
             <Box
                 role="group"
                 aria-label={translate('app.settings.tab_lists')}
-                sx={{ display: 'grid', gap: 1, mb: 2.5, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}
+                sx={{ display: 'grid', gap: 1, mb: 2.5, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${ORG_LIST_KEYS.length}, minmax(0, 1fr))` } }}
             >
                 {ORG_LIST_KEYS.map((key) => (
                     <ListCard key={key} list={key} on={key === list} onPick={() => onPick(key)} />

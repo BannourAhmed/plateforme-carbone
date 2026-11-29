@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useGetList, type RaRecord } from 'react-admin';
 import type { ClientType, TriState } from '../domain';
 import type { FarmPractice } from '../farmPractices/incentives';
-import { yearsBetween } from '../lib/format';
+import { countedYears } from '../projects/period';
 
 export type Farm = RaRecord & {
     producer_id: string;
@@ -27,6 +27,7 @@ export type Assessment = RaRecord & {
     collection_year: number | null;
     total_t_co2e: number | string | null;
     intensity_kg_per_kg_milk: number | string | null;
+    intensity_kg_per_kg_meat?: number | string | null;
     report_status: TriState | null;
 };
 export type Project = RaRecord & {
@@ -35,6 +36,8 @@ export type Project = RaRecord & {
     status: string;
     start_date: string | null;
     end_date: string | null;
+    /** The first year the project counts; empty = the year it starts (src/projects/period.ts). */
+    incentives_start_year?: number | null;
     adoption_incentive: number | string | null;
     performance_incentive: number | string | null;
     /** The farms enrolled (public.project_farms). */
@@ -118,7 +121,7 @@ export const useTracking = (projectId: string) => {
 
         const shownIds = new Set(shown.map((farm) => String(farm.id)));
         const sortedYears = (years: number[]) => [...new Set(years)].sort((a, b) => a - b);
-        const projectYears = project ? yearsBetween(project.start_date, project.end_date) : null;
+        const projectYears = project ? countedYears(project) : null;
         return {
             farms: shown,
             groups,

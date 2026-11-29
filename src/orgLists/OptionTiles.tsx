@@ -1,7 +1,7 @@
 import { Box, ButtonBase, Link, Stack, Typography } from '@mui/material';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
-import { useCanAccess, useInput, useTranslate } from 'react-admin';
+import { InputHelperText, useCanAccess, useInput, useTranslate, type Validator } from 'react-admin';
 import { useCompact } from '../compact/useCompact';
 import { textOn } from '../lib/color';
 import { tint, tokens } from '../theme';
@@ -119,10 +119,12 @@ type TilesProps = {
     /** One value at most (clicking the picked one again clears it). */
     single?: boolean;
     helper?: string;
+    /** What is wrong with the pick (a refused save): shown in red in place of the helper. */
+    error?: string;
 };
 
 /** The tiles, controlled. */
-export const OptionTiles = ({ list, value, onChange, label, single = false, helper }: TilesProps) => {
+export const OptionTiles = ({ list, value, onChange, label, single = false, helper, error }: TilesProps) => {
     const translate = useTranslate();
     const compact = useCompact();
     const { isPending, order, view, pickable } = useOrgList(list);
@@ -137,7 +139,7 @@ export const OptionTiles = ({ list, value, onChange, label, single = false, help
     return (
         <Box role={single ? 'radiogroup' : 'group'} aria-label={label} sx={{ mb: 2 }}>
             <Stack direction="row" alignItems="baseline" gap={1} sx={{ mb: 1 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary' }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, color: error ? 'error.main' : 'text.secondary' }}>
                     {label}
                 </Typography>
                 {!single && value.length > 0 && (
@@ -177,42 +179,51 @@ export const OptionTiles = ({ list, value, onChange, label, single = false, help
                     ))}
                 </Box>
             )}
-            {helper && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-                    {helper}
+            {(error || helper) && (
+                <Typography variant="caption" color={error ? 'error' : 'text.secondary'} role={error ? 'alert' : undefined} sx={{ display: 'block', mt: 0.75 }}>
+                    {error ? <InputHelperText error={error} /> : helper}
                 </Typography>
             )}
         </Box>
     );
 };
 
-/** A list column in a react-admin form: a list of codes, or one code (single) that may be empty. */
+/**
+ * A list column in a react-admin form: a list of codes, or one code (single)
+ * that may be empty. With `validate`, a refused save points at the tiles: the
+ * root carries `ra-input-<source>` and its label (see common/Form).
+ */
 export const OptionTilesInput = ({
     list,
     source,
     label,
     single = false,
     helper,
+    validate,
 }: {
     list: OrgListKey;
     source: string;
     label: string;
     single?: boolean;
     helper?: string;
+    validate?: Validator | Validator[];
 }) => {
-    const { field } = useInput({ source, defaultValue: single ? null : [] });
+    const { field, fieldState } = useInput({ source, defaultValue: single ? null : [], validate });
     const value: string[] = single ? (field.value ? [String(field.value)] : []) : Array.isArray(field.value) ? field.value : [];
     return (
-        <OptionTiles
-            list={list}
-            value={value}
-            single={single}
-            onChange={(codes) => {
-                field.onChange(single ? (codes[0] ?? null) : codes);
-                field.onBlur();
-            }}
-            label={label}
-            helper={helper}
-        />
+        <Box className={`ra-input-${source}`} data-label={label}>
+            <OptionTiles
+                list={list}
+                value={value}
+                single={single}
+                onChange={(codes) => {
+                    field.onChange(single ? (codes[0] ?? null) : codes);
+                    field.onBlur();
+                }}
+                label={label}
+                helper={helper}
+                error={fieldState.invalid ? (fieldState.error?.message ?? 'ra.validation.required') : undefined}
+            />
+        </Box>
     );
 };

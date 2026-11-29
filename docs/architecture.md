@@ -8,7 +8,7 @@ In short:
 - Each farm is recorded year by year: its animals, and what was spread on the fields or burned in machines.
 - The engine turns a farm's year into kilograms of three gases, then one CO₂e number. Estimates are never edited; a new one replaces the old.
 - The program's own follow-up sits beside it: each farm's carbon assessments (from the GHG reports) and its reduction practices, tracked year by year.
-- Projects bring farms together over a few years, with an adoption and a performance incentive: with partners (funders, auditors, coops…), or as a *démarche volontaire*, an independent farm asking for the service itself, without partner. A producer takes part through their farms.
+- Projects bring farms together over a few years, with an adoption and a performance incentive: with partners (funders, buyers, coops…), or as a *démarche volontaire*, an independent farm asking for the service itself, without partner. Either kind may name a third-party verifier, an independent body that verifies the project without taking part in it: one of the organization's external parties (the outside organizations that are not partners). A producer takes part through their farms.
 - A farm can be handed over to another producer (sale, next generation, incorporation…): it leaves with all its data and keeps its projects, and the handover stays on record.
 - People see only what their role allows, and every change is kept in the history. Partner users have a portal of their own: their projects, the farms enrolled in them, and only the documents and meetings the team shares with them.
 
@@ -127,17 +127,35 @@ One physical operation. A company with three sites has three farms, and estimate
 
 ### Partner (`partners`, *Partenaire*)
 
-An organization that works with the producers in the projects: it co-funds the incentives, audits or verifies, advises, buys.
+An organization that works with the producers in the projects: it co-funds the incentives, advises, buys.
+
+Only partners take part in projects (`project_partners`) and can be given access to the platform (portal users, shared documents). Every other outside organization is an external party (below), in its own table.
 
 | Group | Field | Column | Notes |
 |---|---|---|---|
 | Identity | Name, legal name | `name`, `legal_name` | |
-| | Types | `partner_types` | any of: funder, audit and verification, advisory, cooperative, processor / buyer, public body, research, other |
+| | Types | `partner_types` | any of the organization's partner types: funder, advisory, cooperative, processor / buyer, public body, research, other |
 | | Status, reference, business number | `status`, `reference`, `business_number` | active or inactive |
 | | Logo | `logo_path` | shown whole on white |
 | Contact person | Name, title, email, phone | `contact_name`, `contact_title`, `contact_email`, `contact_phone` | |
 | Contact details | Website, email, phone, address | `website`, `email`, `phone`, `address_line1` … | |
 | About | Description, notes | `description`, `notes` | |
+
+### External party (`external_parties`, *Intervenant externe*)
+
+An outside organization that is not a partner: an auditor, a laboratory, a consultant, a supplier, a public body. Same kind of profile as a partner, its own list, page and inputs (Intervenants externes): a partner and an external party are never picked in the same field. It joins no project as a partner, has no portal users and is shared no document: those all point to `partners`. Managed by admins and managers (`external_parties.manage`), read by the team.
+
+| Group | Field | Column | Notes |
+|---|---|---|---|
+| Identity | Name, legal name | `name`, `legal_name` | |
+| | Types | `party_types` | one or more of the organization's external party types (`external_party_types`, Paramètres → Listes): audit and verification, testing laboratory, consultant or expert, supplier, public body, other |
+| | Status, reference, business number | `status`, `reference`, `business_number` | active or inactive |
+| | Logo | `logo_path` | under `<organization>/external_parties/<id>/logo/` |
+| Contact person | Name, title, email, phone | `contact_name`, `contact_title`, `contact_email`, `contact_phone` | |
+| Contact details | Website, email, phone, address | `website`, `email`, `phone`, `address_line1` … | |
+| About | Description, notes | `description`, `notes` | |
+
+"Audit et vérification" (code `verifier`) is the app's own type: it keeps its name and stays offered. A project picks its third-party verifier among the external parties that have it (`projects.verifier_id`); one that verifies projects keeps that type and cannot be deleted until the projects name another one, or none. Documents can be filed under any external party (`documents.external_party_id`).
 
 ### Project (`projects`, *Projet*)
 
@@ -148,9 +166,11 @@ Farms together over a few years, with partners or without. Created with at least
 | Kind | `kind` | `partnership` (with partners, the default) or `voluntary` (*démarche volontaire*: an independent farm asking for the service itself, no partner) |
 | Name, code, status | `name`, `code`, `status` | planned, active, completed, cancelled |
 | Period | `start_date`, `end_date` | the follow-up years come from it |
+| First incentive year | `incentives_start_year` | optional: the first year counted for the follow-up, the incentives, the durations and the totals; the years before it are preparation (signing, planning). Empty = the year the project starts. Kept within the project's dates |
 | Reference year | `reference_year` | of the farms' reference carbon assessment |
 | Adoption incentive | `adoption_incentive` | per year in which at least one practice of the farm is eligible (1 500 $) |
 | Performance incentive | `performance_incentive` | at the end, × observed ÷ estimated reduction (8 500 $) |
+| Third-party verifier | `verifier_id` | optional, for either kind: an external party of the same organization whose types include `verifier` |
 | Partners | `project_partners` | each with its roles in the project (`roles`: one or more partner types, or none); none for a démarche volontaire |
 | Farms | `project_farms` | enrolled, withdrawn or completed, since a date; each farm's producer comes with it |
 
@@ -223,7 +243,7 @@ One row per farm and year.
 
 ### Document (`documents` and `document_versions`, *Document*)
 
-A file about a producer, and optionally about one of their farms. A file is never overwritten: a new upload becomes a new version.
+A file about a producer (optionally one of their farms or practices), a project (a third-party verification report, an agreement), a partner, an external party (the auditor's report, a laboratory's analysis), several of these, or the organization alone. A practice brings its farm and a farm its producer; every link is in the document's organization, and links can be changed afterwards. A file is never overwritten: a new upload becomes a new version.
 
 | Field | Column | Notes |
 |---|---|---|
@@ -232,13 +252,17 @@ A file about a producer, and optionally about one of their farms. A file is neve
 | Category | `category` | contract, invoice, certificate, lab analysis, fertilization plan, report, photo, other |
 | Document date | `document_date` | when it was issued or taken, not the upload date |
 | Year covered | `year` | the follow-up year a proof or GHG report is for; empty: the year of its date |
+| Producer | `producer_id` | optional; a farm or practice brings it |
 | Farm | `farm_id` | optional |
+| Project | `project_id` | optional; emptied if the project is deleted (the document stays) |
+| Partner | `partner_id` | optional, what the document is about (not a share); emptied if the partner is deleted |
+| External party | `external_party_id` | optional, what the document is about; it opens no right and the external party sees nothing; emptied if the external party is deleted |
 | File | `file_name`, `file_kind`, `size_bytes` | type is image, PDF, spreadsheet or other |
 | Photo extras | `thumbnail_path`, `image_width`, `image_height` | thumbnail and pixel size |
 | Current version | `version_number` | 1, 2, 3… |
 | All versions | `document_versions` | every uploaded file, each with a note; the current one cannot be deleted |
 
-Files sit in the private Storage bucket under `<organization>/producers/<producer>/<document>/`. The browser only gets links that expire within the hour. Accepted: PDF, Office, CSV, text and images, up to 20 MB. Photos are compressed in the browser first (1920 px, about 0.5 MB).
+Files sit in the private Storage bucket under `<organization>/producers/<producer>/<document>/` for a producer's document, `<organization>/documents/<document>/` for any other. Once the document exists, access to its files follows the document, wherever they were uploaded. The browser only gets links that expire within the hour. Accepted: PDF, Office, CSV, text and images, up to 20 MB. Photos are compressed in the browser first (1920 px, about 0.5 MB).
 
 ### Documents shared with a partner (`document_shares`, *Partage*)
 
@@ -298,8 +322,10 @@ erDiagram
     producers ||--o{ producer_assignments : "followed by"
     profiles ||--o{ producer_assignments : follows
     producers ||--o{ farms : runs
-    producers ||--o{ documents : has
+    producers |o--o{ documents : "may concern"
     farms |o--o{ documents : "may concern"
+    projects |o--o{ documents : "may concern"
+    partners |o--o{ documents : "may be about"
     documents ||--|{ document_versions : keeps
     farms ||--o{ livestock_inventories : "per year and category"
     livestock_categories ||--o{ livestock_inventories : "category of"
@@ -480,6 +506,7 @@ The database checks roles on every request (row-level security), so a role chang
 |---|---|---|---|---|---|
 | Producers | all, read and write | all, read and write | only those assigned to them, and those they create | all, read only | the name and picture of their projects' producers; no file, contact or address |
 | Farms, livestock, inputs, documents, estimates | write | write | write, for their producers | read only | in their portal: the enrolled farms (name, place, productions), their practices under those projects with the yearly follow-up, their carbon assessments, and the documents shared with their partner; never the team's notes |
+| Documents of a project, a partner or the organization (no producer) | write | write | read | read | no |
 | Share documents with a partner | yes | yes | no | no | no |
 | See a partner's portal as it sees it | yes | yes | no | no | their own |
 | Hand a farm over | yes | yes | when they follow both producers | no | no |

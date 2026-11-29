@@ -42,6 +42,7 @@ import { asNumber, estimatedTotal, observedTotal, type FarmPractice } from '../f
 import { FarmsIcon, ProducersIcon } from '../icons';
 import { formatBytes, formatCalendarDate, formatDate, formatNumber } from '../lib/format';
 import { colorFor, initials } from '../lib/people';
+import { INTENSITY_DIGITS, INTENSITY_KINDS, PRACTICE_INTENSITY, intensityUnit, intensityValue } from '../program/intensity';
 import { tint, tokens } from '../theme';
 import { usePortal, usePortalPath, type PortalData, type PortalDocument, type PortalEvent, type PortalFarm } from './portalData';
 import { useEventTypes } from '../calendar/useEventTypes';
@@ -567,6 +568,13 @@ export const PracticeDialog = ({ practice, onClose }: { practice: FarmPractice; 
                         [translate('app.portal.practice.duration'), practice.duration_years ? translate('app.portal.practice.years', { smart_count: practice.duration_years }) : '—'],
                         [translate('app.portal.practice.yearly'), practice.estimated_reduction_t != null ? `${tonnes(asNumber(practice.estimated_reduction_t))} t` : '—'],
                         [translate('app.portal.practice.observed'), estimated > 0 ? `${tonnes(observed)} / ${tonnes(estimated)} t` : `${tonnes(observed)} t`],
+                        // The estimated reduction of the intensity, per kg of corrected milk or of meat, when there is one.
+                        ...INTENSITY_KINDS.flatMap((kind) => {
+                            const cut = intensityValue(practice[PRACTICE_INTENSITY[kind]]);
+                            return cut !== null
+                                ? [[translate(`resources.farm_practices.fields.${PRACTICE_INTENSITY[kind]}`), `${formatNumber(cut, locale, INTENSITY_DIGITS)} ${translate(intensityUnit(kind))}`]]
+                                : [];
+                        }),
                     ].map(([label, value]) => (
                         <Box key={String(label)} sx={{ p: 1.25, borderRadius: 2, border: `1px solid ${tokens.divider}` }}>
                             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block' }}>

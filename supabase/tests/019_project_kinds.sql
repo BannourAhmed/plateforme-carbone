@@ -80,7 +80,7 @@ insert into public.farms (id, producer_id, name) values
     (test.id('f2'), test.id('p2'), 'Ferme Roy');
 insert into public.partners (id, organization_id, name, partner_types) values
     (test.id('partner1'), test.id('org_a'), 'Laiterie du Nord', array['funder', 'processor']),
-    (test.id('partner2'), test.id('org_a'), 'Vérif Carbone', array['auditor']);
+    (test.id('partner2'), test.id('org_a'), 'Vérif Carbone', array['research']);
 
 -- Created with or without partners ------------------------------------------------------------
 

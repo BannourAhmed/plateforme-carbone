@@ -13,6 +13,7 @@ import { PracticeStatusChip } from '../farmPractices/parts';
 import { formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
 import { tint, tokens } from '../theme';
+import { ASSESSMENT_INTENSITY, INTENSITY_DIGITS, INTENSITY_KINDS, PRACTICE_INTENSITY, intensityUnit, intensityValue } from '../program/intensity';
 import { eligibilityOf, isFieldPractice, practiceYear, type Assessment, type Farm, type FarmGroup, type Project, type Tracking } from './data';
 import { OptionValue } from '../orgLists/orgLists';
 
@@ -226,7 +227,11 @@ const AssessmentTile = ({ year, assessment, reference }: { year: number; assessm
         );
     }
     const total = assessment.total_t_co2e != null ? asNumber(assessment.total_t_co2e) : null;
-    const intensity = assessment.intensity_kg_per_kg_milk != null ? asNumber(assessment.intensity_kg_per_kg_milk) : null;
+    // Per kg of corrected milk, per kg of meat: the ones entered.
+    const intensities = INTENSITY_KINDS.flatMap((kind) => {
+        const value = intensityValue(assessment[ASSESSMENT_INTENSITY[kind]]);
+        return value !== null ? [{ kind, value }] : [];
+    });
     const change = total !== null && reference ? (total - reference) / reference : null;
     const trend = change === null ? null : `${change <= 0 ? '▼' : '▲'} ${formatPercent(Math.abs(change), locale, 1)}`;
     const report = assessment.report_status;
@@ -239,7 +244,7 @@ const AssessmentTile = ({ year, assessment, reference }: { year: number; assessm
                         assessment.collection_year != null && `${col('collection_year')} : ${assessment.collection_year}`,
                         total !== null && `${formatNumber(total, locale, 0)} t CO₂e`,
                         trend && `${trend} ${translate('app.program.versus_reference')}`,
-                        intensity !== null && `${formatNumber(intensity, locale, 2)} ${translate('app.units.kg_per_kg_milk')}`,
+                        ...intensities.map(({ kind, value }) => `${formatNumber(value, locale, 2)} ${translate(intensityUnit(kind))}`),
                         `${col('report')} : ${report ? translate(`app.tri_state.${report}`) : '—'}`,
                     ]}
                 />
@@ -261,9 +266,9 @@ const AssessmentTile = ({ year, assessment, reference }: { year: number; assessm
                     {trend}
                 </Typography>
             ) : (
-                intensity !== null && (
+                intensities.length > 0 && (
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4 }} noWrap>
-                        {formatNumber(intensity, locale, 2)} kg/kg
+                        {formatNumber(intensities[0].value, locale, 2)} kg/kg
                     </Typography>
                 )
             )}
@@ -278,7 +283,10 @@ const FarmCard = ({ farm, tracking, practiceCount }: { farm: Farm; tracking: Tra
     const col = (key: string) => translate(`app.tracking.col.${key}`);
     const { reference, years: followUps } = tracking.assessmentsOf(farm);
     const referenceTotal = reference?.total_t_co2e != null ? asNumber(reference.total_t_co2e) : null;
-    const intensity = reference?.intensity_kg_per_kg_milk != null ? asNumber(reference.intensity_kg_per_kg_milk) : null;
+    const intensities = INTENSITY_KINDS.flatMap((kind) => {
+        const value = intensityValue(reference?.[ASSESSMENT_INTENSITY[kind]]);
+        return value !== null ? [{ kind, value }] : [];
+    });
     const place = farm.city || farm.address_line1;
     const experts = (
         [
@@ -327,11 +335,11 @@ const FarmCard = ({ farm, tracking, practiceCount }: { farm: Farm; tracking: Tra
                                 {referenceTotal !== null ? formatNumber(referenceTotal, locale, 0) : '—'}
                                 <Unit>t CO₂e</Unit>
                             </Typography>
-                            {intensity !== null && (
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap>
-                                    {formatNumber(intensity, locale, 2)} {translate('app.units.kg_per_kg_milk')}
+                            {intensities.map(({ kind, value }) => (
+                                <Typography key={kind} variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap>
+                                    {formatNumber(value, locale, 2)} {translate(intensityUnit(kind))}
                                 </Typography>
-                            )}
+                            ))}
                             <Fact label={col('report')}>
                                 <TriStateDot value={reference.report_status} />
                             </Fact>
@@ -574,6 +582,15 @@ const PracticeLine = ({ practice, farm, years, onOpen }: { practice: FarmPractic
                             {formatNumber(share, locale, 1)} %
                         </Typography>
                     )}
+                    {/* The reduction of the intensity, per kg of corrected milk or of meat, when estimated. */}
+                    {INTENSITY_KINDS.map((kind) => {
+                        const cut = intensityValue(practice[PRACTICE_INTENSITY[kind]]);
+                        return cut !== null ? (
+                            <Typography key={kind} variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap>
+                                −{formatNumber(cut, locale, INTENSITY_DIGITS)} {translate(intensityUnit(kind))}
+                            </Typography>
+                        ) : null;
+                    })}
                     {estimated > 0 && (
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap>
                             {translate('app.tracking.organized.over_duration', { total: formatNumber(estimated, locale, 1) })}

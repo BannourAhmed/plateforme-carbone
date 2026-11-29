@@ -8,7 +8,7 @@ import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import { useGetIdentity, useGetList, useGetOne, useTranslate, type RaRecord } from 'react-admin';
 import { Link, useLocation } from 'react-router-dom';
 import { useCompact } from '../compact/useCompact';
-import { DocumentsIcon, EmissionsIcon, FarmsIcon, PartnersIcon, ProjectsIcon, TeamIcon } from '../icons';
+import { DocumentsIcon, EmissionsIcon, ExternalPartiesIcon, FarmsIcon, PartnersIcon, ProjectsIcon, TeamIcon } from '../icons';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { tint, tokens } from '../theme';
 import {
@@ -58,6 +58,18 @@ const useTrail = (route: Route, routeState: unknown): { crumbs: Crumb[]; ready: 
     const { data: producer, isLoading: producerLoading } = useGetOne('producers', { id: producerId ?? '' }, { enabled: Boolean(producerId) });
     const farmId = route.type === 'show' && (resource === 'emission_estimates' || resource === 'documents') ? record?.farm_id : undefined;
     const { data: farm, isLoading: farmLoading } = useGetOne('farms', { id: farmId ?? '' }, { enabled: Boolean(farmId) });
+    // A document of no producer sits under its project, else its partner, else its external party, else the list of documents.
+    const ownerOf =
+        route.type === 'show' && resource === 'documents' && record && !record.producer_id
+            ? record.project_id
+                ? { resource: 'projects', id: String(record.project_id) }
+                : record.partner_id
+                  ? { resource: 'partners', id: String(record.partner_id) }
+                  : record.external_party_id
+                    ? { resource: 'external_parties', id: String(record.external_party_id) }
+                    : null
+            : null;
+    const { data: owner, isLoading: ownerLoading } = useGetOne(ownerOf?.resource ?? 'projects', { id: ownerOf?.id ?? '' }, { enabled: Boolean(ownerOf) });
 
     return useMemo(() => {
         const list = (path: string): Crumb => ({ key: path, label: translate(PAGE_LABELS[path]), to: path });
@@ -106,6 +118,15 @@ const useTrail = (route: Route, routeState: unknown): { crumbs: Crumb[]; ready: 
                     ...farmStep('estimates'),
                     own(record ? translate('app.estimate.title', { year: record.year }) : undefined, <EmissionsIcon {...icon} />),
                 ];
+            } else if (resource === 'documents' && record && !record.producer_id) {
+                const ownerStep = (): Crumb[] => {
+                    if (!ownerOf) return [];
+                    const key = recordKey(ownerOf.resource, ownerOf.id);
+                    if (!owner) return ownerLoading ? [{ key, loading: true }] : [];
+                    const Icon = ownerOf.resource === 'projects' ? ProjectsIcon : ownerOf.resource === 'partners' ? PartnersIcon : ExternalPartiesIcon;
+                    return [{ key, label: owner.name, to: lastPathOf(key, `/${ownerOf.resource}/${encodeURIComponent(ownerOf.id)}/show/documents`), icon: <Icon size={18} /> }];
+                };
+                crumbs = [list(ownerOf ? `/${ownerOf.resource}` : '/documents'), ...ownerStep(), own(record.title, <DocumentsIcon {...icon} />)];
             } else if (resource === 'documents') {
                 crumbs = [
                     list('/producers'),
@@ -117,6 +138,8 @@ const useTrail = (route: Route, routeState: unknown): { crumbs: Crumb[]; ready: 
                 crumbs = [list('/projects'), own(record?.name, <ProjectsIcon {...icon} />)];
             } else if (resource === 'partners') {
                 crumbs = [list('/partners'), own(record?.name, <PartnersIcon {...icon} />)];
+            } else if (resource === 'external_parties') {
+                crumbs = [list('/external_parties'), own(record?.name, <ExternalPartiesIcon {...icon} />)];
             }
         } else if (route.type === 'edit' && resource === 'memberships') {
             crumbs = [list('/memberships'), own(record?.profile?.full_name || record?.profile?.email, <TeamIcon {...icon} />)];
@@ -126,6 +149,7 @@ const useTrail = (route: Route, routeState: unknown): { crumbs: Crumb[]; ready: 
             else if (resource === 'farms') crumbs = producerId ? [list('/producers'), ...producerStep('farms'), form('app.farm.create_title')] : [list('/farms'), form('app.farm.create_title')];
             else if (resource === 'projects') crumbs = [list('/projects'), form('app.projects.create_title')];
             else if (resource === 'partners') crumbs = [list('/partners'), form('app.partners.create_title')];
+            else if (resource === 'external_parties') crumbs = [list('/external_parties'), form('app.external_parties.create_title')];
             else if (resource === 'memberships') crumbs = [list('/memberships'), form('app.members.add')];
         }
         // A step that could not be read (deleted, or out of reach) is left out;
@@ -134,7 +158,7 @@ const useTrail = (route: Route, routeState: unknown): { crumbs: Crumb[]; ready: 
         if (page && !page.loading && !page.label) return { crumbs: [], ready: true };
         const settled = crumbs.filter((crumb) => crumb.loading || crumb.label);
         return { crumbs: settled, ready: !settled.some((crumb) => crumb.loading) };
-    }, [route, resource, tab, record, recordLoading, producerId, producer, producerLoading, farmId, farm, farmLoading, translate]);
+    }, [route, resource, tab, record, recordLoading, producerId, producer, producerLoading, farmId, farm, farmLoading, ownerOf?.resource, ownerOf?.id, owner, ownerLoading, translate]);
 };
 
 const crumbSx = {

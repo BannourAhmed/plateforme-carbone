@@ -87,8 +87,8 @@ insert into public.farms (id, producer_id, name, production_types) values
 do $$
 begin
     assert (select string_agg(code, ' ' order by sort_order) from public.partner_types where organization_id = test.id('org_b'))
-        = 'funder auditor advisory cooperative processor government research other',
-        'a new organization starts with the eight built-in types, in their order';
+        = 'funder advisory cooperative processor government research other',
+        'a new organization starts with the seven built-in types, in their order';
     assert (select name || ' ' || emoji from public.partner_types where id = test.type_id('org_a', 'funder')) = 'Bailleur de fonds 💰',
         'with their names and emojis';
     assert not exists (select 1 from public.partner_types where description is null and organization_id = test.id('org_a')),
@@ -226,7 +226,7 @@ begin
         raise exception 'a manager restored the list';
     exception when insufficient_privilege then null;
     end;
-    assert (select count(*) from public.partner_types) = 9, 'a manager reads the list';
+    assert (select count(*) from public.partner_types) = 8, 'a manager reads the list';
     raise notice 'ok: project roles take the organization''s codes; only admins change the list';
 end
 $$;
@@ -256,7 +256,7 @@ do $$
 declare
     v_rows integer;
 begin
-    assert (select count(*) from public.partner_types) = 9, 'a partner user reads the list (the portal names roles)';
+    assert (select count(*) from public.partner_types) = 8, 'a partner user reads the list (the portal names roles)';
     update public.partner_types set name = 'Non' where id = test.type_id('org_a', 'other');
     get diagnostics v_rows = row_count;
     assert v_rows = 0, 'a partner user cannot change the list';

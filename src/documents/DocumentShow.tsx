@@ -1,24 +1,22 @@
 import { Box, Card, Chip, Skeleton, Stack, Typography } from '@mui/material';
+import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import {
     DateInput,
     DeleteButton,
-    ReferenceInput,
     SelectInput,
     Show,
     TextInput,
     maxLength,
     required,
-    useGetOne,
     useLocaleState,
     useRecordContext,
     useTranslate,
 } from 'react-admin';
 import { useWatch } from 'react-hook-form';
-import { Link } from 'react-router-dom';
 import { YearInput } from '../common/YearInput';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { FormGrid, IconTile, Info, InfoGrid } from '../common/SectionCard';
-import { FarmsIcon, NotesIcon, ProducersIcon } from '../icons';
+import { NotesIcon } from '../icons';
 import { formatBytes, formatCalendarDate, formatDateTime } from '../lib/format';
 import { tokens } from '../theme';
 import { DocumentSharingCard } from '../sharing/DocumentSharingCard';
@@ -26,6 +24,7 @@ import { useCompact } from '../compact/useCompact';
 import { DocumentVersionsCard } from './DocumentVersions';
 import { FileActionBar, PhonePdfCard } from './FileActions';
 import { FILE_KIND_COLORS, FileButtons, FileKindIcon, YEARLY_CATEGORIES, type DocumentRecord } from './fields';
+import { LINK_SOURCES, LinkChips, LinkFormInputs, LinksList } from './links';
 import { useSignedUrl } from './storage';
 import { OptionChip, useOrgList } from '../orgLists/orgLists';
 
@@ -81,7 +80,6 @@ const DetailsView = () => {
     const record = useRecordContext<DocumentRecord>();
     const categories = useOrgList('document_categories');
     const [locale] = useLocaleState();
-    const { data: farm } = useGetOne('farms', { id: record?.farm_id ?? '' }, { enabled: Boolean(record?.farm_id) });
     if (!record) return null;
     return (
         <InfoGrid>
@@ -95,7 +93,6 @@ const DetailsView = () => {
             {(record.year != null || YEARLY_CATEGORIES.has(record.category)) && (
                 <Info label="resources.documents.fields.year">{record.year}</Info>
             )}
-            <Info label="resources.documents.fields.farm_id">{farm?.name}</Info>
             <Info label="resources.documents.fields.file_name">{record.file_name}</Info>
             <Info label="resources.documents.fields.size_bytes">
                 {record.size_bytes != null ? formatBytes(record.size_bytes, locale) : null}
@@ -128,9 +125,6 @@ const DetailsForm = () => {
                 <DateInput source="document_date" helperText="app.documents.date_hint" size="medium" />
                 {(year != null || YEARLY_CATEGORIES.has(category)) && <YearInput source="year" helperText="app.documents.year_hint" />}
             </FormGrid>
-            <ReferenceInput source="farm_id" reference="farms" filter={{ producer_id: record?.producer_id }}>
-                <SelectInput optionText="name" emptyText="app.documents.no_farm" />
-            </ReferenceInput>
             <TextInput source="description" multiline minRows={3} validate={maxLength(5000)} />
         </>
     );
@@ -140,8 +134,6 @@ const DocumentHeader = ({ document }: { document: DocumentRecord }) => {
     const translate = useTranslate();
     const categories = useOrgList('document_categories');
     const phone = useCompact();
-    const { data: producer } = useGetOne('producers', { id: document.producer_id });
-    const { data: farm } = useGetOne('farms', { id: document.farm_id ?? '' }, { enabled: Boolean(document.farm_id) });
     return (
         <Card sx={{ p: { xs: 2, md: 2.5 }, mb: phone ? 1.5 : 2.5 }}>
             <Stack direction={phone ? 'row' : { xs: 'column', md: 'row' }} gap={phone ? 1.5 : 2} alignItems={phone ? 'flex-start' : { md: 'center' }}>
@@ -155,28 +147,7 @@ const DocumentHeader = ({ document }: { document: DocumentRecord }) => {
                     <Stack direction="row" gap={0.75} flexWrap="wrap" sx={{ mt: 1 }}>
                         <OptionChip type={categories.view(document.category)} />
                         <Chip size="small" color="primary" variant="outlined" label={translate('app.versions.version', { version: document.version_number })} />
-                        {producer && (
-                            <Chip
-                                size="small"
-                                variant="outlined"
-                                icon={<ProducersIcon size={16} />}
-                                label={producer.display_name}
-                                component={Link}
-                                to={`/producers/${producer.id}/show/documents`}
-                                clickable
-                            />
-                        )}
-                        {farm && (
-                            <Chip
-                                size="small"
-                                variant="outlined"
-                                icon={<FarmsIcon size={16} />}
-                                label={farm.name}
-                                component={Link}
-                                to={`/farms/${farm.id}/show`}
-                                clickable
-                            />
-                        )}
+                        <LinkChips record={document} />
                     </Stack>
                 </Box>
                 {!phone && (
@@ -195,10 +166,27 @@ const DocumentHeader = ({ document }: { document: DocumentRecord }) => {
     );
 };
 
+/** What the document is about, each opening its page; none: one of the organization's own. */
+const LinksView = () => {
+    const record = useRecordContext<DocumentRecord>();
+    return record ? <LinksList record={record} /> : null;
+};
+
 const DeleteDocumentButton = ({ document }: { document: DocumentRecord }) => (
     <DeleteButton
         mutationMode="pessimistic"
-        redirect={() => `/producers/${document.producer_id}/show/documents`}
+        // Back to the documents of what it was about: its producer, else its project, partner or external party, else all of them.
+        redirect={() =>
+            document.producer_id
+                ? `/producers/${document.producer_id}/show/documents`
+                : document.project_id
+                  ? `/projects/${document.project_id}/show/documents`
+                  : document.partner_id
+                    ? `/partners/${document.partner_id}/show/documents`
+                    : document.external_party_id
+                      ? `/external_parties/${document.external_party_id}/show/documents`
+                      : '/documents'
+        }
         confirmTitle="app.documents.delete_title"
         confirmContent="app.documents.delete_body"
     />
@@ -224,6 +212,13 @@ const DocumentShowContent = () => {
                 </Card>
                 <Stack gap={phone ? 1.5 : 2.5}>
                     <InlineEditSection title="app.documents.details" icon={<NotesIcon />} view={<DetailsView />} form={<DetailsForm />} />
+                    <InlineEditSection
+                        title="app.documents.links"
+                        icon={<LinkRoundedIcon sx={{ color: 'primary.main', fontSize: 22 }} />}
+                        view={<LinksView />}
+                        form={<LinkFormInputs />}
+                        fields={LINK_SOURCES}
+                    />
                     <DocumentSharingCard document={record} />
                     <DocumentVersionsCard document={record} />
                     {/* On a phone the delete is out of the way, at the end of the page. */}

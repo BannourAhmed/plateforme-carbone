@@ -27,6 +27,7 @@ import { asNumber, type FarmPractice } from '../farmPractices/incentives';
 import { PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { formatNumber, formatPercent } from '../lib/format';
 import { tokens } from '../theme';
+import { ASSESSMENT_INTENSITY, INTENSITY_KINDS, intensityKinds, intensityUnit, intensityValue } from '../program/intensity';
 import type { Assessment, Farm, Tracking } from './data';
 import { OptionValue } from '../orgLists/orgLists';
 
@@ -84,8 +85,12 @@ const AssessmentCell = ({
     const col = (key: string) => translate(`app.tracking.col.${key}`);
     if (!assessment) return <Faint />;
     const total = assessment.total_t_co2e != null ? asNumber(assessment.total_t_co2e) : null;
-    const intensity = assessment.intensity_kg_per_kg_milk != null ? asNumber(assessment.intensity_kg_per_kg_milk) : null;
     const change = total !== null && reference ? (total - reference) / reference : null;
+    // Per kg of corrected milk, per kg of meat: the ones entered.
+    const intensities = INTENSITY_KINDS.flatMap((kind) => {
+        const value = intensityValue(assessment[ASSESSMENT_INTENSITY[kind]]);
+        return value !== null ? [`${formatNumber(value, locale, 2)} ${translate(intensityUnit(kind))}`] : [];
+    });
     return (
         <Tooltip
             arrow
@@ -98,7 +103,7 @@ const AssessmentCell = ({
                         assessment.collection_year != null && `${col('collection_year')} : ${assessment.collection_year}`,
                         total !== null && `${formatNumber(total, locale, 0)} t CO₂e`,
                         change !== null && `${change <= 0 ? '▼' : '▲'} ${formatPercent(Math.abs(change), locale, 1)} ${translate('app.program.versus_reference')}`,
-                        intensity !== null && `${formatNumber(intensity, locale, 2)} ${translate('app.units.kg_per_kg_milk')}`,
+                        ...intensities,
                         `${col('report')} : ${assessment.report_status ? translate(`app.tri_state.${assessment.report_status}`) : '—'}`,
                     ]}
                 />
@@ -122,6 +127,7 @@ const FarmDetails = ({ farm, tracking }: { farm: Farm; tracking: Tracking }) => 
     const { reference, years: followUps } = tracking.assessmentsOf(farm);
     const referenceTotal = reference?.total_t_co2e != null ? asNumber(reference.total_t_co2e) : null;
     const filled = tracking.dashboardYears.filter((year) => followUps.has(year));
+    const kinds = intensityKinds(farm.production_types, [reference, ...followUps.values()]);
     const rows: { label: string; value: (assessment: Assessment) => ReactNode }[] = [
         { label: col('collection_year'), value: (assessment) => assessment.collection_year ?? <Faint /> },
         { label: 't CO₂e', value: (assessment) => tonnes(assessment.total_t_co2e, locale) ?? <Faint /> },
@@ -138,10 +144,13 @@ const FarmDetails = ({ farm, tracking }: { farm: Farm; tracking: Tracking }) => 
                 );
             },
         },
-        {
-            label: translate('app.units.kg_per_kg_milk'),
-            value: (assessment) => (assessment.intensity_kg_per_kg_milk != null ? formatNumber(asNumber(assessment.intensity_kg_per_kg_milk), locale, 2) : <Faint />),
-        },
+        ...kinds.map((kind) => ({
+            label: translate(intensityUnit(kind)),
+            value: (assessment: Assessment) => {
+                const value = intensityValue(assessment[ASSESSMENT_INTENSITY[kind]]);
+                return value !== null ? formatNumber(value, locale, 2) : <Faint />;
+            },
+        })),
         { label: col('report'), value: (assessment) => <TriStateDot value={assessment.report_status} /> },
     ];
     return (
@@ -165,9 +174,14 @@ const FarmDetails = ({ farm, tracking }: { farm: Farm; tracking: Tracking }) => 
                             <Pair label={col('reference_year')}>{reference.year}</Pair>
                             <Pair label={col('collection_year')}>{reference.collection_year}</Pair>
                             <Pair label="t CO₂e">{tonnes(reference.total_t_co2e, locale)}</Pair>
-                            <Pair label={translate('app.units.kg_per_kg_milk')}>
-                                {reference.intensity_kg_per_kg_milk != null ? formatNumber(asNumber(reference.intensity_kg_per_kg_milk), locale, 2) : null}
-                            </Pair>
+                            {kinds.map((kind) => {
+                                const value = intensityValue(reference[ASSESSMENT_INTENSITY[kind]]);
+                                return (
+                                    <Pair key={kind} label={translate(intensityUnit(kind))}>
+                                        {value !== null ? formatNumber(value, locale, 2) : null}
+                                    </Pair>
+                                );
+                            })}
                             <Pair label={col('report')}>
                                 <TriStateDot value={reference.report_status} />
                             </Pair>

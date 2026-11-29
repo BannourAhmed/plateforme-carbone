@@ -205,7 +205,8 @@ const NewVersionDialog = ({ document, onClose }: { document: DocumentRecord; onC
 export const NewVersionButton = ({ document }: { document: DocumentRecord }) => {
     const translate = useTranslate();
     const [open, setOpen] = useState(false);
-    const { canAccess } = useCanAccess({ resource: 'document_versions', action: 'create' });
+    // The document decides: one of no producer is for those who may keep such documents.
+    const { canAccess } = useCanAccess({ resource: 'document_versions', action: 'create', record: document });
     if (!canAccess) return null;
     return (
         <>
@@ -225,7 +226,7 @@ export const DocumentVersionsCard = ({ document }: { document: DocumentRecord })
     const refresh = useRefresh();
     const [locale] = useLocaleState();
     const [deleting, setDeleting] = useState<string | number | null>(null);
-    const { canAccess: canDelete } = useCanAccess({ resource: 'document_versions', action: 'delete' });
+    const { canAccess: canDelete } = useCanAccess({ resource: 'document_versions', action: 'delete', record: document });
 
     const { data: versions = [] } = useGetList<Version>('document_versions', {
         filter: { document_id: document.id },

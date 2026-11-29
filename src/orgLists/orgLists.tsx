@@ -4,17 +4,17 @@ import { useGetList, useLocaleState, useTranslate } from 'react-admin';
 import { appFr } from '../i18n/fr';
 import { tint, tokens } from '../theme';
 
-// The organization's own lists (Paramètres → Listes): partner types, client
-// types, meeting types and document categories. Each is a table of the same
-// shape (public.partner_types, client_types, event_types, document_categories)
-// whose codes the rows hold. A new organization starts with the values the
+// The organization's own lists (Paramètres → Listes): partner types, external
+// party types, client types, meeting types and document categories. Each is a
+// table of the same shape (public.partner_types, external_party_types,
+// client_types, event_types, document_categories) whose codes the rows hold. A new organization starts with the values the
 // app had built in; their codes stay, added ones get a "custom-…" code from
 // the database. System values are the app's own: they keep their name and
 // stay offered.
 
-export type OrgListKey = 'partner_types' | 'client_types' | 'event_types' | 'document_categories';
+export type OrgListKey = 'partner_types' | 'external_party_types' | 'client_types' | 'event_types' | 'document_categories';
 
-export const ORG_LIST_KEYS: OrgListKey[] = ['partner_types', 'client_types', 'event_types', 'document_categories'];
+export const ORG_LIST_KEYS: OrgListKey[] = ['partner_types', 'external_party_types', 'client_types', 'event_types', 'document_categories'];
 
 export type OrgOptionRecord = {
     id: string;
@@ -66,6 +66,7 @@ export const ORG_LISTS: Record<OrgListKey, ListConfig> = {
         ],
         builtIn: {
             funder: ['💰', '#2f6b3a'],
+            // No longer a default (auditors are external parties, 20261128235000): kept for the organizations that still use it.
             auditor: ['🔎', '#2c5f96'],
             advisory: ['🧭', '#22706a'],
             cooperative: ['🤝', '#8a5a0b'],
@@ -75,6 +76,22 @@ export const ORG_LISTS: Record<OrgListKey, ListConfig> = {
             other: ['🏷️', '#5b6b7f'],
         },
         restore: (organizationId) => ['restore_default_partner_types', { p_organization_id: organizationId }],
+    },
+    // What an external party does (external_parties.party_types). "verifier" is the app's own:
+    // a project's third-party verifier is picked among the external parties that have it.
+    external_party_types: {
+        group: 'external_party_type',
+        texts: 'app.external_party_types',
+        usage: [{ table: 'external_parties', column: 'party_types', array: true, label: 'used_by' }],
+        builtIn: {
+            verifier: ['🔎', '#2c5f96'],
+            laboratory: ['🧪', '#5845b3'],
+            consultant: ['🧭', '#22706a'],
+            supplier: ['🚚', '#9a4f1c'],
+            government: ['🏛️', '#3f6183'],
+            other: ['🏷️', '#5b6b7f'],
+        },
+        restore: (organizationId) => ['restore_default_options', { p_organization_id: organizationId, p_list: 'external_party_types' }],
     },
     client_types: {
         group: 'client_type',

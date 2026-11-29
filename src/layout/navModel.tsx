@@ -4,6 +4,7 @@ import {
     CalculatorIcon,
     CalendarIcon,
     DocumentsIcon,
+    ExternalPartiesIcon,
     FarmsIcon,
     OverviewIcon,
     PartnersIcon,
@@ -27,6 +28,8 @@ export type NavItem = {
     caption?: string | null;
     /** Shorter words for the phone's bottom bar. */
     shortLabel?: string;
+    /** A label too long for one line of the sidebar ("Intervenants externes"): it takes a second line rather than being cut off. */
+    wraps?: boolean;
 };
 
 /** A heading over its items, or a rule, or neither (the group simply follows the one above). */
@@ -41,7 +44,8 @@ const settings: NavItem = { to: '/settings', label: 'app.menu.settings', icon: S
 /**
  * The team's pages, grouped by what they work on: the day (overview and
  * agenda), the producers and their farms, the programme (projects, their
- * follow-up and the partners who fund them), the files kept on them, the
+ * follow-up, the partners who fund them and the third parties who verify
+ * them), the files kept on them, the
  * tools, then administration; an empty group disappears with its heading.
  * The sidebar (AppMenu) and the phone's "Plus" sheet both draw this.
  */
@@ -57,6 +61,7 @@ export const useTeamNav = (): NavSection[] => {
                 { to: '/projects', label: 'app.menu.projects', icon: ProjectsIcon },
                 { to: '/tracking', label: 'app.menu.tracking', icon: PracticesIcon },
                 { to: '/partners', label: 'app.menu.partners', icon: PartnersIcon },
+                { to: '/external_parties', label: 'app.menu.external_parties', icon: ExternalPartiesIcon, wraps: true },
             ],
         },
         {

@@ -24,6 +24,8 @@ export type HistoryLookups = {
     /** Partners and document titles, for the documents shared with a partner. */
     partners?: Map<string, string>;
     documents?: Map<string, string>;
+    /** External parties: a document filed under one, a project's third-party verifier. */
+    externalParties?: Map<string, string>;
     /** Names of the organization's own lists, by code group (client_type, document_category). */
     options?: Record<string, (code: string) => string>;
 };
@@ -54,8 +56,15 @@ const TABLE_CODE_GROUPS: Record<string, Record<string, string>> = {
         performance_eligible: 'tri_state',
         cost_level: 'cost_level',
     },
-    farm_practice_years: { proof_received: 'tri_state', advisor_verified: 'tri_state', adoption_eligible: 'tri_state' },
+    farm_practice_years: {
+        proof_received: 'tri_state',
+        advisor_verified: 'tri_state',
+        adoption_eligible: 'tri_state',
+        third_party_verified: 'tri_state',
+        third_party_proof: 'tri_state',
+    },
     farm_carbon_assessments: { kind: 'assessment_kind', report_status: 'tri_state' },
+    external_parties: { party_types: 'external_party_type' },
 };
 
 const groupOf = (table: string, field: string) => TABLE_CODE_GROUPS[table]?.[field] ?? CODE_GROUPS[field];
@@ -81,6 +90,11 @@ const formatValue = (table: string, field: string, value: unknown, translate: Tr
     if (field === 'project_id') {
         const project = lookups.projects?.get(String(value));
         if (project) return project.code || project.name;
+    }
+    // The external party a document is filed under, or a project's third-party verifier.
+    if (field === 'external_party_id' || field === 'verifier_id') {
+        const party = lookups.externalParties?.get(String(value));
+        if (party) return party;
     }
     if (field === 'country_code') return countryName(String(value), locale);
     const group = groupOf(table, field);

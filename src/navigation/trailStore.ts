@@ -25,6 +25,7 @@ export const PAGE_LABELS: Record<string, string> = {
     '/projects': 'app.menu.projects',
     '/tracking': 'app.menu.tracking',
     '/partners': 'app.menu.partners',
+    '/external_parties': 'app.menu.external_parties',
     '/documents': 'app.menu.documents',
     '/photos': 'app.menu.photos',
     '/calculator': 'app.menu.calculator',

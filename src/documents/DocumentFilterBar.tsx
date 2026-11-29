@@ -16,11 +16,12 @@ import {
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import SearchIcon from '@mui/icons-material/Search';
 import ViewListRoundedIcon from '@mui/icons-material/ViewListRounded';
-import { useGetList, useListContext, useStore, useTranslate, type RaRecord } from 'react-admin';
+import { useListContext, useStore, useTranslate } from 'react-admin';
 import { PhoneFilterBar } from '../common/FilterBar';
 import { useCompact } from '../compact/useCompact';
 import { FILE_KINDS, SIZE_BUCKETS } from '../domain';
 import { FILE_KIND_COLORS, FileKindIcon } from './fields';
+import { LINK_KINDS, LINK_SOURCE, LinkOptionLine, linkGroupKey, useLinkOptions, type LinkOption } from './links';
 import { useOrgList } from '../orgLists/orgLists';
 
 export type DocumentsView = 'list' | 'cards';
@@ -70,15 +71,21 @@ const dateRange = (choice: DateChoice, from: string, to: string): { gte?: Date; 
 
 const asList = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
 
+/** The organization's own documents: linked to no producer, project, partner nor external party (a farm comes with its producer). */
+const UNLINKED_FILTER = { 'producer_id@is': 'null', 'project_id@is': 'null', 'partner_id@is': 'null', 'external_party_id@is': 'null' } as const;
+const LINK_FILTER_KEYS = [...LINK_KINDS.map((kind) => LINK_SOURCE[kind]), ...Object.keys(UNLINKED_FILTER)];
+const UNLINKED: LinkOption = { kind: 'none', id: 'none', label: '' };
+
 /**
  * Filters over a list of documents (a producer's tab or the whole library):
  * name, type of file, size, category, upload date or a range of dates.
  */
 export const DocumentFilterBar = ({
-    showProducer = false,
+    showLinks = false,
     variant = 'documents',
 }: {
-    showProducer?: boolean;
+    /** A "Lié à" picker: a producer, farm, project, partner or external party, or none (the organization's own). */
+    showLinks?: boolean;
     /** Photos only: no file types, sizes, categories nor view switch. */
     variant?: 'documents' | 'photos';
 }) => {
@@ -93,11 +100,10 @@ export const DocumentFilterBar = ({
     const [from, setFrom] = useState('');
     const [to, setTo] = useState('');
 
-    const { data: producers = [] } = useGetList<RaRecord>(
-        'producers',
-        { pagination: { page: 1, perPage: 500 }, sort: { field: 'display_name', order: 'ASC' } },
-        { enabled: showProducer },
-    );
+    // The options load when the picker first opens, or at once when the list is already filtered by a link.
+    const linkFiltered = LINK_FILTER_KEYS.some((key) => filterValues[key] !== undefined);
+    const [linksWanted, setLinksWanted] = useState(false);
+    const { options: linkOptions, isPending: linksPending } = useLinkOptions(showLinks && (linksWanted || linkFiltered));
 
     const update = (changes: Record<string, unknown>) => setFilters({ ...filterValues, ...changes }, undefined);
 
@@ -121,10 +127,21 @@ export const DocumentFilterBar = ({
                 filterValues['size_bytes@gte'] === bucket.from && filterValues['size_bytes@lt'] === bucket.below,
         )?.key ?? 'any';
     const sortKey = SORTS.find((item) => item.field === sort.field && item.order === sort.order)?.key ?? 'newest';
-    const selectedProducer = useMemo(
-        () => producers.find((producer) => producer.id === filterValues.producer_id) ?? null,
-        [producers, filterValues.producer_id],
+    const unlinked = { ...UNLINKED, label: translate('app.documents.link_filter_none'), secondary: translate('app.documents.link_filter_none_hint') };
+    const allLinkOptions = useMemo(
+        () => [unlinked, ...LINK_KINDS.flatMap((kind) => linkOptions[kind])],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [linkOptions, unlinked.label],
     );
+    // The farm first: the narrower choice, should a link name both a farm and its producer.
+    const selectedLink = useMemo(() => {
+        if (filterValues['producer_id@is'] === 'null') return allLinkOptions[0];
+        for (const kind of ['farm', 'producer', 'project', 'partner', 'external_party'] as const) {
+            const id = filterValues[LINK_SOURCE[kind]];
+            if (id) return allLinkOptions.find((option) => option.kind === kind && option.id === String(id)) ?? null;
+        }
+        return null;
+    }, [allLinkOptions, filterValues]);
     const active = Object.entries(filterValues).some(([, value]) => value !== undefined && value !== '');
     const reset = () => {
         setSearch('');
@@ -154,16 +171,33 @@ export const DocumentFilterBar = ({
         />
     );
 
-    const producerPicker = (
+    const linkPicker = (
         <Autocomplete
             size="small"
-            options={producers}
-            value={selectedProducer}
-            getOptionLabel={(option) => String(option.display_name ?? '')}
-            isOptionEqualToValue={(option, value) => option.id === value.id}
-            onChange={(_event, value) => update({ producer_id: value?.id ?? undefined })}
-            renderInput={(params) => <TextField {...params} margin="none" placeholder={translate('resources.documents.fields.producer_id')} />}
-            sx={{ flex: 1.5, minWidth: 200 }}
+            options={allLinkOptions}
+            value={selectedLink}
+            loading={linksPending}
+            onOpen={() => setLinksWanted(true)}
+            groupBy={(option) => (option.kind === 'none' ? '' : translate(linkGroupKey(option)))}
+            getOptionLabel={(option) => option.label}
+            isOptionEqualToValue={(option, value) => option.kind === value.kind && option.id === value.id}
+            onChange={(_event, option) => {
+                const cleared = Object.fromEntries(LINK_FILTER_KEYS.map((key) => [key, undefined]));
+                if (!option) update(cleared);
+                else if (option.kind === 'none') update({ ...cleared, ...UNLINKED_FILTER });
+                else update({ ...cleared, [LINK_SOURCE[option.kind]]: option.id });
+            }}
+            renderOption={({ key, ...props }, option) => (
+                <li key={key} {...props}>
+                    <LinkOptionLine option={option} />
+                </li>
+            )}
+            noOptionsText={translate('app.documents.link_no_options')}
+            loadingText={translate('ra.page.loading')}
+            renderInput={(params) => <TextField {...params} margin="none" placeholder={translate('app.documents.link_filter')} />}
+            // Wider than the field when it needs to be: farms read with their producer.
+            slotProps={{ popper: { sx: { minWidth: 320 }, placement: 'bottom-start' } }}
+            sx={{ flex: 1.5, minWidth: 220 }}
         />
     );
     const categoryPicker = (
@@ -316,7 +350,8 @@ export const DocumentFilterBar = ({
         const on = new Set(
             Object.entries(filterValues)
                 .filter(([key, value]) => key !== 'q' && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0))
-                .map(([key]) => key.split('@')[0]),
+                // The link filter is one choice, whichever columns it sets ("Sans lien" sets three).
+                .map(([key]) => (LINK_FILTER_KEYS.includes(key) ? 'link' : key.split('@')[0])),
         ).size;
         return (
             <PhoneFilterBar
@@ -325,7 +360,7 @@ export const DocumentFilterBar = ({
                 count={translate(documents ? 'app.documents.count' : 'app.photos.count', { smart_count: total ?? 0 })}
                 onReset={reset}
             >
-                {showProducer && producerPicker}
+                {showLinks && linkPicker}
                 {documents && (
                     <Stack direction="row" gap={1} flexWrap="wrap">
                         {kindChips}
@@ -351,7 +386,7 @@ export const DocumentFilterBar = ({
         <Stack gap={1.5} sx={{ mb: 2 }}>
             <Stack direction={{ xs: 'column', md: 'row' }} gap={1.5} alignItems={{ md: 'center' }}>
                 {searchBox}
-                {showProducer && producerPicker}
+                {showLinks && linkPicker}
                 {documents && categoryPicker}
                 {sortPicker}
                 {documents && viewToggle}

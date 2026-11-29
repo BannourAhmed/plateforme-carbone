@@ -19,6 +19,13 @@ const TwoLineLabel = ({ name, code }: { name: string; code: string }) => (
     </Box>
 );
 
+/** A long label whole, on two lines when the sidebar is too narrow for one, instead of cut off with "…". */
+const WrappingLabel = ({ text }: { text: string }) => (
+    <Box component="span" title={text} sx={{ display: 'block', minWidth: 0, whiteSpace: 'normal', lineHeight: 1.25 }}>
+        {text}
+    </Box>
+);
+
 /**
  * The sidebar: the sections of src/layout/navModel (the phone's "Plus" sheet
  * draws the same ones). MenuList takes its entries as direct children (no
@@ -46,7 +53,14 @@ const SideMenu = ({ sections }: { sections: NavSection[] }) => {
         }
         for (const item of section.items) {
             const Icon = item.icon;
-            const label = item.caption ? <TwoLineLabel name={item.label} code={item.caption} /> : item.label;
+            // Folded to icons, a label stays on its one clipped line (its tooltip names it).
+            const label = item.caption ? (
+                <TwoLineLabel name={item.label} code={item.caption} />
+            ) : item.wraps && open ? (
+                <WrappingLabel text={translate(item.label, { _: item.label })} />
+            ) : (
+                item.label
+            );
             entries.push(
                 item.to === '/' ? (
                     <Menu.DashboardItem key={item.to} primaryText={item.label} leftIcon={<Icon />} />

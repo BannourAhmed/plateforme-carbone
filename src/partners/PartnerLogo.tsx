@@ -49,20 +49,32 @@ export const PartnerLogo = forwardRef<HTMLDivElement, PartnerLogoProps>(({ partn
 });
 PartnerLogo.displayName = 'PartnerLogo';
 
-/** The big logo of a partner's page, with a button to set, change or remove it. */
-export const EditablePartnerLogo = ({ partner, size = 112 }: { partner: PartnerLike; size?: number }) => {
+/**
+ * The big logo of a partner's page, with a button to set, change or remove it.
+ * An external party's page passes its resource: its logo is kept the same way,
+ * in its own table and folder (<organization>/<resource>/<id>/logo/).
+ */
+export const EditablePartnerLogo = ({
+    partner,
+    size = 112,
+    resource = 'partners',
+}: {
+    partner: PartnerLike;
+    size?: number;
+    resource?: 'partners' | 'external_parties';
+}) => {
     const translate = useTranslate();
     const notify = useNotify();
     const input = useRef<HTMLInputElement>(null);
     const [menu, setMenu] = useState<HTMLElement | null>(null);
     const [busy, setBusy] = useState(false);
     const [update] = useUpdate();
-    const { canAccess } = useCanAccess({ resource: 'partners', action: 'edit', record: partner });
+    const { canAccess } = useCanAccess({ resource, action: 'edit', record: partner });
 
     const save = (logoPath: string | null) =>
         new Promise<void>((resolve, reject) =>
             update(
-                'partners',
+                resource,
                 { id: partner.id, data: { logo_path: logoPath }, previousData: partner },
                 { mutationMode: 'pessimistic', onSuccess: () => resolve(), onError: (error) => reject(error) },
             ),
@@ -74,7 +86,7 @@ export const EditablePartnerLogo = ({ partner, size = 112 }: { partner: PartnerL
         try {
             const { file: image } = await normalizeImageFile(file, { maxEdge: 512, maxBytes: 200 * 1024 });
             const extension = image.type === 'image/png' ? 'png' : 'jpg';
-            uploadedPath = `${partner.organization_id}/partners/${partner.id}/logo/${crypto.randomUUID()}.${extension}`;
+            uploadedPath = `${partner.organization_id}/${resource}/${partner.id}/logo/${crypto.randomUUID()}.${extension}`;
             const { error } = await supabase.storage
                 .from(DOCUMENTS_BUCKET)
                 .upload(uploadedPath, image, { contentType: image.type, upsert: false });

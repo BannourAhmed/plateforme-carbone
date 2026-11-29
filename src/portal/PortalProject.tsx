@@ -14,7 +14,8 @@ import { ENROLLMENT_STATUS_COLORS, PRODUCTION_EMOJI } from '../domain';
 import type { FarmPractice } from '../farmPractices/incentives';
 import { practiceColumns, PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { DocumentsIcon, FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProjectsIcon } from '../icons';
-import { formatMoney, formatNumber, formatPercent, yearsBetween } from '../lib/format';
+import { formatMoney, formatNumber, formatPercent } from '../lib/format';
+import { countedYears } from '../projects/period';
 import { websiteHref } from '../partners/PartnerForm';
 import { PartnerLogo } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
@@ -467,7 +468,7 @@ const ProjectPage = ({ data, projectId }: { data: PortalData; projectId: string 
             )}
             {tab === 'practices' && (
                 <SectionCard title="app.portal.practices" icon={<PracticesIcon />} subtitle={translate('app.portal.practices_hint')}>
-                    <PortalPractices data={data} practices={practices} years={yearsBetween(project.start_date, project.end_date)} />
+                    <PortalPractices data={data} practices={practices} years={countedYears(project)} />
                 </SectionCard>
             )}
             {tab === 'documents' && (

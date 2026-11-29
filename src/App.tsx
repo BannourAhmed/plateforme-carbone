@@ -6,9 +6,10 @@ import { ResetPasswordPage } from './auth/ResetPasswordPage';
 import { Dashboard } from './dashboard/Dashboard';
 import { DocumentList, DocumentShow } from './documents';
 import { EstimateShow } from './estimates';
+import { ExternalPartyCreate, ExternalPartyList, ExternalPartyShow } from './externalParties';
 import { FarmCreate, FarmList, FarmShow } from './farms';
 import { i18nProvider } from './i18n/i18nProvider';
-import { DocumentsIcon, FarmsIcon, PartnersIcon, ProducersIcon, ProjectsIcon, TeamIcon } from './icons';
+import { DocumentsIcon, ExternalPartiesIcon, FarmsIcon, PartnersIcon, ProducersIcon, ProjectsIcon, TeamIcon } from './icons';
 import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from './login/LoginPage';
 import { MemberCreate, MemberEdit, MemberList } from './members';
@@ -89,6 +90,15 @@ export const App = () => {
                         <Resource name="farms" list={FarmList} create={FarmCreate} show={FarmShow} icon={FarmsIcon} recordRepresentation="name" />
                         <Resource name="projects" list={ProjectList} create={ProjectCreate} show={ProjectShow} icon={ProjectsIcon} recordRepresentation="name" />
                         <Resource name="partners" list={PartnerList} create={PartnerCreate} show={PartnerShow} icon={PartnersIcon} recordRepresentation="name" />
+                        {/* The outside organizations that are not partners (auditors, laboratories…): their own table. */}
+                        <Resource
+                            name="external_parties"
+                            list={ExternalPartyList}
+                            create={ExternalPartyCreate}
+                            show={ExternalPartyShow}
+                            icon={ExternalPartiesIcon}
+                            recordRepresentation="name"
+                        />
                         <Resource name="documents" list={DocumentList} show={DocumentShow} icon={DocumentsIcon} recordRepresentation="title" />
                         <Resource
                             name="memberships"

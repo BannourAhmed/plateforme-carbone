@@ -23,9 +23,16 @@ export type ProjectRecord = RaRecord & {
     start_date: string | null;
     end_date: string | null;
     reference_year: number | null;
+    /**
+     * The first year counted for the follow-up, the incentives and the totals (src/projects/period.ts);
+     * null = the year the project starts. Absent on a database before 20261129001000.
+     */
+    incentives_start_year?: number | null;
     adoption_incentive: number | null;
     performance_incentive: number | null;
     notes: string | null;
+    /** Its third-party verifier, if one is named (an external party of type verifier; 20261128235000). */
+    verifier_id?: string | null;
     partners?: { id: string; partner_id: string; partner: PartnerLike | null }[];
     /** The farms taking part, each with its producer (public.project_farms). */
     farms?: {

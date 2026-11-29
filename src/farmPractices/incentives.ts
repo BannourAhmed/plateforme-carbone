@@ -1,6 +1,7 @@
 import type { RaRecord } from 'react-admin';
 import type { CostLevel, EligibilityState, PracticeStatus, TriState } from '../domain';
 import type { Practice } from '../practices/PracticeChip';
+import { yearCounts, type ProjectPeriod } from '../projects/period';
 
 export type PracticeYear = RaRecord & {
     farm_practice_id: string;
@@ -10,6 +11,9 @@ export type PracticeYear = RaRecord & {
     proof_received: TriState | null;
     advisor_verified: TriState | null;
     adoption_eligible: EligibilityState | null;
+    /** For information only: never part of the eligibility. Optional: the partner portal does not send them. */
+    third_party_verified?: TriState | null;
+    third_party_proof?: TriState | null;
     notes: string | null;
 };
 
@@ -29,14 +33,18 @@ export type FarmPractice = RaRecord & {
     estimated_reduction_t: number | string | null;
     estimated_reduction_pct: number | string | null;
     estimated_total_t: number | string | null;
+    /** How much the practice should lower the farm's intensity, kg CO₂e per kg of corrected milk / of meat (src/program/intensity.ts). */
+    estimated_reduction_kg_per_kg_milk?: number | string | null;
+    estimated_reduction_kg_per_kg_meat?: number | string | null;
     follow_up: TriState | null;
     cost_level: CostLevel | null;
     subsidy: TriState | null;
     performance_eligible: TriState | null;
     created_at: string;
     practice: Practice | null;
-    project: { id: string; name: string; code: string | null; start_date?: string | null; end_date?: string | null } | null;
-    farm: { id: string; name: string } | null;
+    /** Its project, with what tells the years it counts (src/projects/period.ts). */
+    project: ({ id: string; name: string; code: string | null } & ProjectPeriod) | null;
+    farm: { id: string; name: string; production_types?: string[] | null } | null;
     years: PracticeYear[] | null;
 };
 
@@ -44,8 +52,9 @@ export type ProjectIncentives = { adoption_incentive: number | string | null; pe
 
 const number = (value: number | string | null | undefined) => (value === null || value === undefined || value === '' ? 0 : Number(value));
 
-/** t CO2e observed over the years followed so far. */
-export const observedTotal = (practice: FarmPractice) => (practice.years ?? []).reduce((sum, year) => sum + number(year.reduction_t), 0);
+/** t CO2e observed over the years followed so far; a year before the project counts (preparation) is left out. */
+export const observedTotal = (practice: FarmPractice) =>
+    (practice.years ?? []).reduce((sum, year) => (yearCounts(practice.project, year.year) ? sum + number(year.reduction_t) : sum), 0);
 
 /** t CO2e expected over the practice's duration (yearly estimate × duration). */
 export const estimatedTotal = (practice: FarmPractice) => number(practice.estimated_total_t);
@@ -53,7 +62,8 @@ export const estimatedTotal = (practice: FarmPractice) => number(practice.estima
 /**
  * A farm's incentives within one project, as the program's guide sets them:
  *  - adoption: the yearly amount, once per year in which at least one of the
- *    farm's practices is eligible, whatever the number of practices;
+ *    farm's practices is eligible, whatever the number of practices, from
+ *    the project's first counted year on;
  *  - performance: the end-of-project amount × observed ÷ estimated reduction,
  *    over the practices eligible for it, capped at the full amount.
  * The sheet's example: 5 years × 1 500 $, and 8 500 $ × 325 ÷ 350 = 7 893 $.
@@ -61,7 +71,9 @@ export const estimatedTotal = (practice: FarmPractice) => number(practice.estima
 export const farmIncentives = (practices: FarmPractice[], project: ProjectIncentives | null | undefined) => {
     const years = new Set<number>();
     for (const practice of practices) {
-        for (const year of practice.years ?? []) if (year.adoption_eligible === 'yes') years.add(year.year);
+        for (const year of practice.years ?? []) {
+            if (year.adoption_eligible === 'yes' && yearCounts(practice.project, year.year)) years.add(year.year);
+        }
     }
     const eligible = practices.filter((practice) => practice.performance_eligible === 'yes');
     const estimated = eligible.reduce((sum, practice) => sum + estimatedTotal(practice), 0);
@@ -84,9 +96,11 @@ export const farmIncentives = (practices: FarmPractice[], project: ProjectIncent
 /** A practice's follow-up of one year, if entered. */
 export const practiceYear = (practice: FarmPractice, year: number) => (practice.years ?? []).find((row) => row.year === year);
 
-/** The adoption incentive's eligibility for a year; NA before the practice was in place. */
+/** The adoption incentive's eligibility for a year; NA before the project counts, or before the practice was in place. */
 export const eligibilityOf = (practice: FarmPractice, year: number): EligibilityState | null =>
-    practiceYear(practice, year)?.adoption_eligible ?? (practice.implemented_year != null && year < practice.implemented_year ? 'na' : null);
+    !yearCounts(practice.project, year)
+        ? 'na'
+        : (practiceYear(practice, year)?.adoption_eligible ?? (practice.implemented_year != null && year < practice.implemented_year ? 'na' : null));
 
 /** All practices' totals, eligible or not (what the sheet's total row shows). */
 export const practiceTotals = (practices: FarmPractice[]) => {
@@ -109,16 +123,17 @@ export const asNumber = number;
 
 /**
  * The adoption incentive's eligibility for one year, as the database derives
- * it (private.derive_adoption_eligibility): NA before the practice is in
- * place, yes once the proof is received and verified, no if either is
- * refused, pending otherwise. Used to preview the value while typing.
+ * it (private.derive_adoption_eligibility): NA before the project counts or
+ * the practice is in place, yes once the proof is received and verified, no if
+ * either is refused, pending otherwise. Used to preview the value while typing.
  */
 export const deriveEligibility = (
-    practice: Pick<FarmPractice, 'implemented_year' | 'status'>,
+    practice: Pick<FarmPractice, 'implemented_year' | 'status' | 'project'>,
     year: number,
     proof: string | null | undefined,
     verified: string | null | undefined,
 ): 'yes' | 'no' | 'pending' | 'na' => {
+    if (!yearCounts(practice.project, year)) return 'na';
     if (practice.implemented_year != null && year < practice.implemented_year) return 'na';
     if (practice.implemented_year == null && practice.status !== 'implemented' && practice.status !== 'verified') return 'na';
     if (proof === 'yes' && verified === 'yes') return 'yes';

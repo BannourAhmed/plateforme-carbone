@@ -59,12 +59,14 @@ import { ASSESSMENT_KINDS, TRI_STATE_COLORS, TRI_STATES, choices, type Assessmen
 import { asNumber, type FarmPractice } from '../farmPractices/incentives';
 import { PracticePicker } from '../farmPractices/PracticePicker';
 import { DocumentsIcon, EmissionsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, TeamIcon } from '../icons';
-import { formatCalendarDate, formatNumber, formatPercent, yearsBetween } from '../lib/format';
+import { formatCalendarDate, formatNumber, formatPercent } from '../lib/format';
+import { countedYears } from '../projects/period';
 import { OptionTilesInput } from '../orgLists/OptionTiles';
 import { OptionValue } from '../orgLists/orgLists';
 import { PracticeChip } from '../practices/PracticeChip';
 import { tokens } from '../theme';
 import { FarmProjectsCard } from './FarmProjectsCard';
+import { ASSESSMENT_INTENSITY, intensityKinds, intensityUnit, intensityValue, type IntensityKind } from './intensity';
 import { useFarmProjects } from './useFarmProjects';
 
 type Farm = RaRecord & {
@@ -75,6 +77,7 @@ type Farm = RaRecord & {
     client_type: string | null;
     decarbonization_plan: TriState | null;
     reduction_practices: TriState | null;
+    production_types: string[] | null;
     notes: string | null;
 };
 
@@ -85,8 +88,15 @@ type Assessment = RaRecord & {
     collection_year: number | null;
     total_t_co2e: number | string | null;
     intensity_kg_per_kg_milk: number | string | null;
+    intensity_kg_per_kg_meat: number | string | null;
     report_status: TriState | null;
     notes: string | null;
+};
+
+/** An assessment's intensity, as the table shows it. */
+const intensityText = (assessment: Assessment, kind: IntensityKind, locale: string) => {
+    const value = intensityValue(assessment[ASSESSMENT_INTENSITY[kind]]);
+    return value !== null ? formatNumber(value, locale, 2) : null;
 };
 
 type DocumentRow = RaRecord & { title: string; category: string; year: number | null; document_date: string | null; created_at: string; version_number: number };
@@ -428,12 +438,15 @@ const AssessmentDialog = ({
     row,
     defaults,
     reference,
+    kinds,
     onClose,
 }: {
     farmId: RaRecord['id'];
     row: Assessment | null;
     defaults: Partial<Assessment>;
     reference: number | null;
+    /** The intensities the farm is followed by: per kg of corrected milk, of meat. */
+    kinds: IntensityKind[];
     onClose: () => void;
 }) => {
     const translate = useTranslate();
@@ -470,12 +483,15 @@ const AssessmentDialog = ({
                     </FormGrid>
                     <FormGrid>
                         <DecimalInput source="total_t_co2e" unit="t CO₂e" validate={minValue(0)} helperText="app.program.total_hint" />
-                        <DecimalInput
-                            source="intensity_kg_per_kg_milk"
-                            unit={translate('app.units.kg_per_kg_milk')}
-                            validate={minValue(0)}
-                            helperText="app.program.intensity_hint"
-                        />
+                        {kinds.map((kind) => (
+                            <DecimalInput
+                                key={kind}
+                                source={ASSESSMENT_INTENSITY[kind]}
+                                unit={translate(intensityUnit(kind))}
+                                validate={minValue(0)}
+                                helperText={kind === 'milk' ? 'app.program.intensity_hint' : 'app.program.intensity_meat_hint'}
+                            />
+                        ))}
                     </FormGrid>
                     <VersusReference reference={reference} />
                     <SelectInput source="report_status" choices={choices(TRI_STATES, 'app.tri_state')} emptyText="—" helperText="app.program.report_hint" />
@@ -525,9 +541,12 @@ const AssessmentsCard = () => {
     );
     if (!farm) return null;
 
+    // Per kg of corrected milk for a dairy farm, per kg of meat for beef (and any already entered).
+    const kinds = intensityKinds(farm.production_types, rows);
+
     // The years the farm's current projects ask for (2027 … 2031), and their reference year.
     const active = enrollments.filter((row) => row.status !== 'withdrawn');
-    const projectYears = [...new Set(active.flatMap((row) => yearsBetween(row.project?.start_date, row.project?.end_date)))];
+    const projectYears = [...new Set(active.flatMap((row) => countedYears(row.project)))];
     const references = rows.filter((row) => row.kind === 'reference').sort((a, b) => b.year - a.year);
     const reference = references[0];
     const referenceTotal = reference?.total_t_co2e != null ? asNumber(reference.total_t_co2e) : null;
@@ -662,11 +681,14 @@ const AssessmentsCard = () => {
                                                     </Box>
                                                 )}
                                             </Box>
-                                            {assessment.intensity_kg_per_kg_milk != null && (
-                                                <span>
-                                                    {formatNumber(asNumber(assessment.intensity_kg_per_kg_milk), locale, 2)} {translate('app.units.kg_per_kg_milk')}
-                                                </span>
-                                            )}
+                                            {kinds.map((kind) => {
+                                                const value = intensityText(assessment, kind, locale);
+                                                return value !== null ? (
+                                                    <span key={kind}>
+                                                        {value} {translate(intensityUnit(kind))}
+                                                    </span>
+                                                ) : null;
+                                            })}
                                             {assessment.collection_year != null && (
                                                 <span>
                                                     {translate('resources.farm_carbon_assessments.fields.collection_year')} {assessment.collection_year}
@@ -702,7 +724,11 @@ const AssessmentsCard = () => {
                                 <TableCell>{translate('resources.farm_carbon_assessments.fields.year')}</TableCell>
                                 <TableCell>{translate('resources.farm_carbon_assessments.fields.collection_year')}</TableCell>
                                 <TableCell align="right">{translate('resources.farm_carbon_assessments.fields.total_t_co2e')}</TableCell>
-                                <TableCell align="right">{translate('resources.farm_carbon_assessments.fields.intensity_kg_per_kg_milk')}</TableCell>
+                                {kinds.map((kind) => (
+                                    <TableCell key={kind} align="right">
+                                        {translate(`resources.farm_carbon_assessments.fields.${ASSESSMENT_INTENSITY[kind]}`)}
+                                    </TableCell>
+                                ))}
                                 <TableCell>{translate('resources.farm_carbon_assessments.fields.report_status')}</TableCell>
                                 <TableCell padding="checkbox" />
                             </TableRow>
@@ -738,9 +764,11 @@ const AssessmentsCard = () => {
                                                         </Tooltip>
                                                     )}
                                                 </TableCell>
-                                                <TableCell align="right">
-                                                    {assessment.intensity_kg_per_kg_milk != null ? formatNumber(asNumber(assessment.intensity_kg_per_kg_milk), locale, 2) : '—'}
-                                                </TableCell>
+                                                {kinds.map((kind) => (
+                                                    <TableCell key={kind} align="right">
+                                                        {intensityText(assessment, kind, locale) ?? '—'}
+                                                    </TableCell>
+                                                ))}
                                                 <TableCell>
                                                     <Stack gap={0.5}>
                                                         <Box>
@@ -758,7 +786,7 @@ const AssessmentsCard = () => {
                                                 </TableCell>
                                             </>
                                         ) : (
-                                            <TableCell colSpan={4} sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
+                                            <TableCell colSpan={3 + kinds.length} sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
                                                 {translate('app.program.to_enter')}
                                             </TableCell>
                                         )}
@@ -772,15 +800,20 @@ const AssessmentsCard = () => {
                     </Table>
                 </Box>
             )}
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-                {translate('resources.farm_carbon_assessments.fields.intensity_kg_per_kg_milk')} : {translate('app.units.kg_per_kg_milk')}
-            </Typography>
+            {kinds.length > 0 && (
+                <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+                    {kinds
+                        .map((kind) => `${translate(`resources.farm_carbon_assessments.fields.${ASSESSMENT_INTENSITY[kind]}`)} : ${translate(intensityUnit(kind))}`)
+                        .join(' · ')}
+                </Typography>
+            )}
             {editing && (
                 <AssessmentDialog
                     farmId={farm.id}
                     row={editing.row}
                     defaults={editing.defaults}
                     reference={referenceTotal}
+                    kinds={kinds}
                     onClose={() => {
                         setEditing(null);
                         refresh();

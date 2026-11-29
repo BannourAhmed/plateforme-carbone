@@ -1,5 +1,6 @@
 import { useGetList, type RaRecord } from 'react-admin';
 import type { EnrollmentStatus, ProjectStatus, TransferReason } from '../domain';
+import { defaultDuration, firstCountedYear } from '../projects/period';
 
 /** A handover as an enrollment embeds it (farm.transfers): enough to say who ran the farm when. */
 export type HandoverSummary = {
@@ -44,12 +45,12 @@ export type FarmEnrollment = RaRecord & {
         start_date: string | null;
         end_date: string | null;
         reference_year: number | null;
+        /** The first year the project counts (follow-up, incentives, totals); empty = the year it starts. */
+        incentives_start_year?: number | null;
         adoption_incentive: number | null;
         performance_incentive: number | null;
     } | null;
 };
-
-const yearOf = (date: string | null | undefined) => (date ? Number(date.slice(0, 4)) : null);
 
 /** Current enrollments first: enrolled before withdrawn or done, running projects before planned and finished ones. */
 const rank = (row: FarmEnrollment) =>
@@ -69,13 +70,10 @@ export const useFarmProjects = (farmId: RaRecord['id'] | undefined) => {
     return { enrollments, isPending, refetch };
 };
 
-/** A practice's default years from its project: it starts with the project and runs to its end. */
+/** A practice's default years from its project: it starts with the project's first counted year and runs to its end. */
 export const projectDefaults = (project: FarmEnrollment['project'] | undefined) => {
-    const start = yearOf(project?.start_date);
-    const end = yearOf(project?.end_date);
-    const thisYear = new Date().getFullYear();
-    const planned = start ?? thisYear + 1;
-    return { planned_year: planned, duration_years: end && end >= planned ? end - planned + 1 : null };
+    const planned = firstCountedYear(project) ?? new Date().getFullYear() + 1;
+    return { planned_year: planned, duration_years: defaultDuration(project, planned) };
 };
 
 /** The farm's handovers since it joined the project, in order: who ran it during the project. */
@@ -84,4 +82,3 @@ export const handoversDuring = (enrollment: Pick<FarmEnrollment, 'enrolled_on' |
         .filter((transfer) => !enrollment.enrolled_on || transfer.transferred_on >= enrollment.enrolled_on)
         .sort((a, b) => a.seq - b.seq);
 
-export { yearOf };

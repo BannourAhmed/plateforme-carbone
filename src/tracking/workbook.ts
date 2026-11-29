@@ -8,6 +8,7 @@ import { asNumber, estimatedTotal, farmIncentives, observedTotal, type FarmPract
 import { formatDate, formatMoney } from '../lib/format';
 import { XlsxWriter, columnName, rangeRef, sheetPrefix, type XlRow, type XlSheet, type XlValue } from '../lib/xlsx';
 import type { Practice } from '../practices/PracticeChip';
+import { ASSESSMENT_INTENSITY, PRACTICE_INTENSITY, intensityKindsOf, intensityValue, type IntensityKind } from '../program/intensity';
 import { eligibilityOf, isFieldPractice, practiceYear, type Farm, type Tracking } from './data';
 import { WORKBOOK_THEME } from './workbookTheme';
 
@@ -222,6 +223,12 @@ export const buildProgramWorkbook = async ({
     const dashboardYears = tracking.dashboardYears;
     const reference = (farm: Farm) => tracking.assessmentsOf(farm).reference;
     const followUp = (farm: Farm, year: number) => tracking.assessmentsOf(farm).years.get(year);
+    // The workbook's "kg CO2eq/kg lait", and "kg CO2eq/kg viande" when beef farms are followed.
+    const intensityKey = (kind: IntensityKind) => (kind === 'milk' ? 'intensity' : 'intensity_meat');
+    const assessmentKinds = intensityKindsOf(
+        tracking.farms,
+        tracking.farms.flatMap((farm) => [tracking.assessmentsOf(farm).reference, ...tracking.assessmentsOf(farm).years.values()]),
+    );
     const dashboardColumns: Column<Farm>[] = [
         { label: col('farm'), width: 22.91, align: 'left', value: (farm) => farm.name },
         { label: col('producer'), width: 22.45, align: 'left', value: (farm) => tracking.producerName(farm.producer_id) },
@@ -240,19 +247,28 @@ export const buildProgramWorkbook = async ({
         { label: col('reference_year'), width: 14.82, value: (farm) => reference(farm)?.year },
         { label: col('collection_year'), width: 16.54, value: (farm) => reference(farm)?.collection_year },
         { label: col('t'), width: 14.82, value: (farm) => num(reference(farm)?.total_t_co2e) },
-        { label: col('intensity'), width: 20.18, value: (farm) => num(reference(farm)?.intensity_kg_per_kg_milk) },
+        ...assessmentKinds.map((kind): Column<Farm> => ({
+            label: col(intensityKey(kind)),
+            width: 20.18,
+            value: (farm) => num(reference(farm)?.[ASSESSMENT_INTENSITY[kind]]),
+        })),
         { label: col('report'), width: 17.54, list: lists.answer, value: (farm) => answer(reference(farm)?.report_status) },
         { label: col('plan'), width: 20.36, list: lists.answer, value: (farm) => answer(farm.decarbonization_plan) },
         { label: col('practices'), width: 16.91, list: lists.answer, value: (farm) => answer(farm.reduction_practices) },
         ...dashboardYears.flatMap((year): Column<Farm>[] => [
             { label: translate('app.tracking.col.collection_year_of', { year }), width: 18.91, value: (farm) => followUp(farm, year)?.collection_year },
             { label: yearLabel('t', year), width: 14.91, value: (farm) => num(followUp(farm, year)?.total_t_co2e) },
-            { label: yearLabel('intensity', year), width: 19.82, value: (farm) => num(followUp(farm, year)?.intensity_kg_per_kg_milk) },
+            ...assessmentKinds.map((kind): Column<Farm> => ({
+                label: yearLabel(intensityKey(kind), year),
+                width: 19.82,
+                value: (farm) => num(followUp(farm, year)?.[ASSESSMENT_INTENSITY[kind]]),
+            })),
             { label: yearLabel('report', year), width: 17.54, list: lists.answer, value: (farm) => answer(followUp(farm, year)?.report_status) },
         ]),
         { label: col('comments'), width: 40, align: 'left', value: (farm) => farm.notes },
     ];
-    const firstYear = 16;
+    const firstYear = 15 + assessmentKinds.length;
+    const perYear = 3 + assessmentKinds.length;
     book.addSheet(
         tableSheet({
             name: translate('app.tracking.tab_dashboard'),
@@ -260,8 +276,8 @@ export const buildProgramWorkbook = async ({
             title: translate('app.tracking.tab_dashboard'),
             groups: [
                 { label: translate('app.tracking.group_experts'), from: 5, to: 7 },
-                { label: translate('app.tracking.group_reference'), from: 9, to: 13 },
-                ...(dashboardYears.length > 0 ? [{ label: translate('app.tracking.group_project'), from: firstYear, to: firstYear + dashboardYears.length * 4 - 1 }] : []),
+                { label: translate('app.tracking.group_reference'), from: 9, to: 12 + assessmentKinds.length },
+                ...(dashboardYears.length > 0 ? [{ label: translate('app.tracking.group_project'), from: firstYear, to: firstYear + dashboardYears.length * perYear - 1 }] : []),
             ],
             columns: dashboardColumns,
             rows: tracking.farms,
@@ -281,6 +297,12 @@ export const buildProgramWorkbook = async ({
     const of = (render: (practice: FarmPractice, row: PracticeRow) => XlValue) => (row: PracticeRow) => (row.practice ? render(row.practice, row) : null);
     const sum = (row: PracticeRow, value: (practice: FarmPractice) => number) => round(row.practices.reduce((total, practice) => total + value(practice), 0));
     const incentivesOf = (row: PracticeRow) => (project ? farmIncentives(row.practices, project) : null);
+    // Beside t CO2 eq and %: the estimated reduction of the intensity, per kg of milk and of meat.
+    const practiceKinds = intensityKindsOf(
+        groups.map((group) => group.farm),
+        groups.flatMap((group) => group.practices),
+        PRACTICE_INTENSITY,
+    );
     const practiceColumns: Column<PracticeRow>[] = [
         { label: col('farm'), width: 22.91, align: 'left', value: (row) => row.farm.name, total: (row) => ({ value: translate('app.tracking.farm_total', { farm: row.farm.name }) }) },
         { label: col('producer'), width: 22.45, align: 'left', value: of((practice) => tracking.producerName(practice.producer_id)) },
@@ -308,6 +330,19 @@ export const buildProgramWorkbook = async ({
             value: of((practice) => num(practice.estimated_reduction_pct)),
             total: (row) => ({ value: sum(row, (practice) => asNumber(practice.estimated_reduction_pct)) }),
         },
+        ...practiceKinds.map(
+            (kind): Column<PracticeRow> => ({
+                label: col(intensityKey(kind)),
+                width: 20.18,
+                value: of((practice) => num(practice[PRACTICE_INTENSITY[kind]])),
+                // The farm's total adds the practices' reductions up, once one of them has one.
+                total: (row) => ({
+                    value: row.practices.some((practice) => intensityValue(practice[PRACTICE_INTENSITY[kind]]) !== null)
+                        ? sum(row, (practice) => asNumber(practice[PRACTICE_INTENSITY[kind]]))
+                        : null,
+                }),
+            }),
+        ),
         { label: col('follow_up'), width: 22.63, list: lists.answer, value: of((practice) => answer(practice.follow_up)) },
         { label: col('cost'), width: 14.82, list: lists.cost, value: of((practice) => word('cost', practice.cost_level)) },
         { label: col('subsidy'), width: 20.18, list: lists.answer, value: of((practice) => answer(practice.subsidy)) },
@@ -358,14 +393,14 @@ export const buildProgramWorkbook = async ({
         // Not in the workbook: where the practice stands, so an abandoned one is not read as planned.
         { label: col('status'), width: 16, list: lists.status, value: of((practice) => translate(`app.practice_status.${practice.status}`)) },
     ];
-    const observedFrom = 13;
+    const observedFrom = 13 + practiceKinds.length;
     book.addSheet(
         tableSheet({
             name: translate('app.tracking.tab_practices'),
             table: 'PratiquesDeReduction',
             title: translate('app.tracking.tab_practices'),
             groups: [
-                { label: translate('app.tracking.group_estimated'), from: 8, to: 9 },
+                { label: translate('app.tracking.group_estimated'), from: 8, to: 9 + practiceKinds.length },
                 ...(years.length > 0
                     ? [
                           {

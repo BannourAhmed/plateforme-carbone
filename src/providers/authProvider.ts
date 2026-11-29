@@ -195,7 +195,7 @@ export const authProvider: AuthProvider = {
     },
 
     // Hides buttons and guards routes; the database enforces the same rules.
-    async canAccess({ resource, action }) {
+    async canAccess({ resource, action, record }) {
         const access = await loadAccess();
         const permissions = currentMembership(access)?.permissions ?? [];
 
@@ -212,6 +212,15 @@ export const authProvider: AuthProvider = {
         if (resource === 'emission_estimates') {
             return action === 'create' && canWriteProducers(permissions);
         }
+        // A document of no producer (the organization's own, a project's, a partner's): those who write
+        // every producer's documents, or who manage its project or partner (public.documents' policies).
+        if ((resource === 'documents' || resource === 'document_versions') && record && 'producer_id' in record && !record.producer_id) {
+            return (
+                permissions.includes('producers.write_all') ||
+                (Boolean(record.project_id) && permissions.includes('projects.manage')) ||
+                (Boolean(record.partner_id) && permissions.includes('partners.manage'))
+            );
+        }
         if (
             [
                 'producer_contacts', 'farms', 'livestock_inventories', 'farm_inputs', 'documents', 'document_versions',
@@ -221,13 +230,15 @@ export const authProvider: AuthProvider = {
             return canWriteProducers(permissions);
         }
         if (resource === 'partners') return permissions.includes('partners.manage');
+        // The outside organizations that are not partners (auditors, laboratories…): their own table and permission.
+        if (resource === 'external_parties') return permissions.includes('external_parties.manage');
         // What partners see of a producer's documents is decided by those who manage partners.
         if (resource === 'document_shares') return permissions.includes('partners.manage');
         if (['projects', 'project_partners', 'project_farms'].includes(resource)) return permissions.includes('projects.manage');
         // Handing a farm over takes both producers; the database checks it, this only shows the buttons.
         if (resource === 'farm_transfers') return canWriteProducers(permissions);
         // The practice catalogue and the organization's lists: admins (settings.manage).
-        if (['practices', 'partner_types', 'client_types', 'event_types', 'document_categories'].includes(resource)) {
+        if (['practices', 'partner_types', 'external_party_types', 'client_types', 'event_types', 'document_categories'].includes(resource)) {
             return permissions.includes('settings.manage');
         }
         // Who may change a given event is decided by the database (creator,

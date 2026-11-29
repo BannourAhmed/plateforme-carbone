@@ -19,7 +19,7 @@ import {
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
-import { useCanAccess, useGetList, useLocaleState, useNotify, useRefresh, useTranslate } from 'react-admin';
+import { useCanAccess, useGetIdentity, useGetList, useGetOne, useLocaleState, useNotify, useRefresh, useTranslate } from 'react-admin';
 import { YearPicker } from '../common/YearInput';
 import { useCompact } from '../compact/useCompact';
 import { ImageNormalizeError } from '../lib/images';
@@ -28,6 +28,7 @@ import { useShareTargets } from '../sharing/DocumentSharingCard';
 import { useSharingDefault } from '../sharing/SharingDefault';
 import { tint, tokens } from '../theme';
 import { YEARLY_CATEGORIES } from './fields';
+import { LinkPickers, useCanFileWithoutProducer, type Links } from './links';
 import { UploadError, fileDate, looksLikeImage, titleFromFileName, uploadDocument, type UploadStep } from './upload';
 import { useOrgList } from '../orgLists/orgLists';
 
@@ -46,10 +47,22 @@ const STEP_COLORS: Record<UploadStep, 'default' | 'info' | 'success' | 'error'> 
 };
 
 type Props = {
-    producerId: string;
-    organizationId: string;
+    /**
+     * Set on a producer's or a farm's page: the documents are that producer's.
+     * Without one (the Documents page, a project's page) the producer is one
+     * more optional link, and a document may stay the organization's own.
+     */
+    producerId?: string;
+    /** The organization the documents belong to; by default the user's. */
+    organizationId?: string;
     /** Set on a farm's page: documents are filed under that farm. */
     farmId?: string;
+    /** Set on a project's page: the documents are linked to that project (its farms are offered). */
+    projectId?: string;
+    /** Set on a partner's page: the documents are linked to that partner. */
+    partnerId?: string;
+    /** Set on an external party's page: the documents are linked to it. */
+    externalPartyId?: string;
     /** Set on a practice: documents are tied to that practice (and its farm). */
     farmPracticeId?: string;
     /** The follow-up year the documents are about (a row's proof or GHG report). */
@@ -72,6 +85,9 @@ export const UploadDocumentsButton = ({
     producerId,
     organizationId,
     farmId,
+    projectId,
+    partnerId,
+    externalPartyId,
     farmPracticeId,
     year,
     onUploaded,
@@ -103,24 +119,44 @@ export const UploadDocumentsButton = ({
     const [description, setDescription] = useState('');
     const [documentDate, setDocumentDate] = useState('');
     const [documentYear, setDocumentYear] = useState<number | null>(year ?? null);
-    const [selectedFarm, setSelectedFarm] = useState(farmId ?? '');
+    // What the documents are about: set by the page they are added from, the rest chosen (all optional).
+    const contextLinks = (): Links => ({
+        producer_id: producerId ?? null,
+        farm_id: farmId ?? null,
+        project_id: projectId ?? null,
+        partner_id: partnerId ?? null,
+        external_party_id: externalPartyId ?? null,
+    });
+    const [links, setLinks] = useState<Links>(contextLinks);
+    const { identity } = useGetIdentity();
+    const organization = organizationId ?? (identity?.organizationId as string | undefined);
+    const canFileWithoutProducer = useCanFileWithoutProducer();
+    // A practice's proof or a year's report is filed where it was asked for; elsewhere the links are offered.
+    const offersLinks = !farmPracticeId && year === undefined;
+    const missingProducer = !links.producer_id && !canFileWithoutProducer(links);
     // Null: the organization's default for new documents.
     const [share, setShare] = useState<boolean | null>(null);
     const [busy, setBusy] = useState(false);
     const sharing = useSharingDefault();
     const { canAccess: canShare } = useCanAccess({ resource: 'document_shares', action: 'create' });
-    const { targets } = useShareTargets({ farm_id: selectedFarm || null, producer_id: producerId }, open);
-    const partners = targets.filter((target) => target.active).map((target) => target.partner.name);
+    // Partners see a producer's documents only (public.document_shares): without a producer, nothing to share.
+    const { targets } = useShareTargets({ farm_id: links.farm_id, producer_id: links.producer_id }, open && Boolean(links.producer_id));
+    const partners = links.producer_id ? targets.filter((target) => target.active).map((target) => target.partner.name) : [];
     const sharesByDefault = sharing.value === 'all';
     const sharingOn = share ?? sharesByDefault;
     // Under "none", sharing at upload is for those who share documents anyway.
     const offersSharing = partners.length > 0 && (sharesByDefault || canShare);
 
-    const { data: farms } = useGetList(
-        'farms',
-        { filter: { producer_id: producerId }, pagination: { page: 1, perPage: 100 }, sort: { field: 'name', order: 'ASC' } },
-        { enabled: open && !farmId },
+    // On a project's page, the farms offered are the project's.
+    const { data: projectFarms } = useGetList(
+        'project_farms',
+        { filter: { project_id: projectId }, pagination: { page: 1, perPage: 500 }, sort: { field: 'created_at', order: 'ASC' } },
+        { enabled: open && Boolean(projectId) && offersLinks },
     );
+    const projectFarmIds = projectId ? (projectFarms ?? []).map((row) => String(row.farm_id)) : undefined;
+    // …and the partners offered are the project's too. External parties (its auditor, a laboratory) have their own field.
+    const { data: project } = useGetOne('projects', { id: projectId ?? '' }, { enabled: open && Boolean(projectId) && offersLinks });
+    const projectPartnerIds = projectId ? ((project?.partners ?? []) as { partner_id: string }[]).map((row) => String(row.partner_id)) : undefined;
 
     if (!canAccess) return null;
 
@@ -135,7 +171,7 @@ export const UploadDocumentsButton = ({
         setDescription('');
         setDocumentDate('');
         setDocumentYear(year ?? null);
-        setSelectedFarm(farmId ?? '');
+        setLinks(contextLinks());
         setShare(null);
     };
 
@@ -196,9 +232,12 @@ export const UploadDocumentsButton = ({
                     file,
                     files.length === 1 ? title : titleFromFileName(file.name),
                     {
-                        organizationId,
-                        producerId,
-                        farmId: selectedFarm || null,
+                        organizationId: organization ?? '',
+                        producerId: links.producer_id,
+                        farmId: links.farm_id,
+                        projectId: links.project_id,
+                        partnerId: links.partner_id,
+                        externalPartyId: links.external_party_id,
                         farmPracticeId: farmPracticeId ?? null,
                         category,
                         description,
@@ -400,21 +439,33 @@ export const UploadDocumentsButton = ({
                                 className="upload-year"
                             />
                         )}
-                        {!farmId && (farms?.length ?? 0) > 0 && (
-                            <TextField
-                                select
-                                label={translate('resources.documents.fields.farm_id')}
-                                value={selectedFarm}
-                                onChange={(event) => setSelectedFarm(event.target.value)}
-                                helperText={translate('app.documents.farm_hint')}
-                            >
-                                <MenuItem value="">{translate('app.documents.no_farm')}</MenuItem>
-                                {(farms ?? []).map((farm) => (
-                                    <MenuItem key={farm.id} value={farm.id}>
-                                        {farm.name}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
+                        {offersLinks && (
+                            <Box>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                                    {translate('app.documents.links')}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>
+                                    {translate(producerId ? 'app.documents.links_hint_more' : 'app.documents.links_hint')}
+                                </Typography>
+                                <LinkPickers
+                                    value={links}
+                                    onChange={(next) => {
+                                        setLinks(next);
+                                        // Another farm or producer has other partners: back to the default.
+                                        if (next.producer_id !== links.producer_id || next.farm_id !== links.farm_id) setShare(null);
+                                    }}
+                                    locked={{
+                                        producer: Boolean(producerId),
+                                        farm: Boolean(farmId),
+                                        project: Boolean(projectId),
+                                        partner: Boolean(partnerId),
+                                        external_party: Boolean(externalPartyId),
+                                    }}
+                                    farmIds={projectFarmIds}
+                                    partnerIds={projectPartnerIds}
+                                    disabled={busy}
+                                />
+                            </Box>
                         )}
                         <TextField
                             label={translate('resources.documents.fields.description')}
@@ -468,7 +519,7 @@ export const UploadDocumentsButton = ({
                     <Button
                         variant="contained"
                         onClick={handleUpload}
-                        disabled={busy || files.length === 0 || !pending || (files.length === 1 && !title.trim())}
+                        disabled={busy || files.length === 0 || !pending || (files.length === 1 && !title.trim()) || !organization || missingProducer}
                     >
                         {translate('app.documents.upload')}
                     </Button>

@@ -8,11 +8,13 @@ import { PartnerLogo, type PartnerLike } from '../partners/PartnerLogo';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 
 // The projects list's filters: words, kind (with partners or a démarche
-// volontaire), status, who takes part, and the year a project runs in.
+// volontaire), status, who takes part, who verifies (shown once a project
+// names a verifier), and the year a project runs in.
 // Partners and producers (through their farms) are matched through the
 // projects' own lists (see LINKED_FILTERS in the data provider).
 
 type PartnerOption = PartnerLike & { partner_types: string[]; city: string | null };
+type VerifierOption = PartnerLike & { city: string | null; verified?: { id: string }[] | null };
 type ProducerOption = RaRecord & { organization_id: string; display_name: string; avatar_path: string | null; city: string | null };
 type ProjectDates = { id: string; start_date: string | null; end_date: string | null };
 
@@ -52,13 +54,20 @@ const useFilterChoices = (yearPicked: string | undefined) => {
     const { data: producerLinks = [] } = useGetList<RaRecord & { producer: ProducerOption | null }>('project_farms', ALL_LINKS);
     // The years from the projects themselves: a démarche volontaire has no partner's link.
     const { data: projects = [] } = useGetList<RaRecord & ProjectDates>('projects', ALL_LINKS);
+    // The external parties some project names as its verifier (their `verified` embed).
+    const { data: verifiers = [] } = useGetList<VerifierOption>('external_parties', ALL_LINKS);
     return useMemo(
         () => ({
             partners: unique(partnerLinks.map((link) => link.partner), (partner) => partner.name, locale),
             producers: unique(producerLinks.map((link) => link.producer), (producer) => producer.display_name, locale),
+            verifiers: unique(
+                verifiers.filter((verifier) => (verifier.verified ?? []).length > 0),
+                (verifier) => verifier.name,
+                locale,
+            ),
             years: projectYears(projects, yearPicked),
         }),
-        [partnerLinks, producerLinks, projects, locale, yearPicked],
+        [partnerLinks, producerLinks, projects, verifiers, locale, yearPicked],
     );
 };
 
@@ -67,7 +76,7 @@ export const ProjectFilterBar = ({ action }: { action?: ReactNode }) => {
     const partnerTypes = usePartnerTypes();
     const { filterValues, setFilters, total } = useListContext();
     const year = filterValues.active_in ? String(filterValues.active_in) : undefined;
-    const { partners, producers, years } = useFilterChoices(year);
+    const { partners, producers, verifiers, years } = useFilterChoices(year);
 
     return (
         <FilterBar
@@ -94,6 +103,17 @@ export const ProjectFilterBar = ({ action }: { action?: ReactNode }) => {
                         detail={(producer) => producer.city ?? undefined}
                         count={(count) => translate('app.projects.producer_count', { smart_count: count })}
                     />
+                    {(verifiers.length > 0 || filterValues.verifier_id) && (
+                        <MultiPicker<VerifierOption>
+                            label={translate('resources.projects.fields.verifier_id')}
+                            options={verifiers}
+                            column="verifier_id"
+                            name={(verifier) => verifier.name}
+                            picture={(verifier, size) => <PartnerLogo partner={verifier} size={size} />}
+                            detail={(verifier) => verifier.city ?? undefined}
+                            count={(count) => translate('app.external_parties.verifier_count', { smart_count: count })}
+                        />
+                    )}
                     <TextField
                         select
                         size="small"

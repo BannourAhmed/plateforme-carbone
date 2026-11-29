@@ -24,8 +24,14 @@ import { openFile, useSignedUrl } from './storage';
 
 export type DocumentRecord = RaRecord & {
     organization_id: string;
-    producer_id: string;
+    /** What the document is about, each optional (see links.tsx); none: one of the organization's own. */
+    producer_id: string | null;
     farm_id: string | null;
+    project_id?: string | null;
+    partner_id?: string | null;
+    external_party_id?: string | null;
+    /** A practice it proves (its farm and producer follow the practice). */
+    farm_practice_id?: string | null;
     title: string;
     description: string | null;
     category: string;
@@ -181,8 +187,9 @@ export const TitleField = (_props: FieldProps) => {
     const record = useRecordContext<DocumentRecord>();
     if (!record) return null;
     return (
-        <Box sx={{ minWidth: 0, maxWidth: 360 }}>
-            <Typography variant="body2" fontWeight={500} noWrap>
+        // As wide as its column lets it (the table gives the title the room the others leave).
+        <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={500} noWrap title={record.title}>
                 {record.title}
             </Typography>
             {record.description && (

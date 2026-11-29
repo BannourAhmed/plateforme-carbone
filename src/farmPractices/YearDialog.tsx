@@ -18,6 +18,7 @@ import { Form, FormErrorSummary } from '../common/Form';
 import { FormGrid } from '../common/SectionCard';
 import { YearInput } from '../common/YearInput';
 import { TRI_STATES, choices } from '../domain';
+import { tokens } from '../theme';
 import { deriveEligibility, followedYears, type FarmPractice, type PracticeYear } from './incentives';
 
 const SaveButton = () => {
@@ -54,9 +55,42 @@ const EligibilityPreview = ({ practice }: { practice: FarmPractice }) => {
 };
 
 /**
+ * Whether a third party (an auditor, a verifier) verified the adoption and
+ * gave a proof. Information only: under the eligibility, which does not read it.
+ */
+const ThirdParty = () => {
+    const translate = useTranslate();
+    return (
+        <Box sx={{ mt: 2.5, pt: 2, borderTop: `1px solid ${tokens.divider}` }}>
+            <Typography variant="body2" component="h3" sx={{ fontWeight: 700 }}>
+                {translate('app.farm_practices.third_party')}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>
+                {translate('app.farm_practices.third_party_intro')}
+            </Typography>
+            <FormGrid>
+                <SelectInput
+                    source="third_party_verified"
+                    choices={choices(TRI_STATES, 'app.tri_state')}
+                    emptyText="—"
+                    helperText="app.farm_practices.third_party_verified_hint"
+                />
+                <SelectInput
+                    source="third_party_proof"
+                    choices={choices(TRI_STATES, 'app.tri_state')}
+                    emptyText="—"
+                    helperText="app.farm_practices.third_party_proof_hint"
+                />
+            </FormGrid>
+        </Box>
+    );
+};
+
+/**
  * One year of a practice's follow-up: the reduction observed, whether the
  * proof came in and whether an advisor verified it. The eligibility for that
  * year's adoption incentive follows from them (computed by the database).
+ * Whether a third party verified it too is kept beside, for information.
  * Opened from a row of the table, the year is that row's and stays fixed;
  * without one (no year shown yet), the year is picked.
  */
@@ -119,6 +153,7 @@ export const YearDialog = ({
                         />
                     </FormGrid>
                     <EligibilityPreview practice={practice} />
+                    <ThirdParty />
                     <TextInput source="notes" multiline minRows={2} validate={maxLength(2000)} sx={{ mt: 1.5 }} />
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>

@@ -3,12 +3,25 @@ import { imageSize, makeThumbnail, normalizeIfImage } from '../lib/images';
 import { supabase } from '../lib/supabase';
 import { DOCUMENTS_BUCKET, callRpc, raise, removeStoredFiles } from '../providers/dataProvider';
 
+/**
+ * What a new document is about. Every link is optional: a producer (and one of
+ * its farms or practices), a project, a partner, an external party, or none
+ * (the organization's own document). With a farm, give its producer too: the file goes in the
+ * producer's folder. The database takes the organization from the links and
+ * checks they are all in it (migration 20261128233000).
+ */
 export type DocumentDetails = {
     organizationId: string;
-    producerId: string;
-    farmId: string | null;
+    producerId?: string | null;
+    farmId?: string | null;
     /** A practice of that farm the document is about (an invoice, a proof…). */
     farmPracticeId?: string | null;
+    /** The project the document is about (a third-party verification report, an agreement…). */
+    projectId?: string | null;
+    /** The partner the document is about: not a share, partners only see what is shared with them. */
+    partnerId?: string | null;
+    /** The external party the document is about (an auditor's report, a laboratory's analysis). */
+    externalPartyId?: string | null;
     category: string;
     description: string;
     documentDate: string | null;
@@ -49,6 +62,14 @@ export const looksLikeImage = (file: File) =>
     file.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?)$/i.test(file.name);
 
 /**
+ * Where a document's files go: its producer's folder, or the organization's for a
+ * document without a producer. Once the document exists, access to its files
+ * follows the document, whatever folder they are in.
+ */
+export const documentFolder = (organizationId: string, producerId: string | null | undefined, documentId: string | number) =>
+    producerId ? `${organizationId}/producers/${producerId}/${documentId}` : `${organizationId}/documents/${documentId}`;
+
+/**
  * Uploads one file and records it. Images are normalised and compressed in the
  * browser first (with a thumbnail); other files go up as they are. The file is
  * uploaded before the row exists: the database refuses a row whose file is
@@ -67,8 +88,9 @@ export async function uploadDocument(
     const size = wasImage ? await imageSize(prepared) : null;
 
     const id = crypto.randomUUID();
-    const folder = `${details.organizationId}/producers/${details.producerId}/${id}`;
+    const folder = documentFolder(details.organizationId, details.producerId, id);
     const filePath = `${folder}/${storageName(prepared.name)}`;
+    const linked = Boolean(details.producerId || details.farmId || details.projectId || details.partnerId || details.externalPartyId);
     const thumbnailPath = thumbnail ? `${folder}/thumbnail.${thumbnail.type === 'image/png' ? 'png' : 'jpg'}` : null;
 
     const storage = supabase.storage.from(DOCUMENTS_BUCKET);
@@ -88,9 +110,14 @@ export async function uploadDocument(
         onStep('saving');
         const { error, status } = await supabase.from('documents').insert({
             id,
-            producer_id: details.producerId,
-            farm_id: details.farmId,
+            producer_id: details.producerId ?? null,
+            farm_id: details.farmId ?? null,
             farm_practice_id: details.farmPracticeId ?? null,
+            // Sent only when used: a producer's document inserts the same columns as before.
+            ...(details.projectId ? { project_id: details.projectId } : {}),
+            ...(details.partnerId ? { partner_id: details.partnerId } : {}),
+            ...(details.externalPartyId ? { external_party_id: details.externalPartyId } : {}),
+            ...(linked ? {} : { organization_id: details.organizationId }),
             category: details.category,
             title: title.trim() || titleFromFileName(file.name),
             description: details.description.trim() || null,
@@ -126,7 +153,7 @@ const prepareFile = async (file: File) => {
     };
 };
 
-type VersionTarget = { id: string | number; organization_id: string; producer_id: string };
+type VersionTarget = { id: string | number; organization_id: string; producer_id?: string | null };
 
 /**
  * Uploads a new version of a document into the document's own folder, then
@@ -135,7 +162,7 @@ type VersionTarget = { id: string | number; organization_id: string; producer_id
  */
 export async function uploadVersion(document: VersionTarget, file: File, note: string, keepPrevious: boolean) {
     const { prepared, thumbnail, size } = await prepareFile(file);
-    const folder = `${document.organization_id}/producers/${document.producer_id}/${document.id}/v-${crypto.randomUUID()}`;
+    const folder = `${documentFolder(document.organization_id, document.producer_id, document.id)}/v-${crypto.randomUUID()}`;
     const filePath = `${folder}/${storageName(prepared.name)}`;
     const thumbnailPath = thumbnail ? `${folder}/thumbnail.${thumbnail.type === 'image/png' ? 'png' : 'jpg'}` : null;
 

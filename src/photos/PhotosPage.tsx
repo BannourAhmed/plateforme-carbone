@@ -13,7 +13,8 @@ const Gallery = () => {
     const translate = useTranslate();
     const { data = [], isPending, filterValues } = useListContext<DocumentRecord>();
     const [open, setOpen] = useState<number | null>(null);
-    const producerIds = useMemo(() => [...new Set(data.map((photo) => photo.producer_id))], [data]);
+    // A photo may belong to no producer (one of the organization's own, a project's).
+    const producerIds = useMemo(() => [...new Set(data.map((photo) => photo.producer_id).filter((id): id is string => Boolean(id)))], [data]);
     const farmIds = useMemo(() => [...new Set(data.map((photo) => photo.farm_id).filter((id): id is string => Boolean(id)))], [data]);
     const { data: producers = [] } = useGetMany<RaRecord>('producers', { ids: producerIds }, { enabled: producerIds.length > 0 });
     const { data: farms = [] } = useGetMany<RaRecord>('farms', { ids: farmIds }, { enabled: farmIds.length > 0 });
@@ -75,7 +76,7 @@ export const PhotosPage = () => {
             title="app.menu.photos"
         >
             <SectionCard title="app.photos.gallery" icon={<PhotosIcon />} subtitle={translate('app.photos.gallery_hint')}>
-                <DocumentFilterBar showProducer variant="photos" />
+                <DocumentFilterBar showLinks variant="photos" />
                 <Gallery />
                 <Pagination rowsPerPageOptions={[48, 96]} />
             </SectionCard>

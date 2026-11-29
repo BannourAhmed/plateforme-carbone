@@ -23,7 +23,8 @@ import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { ToneChip } from '../common/fields';
 import { ENROLLMENT_STATUS_COLORS, type EnrollmentStatus } from '../domain';
-import { ContactIcon, IdentityIcon, LocationIcon, NotesIcon, OverviewIcon, PartnersIcon, ProducersIcon, ProjectsIcon } from '../icons';
+import { DocumentsTab } from '../documents';
+import { ContactIcon, DocumentsIcon, IdentityIcon, LocationIcon, NotesIcon, OverviewIcon, PartnersIcon, ProducersIcon, ProjectsIcon } from '../icons';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { ProjectCard, ProjectGrid, type ProjectRecord } from '../projects/ProjectCard';
 import { PartnerTypeChip, usePartnerTypes } from '../partnerTypes/partnerTypes';
@@ -41,7 +42,7 @@ import {
 import { EditablePartnerLogo, type PartnerLike } from './PartnerLogo';
 import { PartnerPortalTab, PortalSummaryCard } from './PartnerPortalTab';
 
-type Partner = PartnerLike & {
+export type Partner = PartnerLike & {
     legal_name: string | null;
     partner_types: string[];
     status: 'active' | 'inactive';
@@ -105,7 +106,7 @@ const usePartnerProducers = (projectIds: string[]) => {
     return [...producers.values()].sort((a, b) => a.producer.display_name.localeCompare(b.producer.display_name));
 };
 
-const HeroStat = ({ label, value }: { label: string; value: ReactNode }) => (
+export const HeroStat = ({ label, value }: { label: string; value: ReactNode }) => (
     <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: tokens.surface, border: `1px solid ${tokens.divider}`, minWidth: 110, [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.875 } }}>
         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }} component="div" noWrap>
             {label}
@@ -215,7 +216,7 @@ const IdentityView = () => {
     );
 };
 
-const ContactPersonView = () => {
+export const ContactPersonView = () => {
     const partner = useRecordContext<Partner>();
     if (!partner) return null;
     return (
@@ -240,7 +241,7 @@ const ContactPersonView = () => {
     );
 };
 
-const CoordinatesView = () => {
+export const CoordinatesView = () => {
     const partner = useRecordContext<Partner>();
     if (!partner) return null;
     return (
@@ -270,7 +271,7 @@ const CoordinatesView = () => {
     );
 };
 
-const AddressView = () => {
+export const AddressView = () => {
     const partner = useRecordContext();
     const [locale] = useLocaleState();
     if (!partner) return null;
@@ -289,7 +290,7 @@ const AddressView = () => {
     );
 };
 
-const TextView = ({ source }: { source: 'description' | 'notes' }) => {
+export const TextView = ({ source }: { source: 'description' | 'notes' }) => {
     const partner = useRecordContext();
     return partner?.[source] ? (
         <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
@@ -429,6 +430,10 @@ export const PartnerShow = () => (
             </TabbedShowLayout.Tab>
             <TabbedShowLayout.Tab label="app.tabs.producers" path="producers" icon={<ProducersIcon size={20} />} iconPosition="start">
                 <PartnerProducers />
+            </TabbedShowLayout.Tab>
+            {/* The documents about this partner (an agreement…): filed under it, not shared with it. */}
+            <TabbedShowLayout.Tab label="app.tabs.documents" path="documents" icon={<DocumentsIcon size={20} />} iconPosition="start">
+                <DocumentsTab of="partner" />
             </TabbedShowLayout.Tab>
             <TabbedShowLayout.Tab label="app.partners.portal_tab" path="portal" icon={<OverviewIcon size={20} />} iconPosition="start">
                 <PartnerPortalTab />

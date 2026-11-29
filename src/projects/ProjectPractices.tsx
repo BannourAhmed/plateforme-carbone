@@ -8,8 +8,8 @@ import { IncentivesCard, PracticeSummary } from '../farmPractices/parts';
 import { PracticeDialog } from '../farmPractices/PracticeDialog';
 import { practiceColumns, PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { FarmsIcon, PracticesIcon } from '../icons';
-import { yearsBetween } from '../lib/format';
 import { areaTint, tokens } from '../theme';
+import { countedYears, preparationYears } from './period';
 import type { ProjectRecord } from './ProjectCard';
 
 /** Every farm's practices under the project, with each farm's totals and incentives. */
@@ -71,7 +71,10 @@ export const ProjectPracticesPanel = () => {
         practices: farm.rows,
         project,
     }));
-    const projectYears = yearsBetween(project.start_date, project.end_date);
+    // The years the project counts; a preparation year shows only if a follow-up was entered for it (as NA).
+    const recorded = new Set(practices.flatMap((practice) => (practice.years ?? []).map((row) => row.year)));
+    const projectYears = countedYears(project);
+    const shownYears = [...preparationYears(project).filter((year) => recorded.has(year)), ...projectYears];
     const practiceId = params.get('practice');
     const selected = practiceId ? (practices.find((practice) => String(practice.id) === practiceId) ?? null) : null;
     const open = (practice: FarmPractice) =>
@@ -102,7 +105,7 @@ export const ProjectPracticesPanel = () => {
                 <Stack gap={2.5}>
                     <PracticeStats groups={groups} />
                     {view === 'simple' ? (
-                        <PracticesTable groups={groups} years={projectYears.length > 0 ? projectYears : practiceColumns(practices)} onOpen={open} />
+                        <PracticesTable groups={groups} years={projectYears.length > 0 ? shownYears : practiceColumns(practices)} onOpen={open} />
                     ) : (
                         farms.map(([farmId, farm]) => (
                             <Box key={farmId}>

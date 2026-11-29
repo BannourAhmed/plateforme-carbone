@@ -6,14 +6,17 @@ import { ShowTabs } from '../compact/SectionTiles';
 import { useConfirm } from '../common/confirm';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
-import { FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
+import { DocumentsTab } from '../documents';
+import { DocumentsIcon, FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
 import { formatCalendarDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { ProjectPeople, ProjectStatusChip, projectProducerIds, usePeriodText, type ProjectRecord } from './ProjectCard';
 import { ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
 import { ProjectKindChip, kindOf } from './ProjectKind';
 import { ProjectFarmsPanel, ProjectPartnersPanel } from './ProjectMembers';
+import { countedYears, firstCountedYear, preparationYears } from './period';
 import { ProjectPracticesPanel, useProjectFigures } from './ProjectPractices';
 import { tint, tokens } from '../theme';
+import { VerifierHeroChip, VerifierLink } from '../externalParties/ProjectVerifier';
 
 const ProjectTitle = () => {
     const record = useRecordContext();
@@ -63,6 +66,7 @@ const ProjectHero = () => {
                                 <ProjectStatusChip status={project.status} />
                             </Box>
                             <ProjectKindChip kind={kindOf(project)} sx={{ bgcolor: tint(tokens.paper, 92) }} />
+                            {project.verifier_id && <VerifierHeroChip verifierId={project.verifier_id} sx={{ bgcolor: tint(tokens.paper, 92) }} />}
                         </Stack>
                         <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, textShadow: '0 2px 12px rgba(0,0,0,0.25)', [COMPACT_SEL]: { fontSize: 24 } }}>
                             {project.name}
@@ -70,6 +74,7 @@ const ProjectHero = () => {
                         <Typography sx={{ opacity: 0.9, mt: 0.5, [COMPACT_SEL]: { fontSize: 14 } }}>
                             {period(project.start_date, project.end_date)}
                             {project.reference_year ? ` · ${translate('app.projects.reference_year', { year: project.reference_year })}` : ''}
+                            {project.incentives_start_year ? ` · ${translate('app.projects.incentives_from', { year: project.incentives_start_year })}` : ''}
                         </Typography>
                     </Box>
                     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
@@ -115,6 +120,9 @@ const GeneralView = () => {
             <Info label="resources.projects.fields.start_date">{project.start_date ? formatCalendarDate(project.start_date, locale) : null}</Info>
             <Info label="resources.projects.fields.end_date">{project.end_date ? formatCalendarDate(project.end_date, locale) : null}</Info>
             <Info label="resources.projects.fields.reference_year">{project.reference_year}</Info>
+            <Info label="resources.projects.fields.verifier_id" full>
+                {project.verifier_id ? <VerifierLink verifierId={project.verifier_id} /> : null}
+            </Info>
         </InfoGrid>
     );
 };
@@ -124,6 +132,12 @@ const IncentivesView = () => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
     if (!project) return null;
+    // The years that count: from the first counted year (else the project's start) to its end.
+    const counted = countedYears(project);
+    const preparation = preparationYears(project);
+    const first = firstCountedYear(project);
+    const adoption = Number(project.adoption_incentive ?? 0);
+    const performance = Number(project.performance_incentive ?? 0);
     return (
         <InfoGrid>
             <Info label="resources.projects.fields.adoption_incentive">
@@ -139,10 +153,38 @@ const IncentivesView = () => {
             <Info label="resources.projects.fields.performance_incentive">
                 {project.performance_incentive != null ? (
                     <>
-                        <b>{formatMoney(Number(project.performance_incentive), locale)}</b>
+                        <b>{translate('app.projects.up_to', { amount: formatMoney(Number(project.performance_incentive), locale) })}</b>
                         <Typography variant="caption" color="text.secondary" component="p">
                             {translate('app.projects.performance_hint')}
                         </Typography>
+                        <Typography variant="caption" color="text.secondary" component="p">
+                            {translate('app.projects.performance_example', { amount: formatMoney(Number(project.performance_incentive) * 0.9, locale) })}
+                        </Typography>
+                    </>
+                ) : null}
+            </Info>
+            {/* From which year the project counts, and what that adds up to for a farm. */}
+            <Info label="app.projects.counted_from" full>
+                {first !== null ? (
+                    <>
+                        <b>{project.incentives_start_year ? first : translate('app.projects.counted_from_start', { year: first })}</b>
+                        {counted.length > 0 && (
+                            <Typography variant="caption" color="text.secondary" component="p">
+                                {translate('app.projects.counted_years', { smart_count: counted.length, first: counted[0], last: counted[counted.length - 1] })}
+                                {preparation.length > 0 &&
+                                    ` ${translate('app.projects.preparation_years', { smart_count: preparation.length, years: preparation.join(', ') })}`}
+                            </Typography>
+                        )}
+                        {counted.length > 0 && adoption + performance > 0 && (
+                            <Typography variant="caption" color="text.secondary" component="p">
+                                {translate('app.projects.farm_maximum', {
+                                    years: counted.length,
+                                    adoption: formatMoney(adoption, locale),
+                                    performance: formatMoney(performance, locale),
+                                    total: formatMoney(counted.length * adoption + performance, locale),
+                                })}
+                            </Typography>
+                        )}
                     </>
                 ) : null}
             </Info>
@@ -235,6 +277,10 @@ const ProjectTabs = () => {
             </TabbedShowLayout.Tab>
             <TabbedShowLayout.Tab label="app.tabs.practices" path="practices" icon={<PracticesIcon size={20} />} iconPosition="start">
                 <ProjectPracticesPanel />
+            </TabbedShowLayout.Tab>
+            {/* The project's own papers (a third-party verification, an agreement…), with any producer, farm or partner they also concern. */}
+            <TabbedShowLayout.Tab label="app.tabs.documents" path="documents" icon={<DocumentsIcon size={20} />} iconPosition="start">
+                <DocumentsTab of="project" />
             </TabbedShowLayout.Tab>
         </TabbedShowLayout>
     );

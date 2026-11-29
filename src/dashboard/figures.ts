@@ -1,7 +1,7 @@
 import type { RaRecord } from 'react-admin';
 import type { ProjectStatus, TriState } from '../domain';
 import { asNumber, estimatedTotal, farmIncentives, followedYears, observedTotal, type FarmPractice } from '../farmPractices/incentives';
-import { yearsBetween } from '../lib/format';
+import { countedYears } from '../projects/period';
 import type { Practice } from '../practices/PracticeChip';
 import type { ProjectRecord } from '../projects/ProjectCard';
 
@@ -25,6 +25,7 @@ export type OverviewAssessment = RaRecord & {
     year: number;
     total_t_co2e: number | string | null;
     intensity_kg_per_kg_milk: number | string | null;
+    intensity_kg_per_kg_meat?: number | string | null;
     report_status: TriState | null;
 };
 
@@ -141,7 +142,7 @@ export const projectFigures = (project: ProjectRecord, farms: OverviewFarm[], pr
         adoption += result.adoption;
         performance += result.performance;
     }
-    const years = yearsBetween(project.start_date, project.end_date).length;
+    const years = countedYears(project).length;
     const adoptionAmount = asNumber(project.adoption_incentive);
     const performanceAmount = asNumber(project.performance_incentive);
     return {
@@ -229,7 +230,7 @@ export const programFigures = (
     const missing = new Map<string, TodoItem>();
     for (const entry of figures) {
         const referenceYear = entry.project.reference_year;
-        const years = yearsBetween(entry.project.start_date, entry.project.end_date).filter((year) => year < thisYear);
+        const years = countedYears(entry.project).filter((year) => year < thisYear);
         for (const farm of entry.farms) {
             const rows = (assessmentsOf.get(String(farm.id)) ?? []).filter((row) => row.total_t_co2e != null);
             const to = `/farms/${farm.id}/show/program`;
@@ -265,7 +266,7 @@ export const programFigures = (
         const start = practice.implemented_year ?? (practice.status === 'implemented' || practice.status === 'verified' ? practice.planned_year : null);
         if (start == null) continue;
         const recorded = new Set((practice.years ?? []).map((row) => row.year));
-        const projectYears = yearsBetween(practice.project?.start_date, practice.project?.end_date);
+        const projectYears = countedYears(practice.project);
         for (const year of followedYears(practice, projectYears)) {
             if (year >= start && year < thisYear && !recorded.has(year)) {
                 todo.followups.push({ key: `${practice.id}-${year}`, farm, to, code, year });

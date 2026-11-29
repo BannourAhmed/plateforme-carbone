@@ -6,8 +6,9 @@
 --     dashboard row (Avantis, Sylvie Gagné, 100 % client, reference 2026:
 --     1 791 t, 1,17 kg/kg, reports) and its two practices A1 and A3 with
 --     their years 2027–2031 (325 t observed for 350 t estimated);
---   five partners (funder, processor, auditor, public body, research,
---     advisory, cooperative; one inactive);
+--   five partners (funder, processor, public body, research, advisory,
+--     cooperative; one inactive) and two external parties: an auditor, named
+--     on three projects as their third-party verifier, and a laboratory;
 --   four projects: active (2027–2031, 1 500 $ and 8 500 $ as in the guide),
 --     planned, completed (a pilot with its final results) and cancelled;
 --   farm enrollments enrolled, withdrawn and completed (one site of a
@@ -108,11 +109,6 @@ begin
          'Marie Côté', 'Directrice, développement durable', 'marie.cote@laiterieboreale.example', '450-555-0202',
          '400, boulevard Laurier', 'Saint-Hyacinthe', 'Québec', 'J2S 3T4',
          'Transformateur laitier régional. Cofinance les incitatifs des fermes qui lui livrent leur lait.'),
-        (v_org, 'DEMO-P02', 'Vérifications Agro-Carbone', null, array['auditor'], 'active',
-         'agrocarbone.example', 'verification@agrocarbone.example', '418-555-0203',
-         'Paul Ouellet', 'Vérificateur principal', 'paul.ouellet@agrocarbone.example', null,
-         '75, rue des Forges', 'Lévis', 'Québec', 'G6V 4R2',
-         'Vérifie chaque année les preuves d’adoption et les bilans carbone déclarés.'),
         (v_org, 'DEMO-P03', 'Fonds Terre & Climat', null, array['funder', 'government'], 'active',
          'terreetclimat.example', 'programmes@terreetclimat.example', '418-555-0204',
          'Hélène Morin', 'Chargée de programme', 'helene.morin@terreetclimat.example', null,
@@ -131,6 +127,23 @@ begin
         (v_org, 'DEMO-P06', 'Coopérative des Moulins', null, array['cooperative'], 'inactive',
          null, null, null, null, null, null, null, null, 'Victoriaville', 'Québec', null,
          'Ancien partenaire, inactif depuis 2025.');
+
+    -- External parties: outside organizations that are not partners (20261128235000). The auditor is
+    -- named on the projects it verifies below, never one of their partners.
+    insert into public.external_parties (
+        organization_id, reference, name, party_types, status, website, email, phone,
+        contact_name, contact_title, contact_email, address_line1, city, region, postal_code, description
+    ) values
+        (v_org, 'DEMO-E01', 'Vérifications Agro-Carbone', array['verifier'], 'active',
+         'agrocarbone.example', 'verification@agrocarbone.example', '418-555-0203',
+         'Paul Ouellet', 'Vérificateur principal', 'paul.ouellet@agrocarbone.example',
+         '75, rue des Forges', 'Lévis', 'Québec', 'G6V 4R2',
+         'Vérifie chaque année les preuves d’adoption et les bilans carbone déclarés.'),
+        (v_org, 'DEMO-E02', 'Laboratoire Agro-Analyses', array['laboratory'], 'active',
+         'agroanalyses.example', 'labo@agroanalyses.example', '450-555-0207',
+         'Sophie Tanguay', 'Responsable des analyses', 'sophie.tanguay@agroanalyses.example',
+         '1200, rue des Érables', 'Saint-Hyacinthe', 'Québec', 'J2S 8E3',
+         'Analyses de sols, de fourrages et de fumiers pour les fermes du programme.');
 
     -- Projects, each with its partners and farms ----------------------------------------------------------
     insert into public.projects (organization_id, name, code, status, description, start_date, end_date, reference_year, adoption_incentive, performance_incentive, notes)
@@ -157,14 +170,19 @@ begin
     insert into public.project_partners (project_id, partner_id, roles)
     select pj.id, pa.id, v.roles
     from (values
-        ('LC-2027', 'DEMO-P01', array['funder', 'processor']), ('LC-2027', 'DEMO-P02', array['auditor']),
+        ('LC-2027', 'DEMO-P01', array['funder', 'processor']),
         ('LC-2027', 'DEMO-P03', array['funder', 'government']),
-        ('EC-2027', 'DEMO-P03', array['funder']), ('EC-2027', 'DEMO-P04', array['research']), ('EC-2027', 'DEMO-P02', array['auditor']),
-        ('PP-2024', 'DEMO-P05', array['advisory']), ('PP-2024', 'DEMO-P02', array['auditor']),
+        ('EC-2027', 'DEMO-P03', array['funder']), ('EC-2027', 'DEMO-P04', array['research']),
+        ('PP-2024', 'DEMO-P05', array['advisory']),
         ('BM-2026', 'DEMO-P05', array['advisory'])
     ) as v (project, partner, roles)
     join public.projects pj on pj.code = v.project and pj.organization_id = v_org
     join public.partners pa on pa.reference = v.partner and pa.organization_id = v_org;
+
+    -- The projects the verifier verifies.
+    update public.projects
+    set verifier_id = (select id from public.external_parties where organization_id = v_org and reference = 'DEMO-E01')
+    where organization_id = v_org and code in ('LC-2027', 'EC-2027', 'PP-2024');
 
     insert into public.project_farms (project_id, farm_id, status, enrolled_on, notes)
     select pj.id, f.id, v.status, v.enrolled_on, v.notes
@@ -190,32 +208,35 @@ begin
     -- An actual year promotes a practice to implemented; a verified year to verified (see the rules migration).
     insert into public.farm_practices (
         farm_id, practice_id, project_id, status, planned_year, implemented_year, duration_years, fields, area_ha,
-        estimated_reduction_t, estimated_reduction_pct, follow_up, cost_level, subsidy, performance_eligible
+        estimated_reduction_t, estimated_reduction_pct, follow_up, cost_level, subsidy, performance_eligible,
+        estimated_reduction_kg_per_kg_milk, estimated_reduction_kg_per_kg_meat
     )
     select f.id, pr.id, pj.id, v.status, v.planned, v.implemented, v.duration, v.fields, v.area,
-           v.t, v.pct, v.follow_up, v.cost, v.subsidy, v.perf
+           v.t, v.pct, v.follow_up, v.cost, v.subsidy, v.perf, v.milk, v.meat
     from (values
-        -- The workbook's two rows, value for value.
-        ('Ferme Test', 'A1', 'LC-2027', 'planned', 2027, 2027, 5, null::text, null::numeric, 50::numeric, 4::numeric, 'pending', 'low', 'no', 'yes'),
-        ('Ferme Test', 'A3', 'LC-2027', 'planned', 2028, 2029, 4, null, null, 25, 2, 'pending', 'medium', 'no', 'yes'),
+        -- The workbook's two rows, value for value, plus the reduction of the intensity (kg CO2e per kg of
+        -- corrected milk; per kg of meat on the beef farm): A1 at equal production, 1,17 × 50 ÷ 1 791 = 0,033;
+        -- A3 and A7 (health, milkings) more than that, as they also raise production.
+        ('Ferme Test', 'A1', 'LC-2027', 'planned', 2027, 2027, 5, null::text, null::numeric, 50::numeric, 4::numeric, 'pending', 'low', 'no', 'yes', 0.033::numeric, null::numeric),
+        ('Ferme Test', 'A3', 'LC-2027', 'planned', 2028, 2029, 4, null, null, 25, 2, 'pending', 'medium', 'no', 'yes', 0.04, null),
         -- Ferme Tremblay: a lipid supplement under way, more milkings started, Bovaer planned.
-        ('Ferme Tremblay', 'A2', 'LC-2027', 'planned', 2027, 2027, 5, null, null, 40, 3.5, 'yes', 'medium', 'yes', 'pending'),
-        ('Ferme Tremblay', 'A7', 'LC-2027', 'in_progress', 2027, null, 5, null, null, 30, 2.5, 'yes', 'high', 'pending', null),
-        ('Ferme Tremblay', 'A8', 'LC-2027', 'planned', 2028, null, 4, null, null, 90, 8, 'yes', 'high', 'pending', null),
+        ('Ferme Tremblay', 'A2', 'LC-2027', 'planned', 2027, 2027, 5, null, null, 40, 3.5, 'yes', 'medium', 'yes', 'pending', 0.042, null),
+        ('Ferme Tremblay', 'A7', 'LC-2027', 'in_progress', 2027, null, 5, null, null, 30, 2.5, 'yes', 'high', 'pending', null, 0.06, null),
+        ('Ferme Tremblay', 'A8', 'LC-2027', 'planned', 2028, null, 4, null, null, 90, 8, 'yes', 'high', 'pending', null, 0.094, null),
         -- The finished pilot.
-        ('Ferme Tremblay', 'A4', 'PP-2024', 'planned', 2024, 2024, 2, null, null, 20, 2, 'yes', 'low', 'no', 'yes'),
-        ('Chèvrerie Fortin', 'A1', 'PP-2024', 'planned', 2024, 2024, 2, null, null, 12, 3, 'yes', 'low', 'yes', 'yes'),
+        ('Ferme Tremblay', 'A4', 'PP-2024', 'planned', 2024, 2024, 2, null, null, 20, 2, 'yes', 'low', 'no', 'yes', 0.021, null),
+        ('Chèvrerie Fortin', 'A1', 'PP-2024', 'planned', 2024, 2024, 2, null, null, 12, 3, 'yes', 'low', 'yes', 'yes', 0.042, null),
         -- Coop du Lac: one site still deciding, the other gave up Bovaer and optimises its ration.
-        ('Coop du Lac, Roberval', 'A6', 'LC-2027', 'planned', 2027, null, 5, null, null, 15, 1, 'pending', 'low', 'pending', null),
-        ('Coop du Lac, Roberval', 'C1', 'LC-2027', 'planned', 2027, null, 5, 'Champs 4, 7 et 12', 38.5, 22, 1, 'yes', 'medium', 'yes', null),
-        ('Coop du Lac, Saint-Prime', 'A8', 'LC-2027', 'abandoned', 2027, null, 5, null, null, 60, 6, 'no', 'high', 'no', 'no'),
-        ('Coop du Lac, Saint-Prime', 'A1', 'LC-2027', 'planned', 2027, 2027, 5, null, null, 18, 1.6, 'yes', 'low', 'no', 'pending'),
+        ('Coop du Lac, Roberval', 'A6', 'LC-2027', 'planned', 2027, null, 5, null, null, 15, 1, 'pending', 'low', 'pending', null, 0.008, null),
+        ('Coop du Lac, Roberval', 'C1', 'LC-2027', 'planned', 2027, null, 5, 'Champs 4, 7 et 12', 38.5, 22, 1, 'yes', 'medium', 'yes', null, 0.011, null),
+        ('Coop du Lac, Saint-Prime', 'A8', 'LC-2027', 'abandoned', 2027, null, 5, null, null, 60, 6, 'no', 'high', 'no', 'no', 0.062, null),
+        ('Coop du Lac, Saint-Prime', 'A1', 'LC-2027', 'planned', 2027, 2027, 5, null, null, 18, 1.6, 'yes', 'low', 'no', 'pending', 0.019, null),
         -- Manure and fields.
-        ('Élevages Bouchard, engraissement', 'V6', 'EC-2027', 'planned', 2027, null, 3, null, null, 35, 3, 'yes', 'medium', 'yes', null),
-        ('Ferme Gagnon', 'C1', 'EC-2027', 'planned', 2028, null, 2, 'Prairies du rang 2', 24, 15, 2, 'pending', 'low', 'pending', null),
+        ('Élevages Bouchard, engraissement', 'V6', 'EC-2027', 'planned', 2027, null, 3, null, null, 35, 3, 'yes', 'medium', 'yes', null, null, null),
+        ('Ferme Gagnon', 'C1', 'EC-2027', 'planned', 2028, null, 2, 'Prairies du rang 2', 24, 15, 2, 'pending', 'low', 'pending', null, null, 0.39),
         -- Without project: followed all the same, no incentive.
-        ('Ferme Gagnon', 'A6', null, 'in_progress', 2026, null, 3, null, null, 8, 1, 'yes', 'low', 'no', null)
-    ) as v (farm, code, project, status, planned, implemented, duration, fields, area, t, pct, follow_up, cost, subsidy, perf)
+        ('Ferme Gagnon', 'A6', null, 'in_progress', 2026, null, 3, null, null, 8, 1, 'yes', 'low', 'no', null, null, 0.21)
+    ) as v (farm, code, project, status, planned, implemented, duration, fields, area, t, pct, follow_up, cost, subsidy, perf, milk, meat)
     join public.farms f on f.name = v.farm and f.organization_id = v_org
     join public.practices pr on pr.code = v.code and pr.organization_id = v_org
     left join public.projects pj on pj.code = v.project and pj.organization_id = v_org;
@@ -264,27 +285,31 @@ begin
     join public.farm_practices fp on fp.farm_id = f.id and fp.practice_id = pr.id;
 
     -- Carbon assessments: the reference, then one per project year ---------------------------------------------
-    insert into public.farm_carbon_assessments (farm_id, kind, year, collection_year, total_t_co2e, intensity_kg_per_kg_milk, report_status, notes)
-    select f.id, v.kind, v.year, v.collection, v.total, v.intensity, v.report, v.notes
+    insert into public.farm_carbon_assessments (
+        farm_id, kind, year, collection_year, total_t_co2e, intensity_kg_per_kg_milk, intensity_kg_per_kg_meat, report_status, notes
+    )
+    select f.id, v.kind, v.year, v.collection, v.total, v.intensity, v.meat, v.report, v.notes
     from (values
         -- The workbook's row: reference 2026, then the 2027 and 2028 reports not received yet.
-        ('Ferme Test', 'reference', 2026, 2026, 1791::numeric, 1.17::numeric, 'yes', null::text),
-        ('Ferme Test', 'follow_up', 2027, 2027, null, null, 'no', null),
-        ('Ferme Test', 'follow_up', 2028, null, null, null, 'no', null),
-        ('Ferme Tremblay', 'reference', 2023, 2024, 1010, 1.08, 'yes', 'Référence du projet pilote.'),
-        ('Ferme Tremblay', 'follow_up', 2024, 2025, 985, 1.04, 'yes', null),
-        ('Ferme Tremblay', 'follow_up', 2025, 2026, 962, 1.01, 'yes', null),
-        ('Ferme Tremblay', 'reference', 2026, 2026, 952, 0.99, 'yes', 'Référence du projet Lait carboneutre.'),
-        ('Ferme Tremblay', 'follow_up', 2027, 2027, 918, 0.95, 'pending', 'Rapport en révision chez le vérificateur.'),
-        ('Coop du Lac, Roberval', 'reference', 2026, 2026, 2380, 1.21, 'pending', null),
-        ('Coop du Lac, Saint-Prime', 'reference', 2026, 2026, 1105, 1.15, 'yes', null),
-        ('Ferme Lavoie', 'reference', 2026, 2026, 640, 1.32, 'no', null),
-        ('Ferme Pelletier', 'reference', 2026, 2026, null, null, 'pending', 'Données de 2026 en cours de collecte.'),
-        ('Élevages Bouchard, engraissement', 'reference', 2026, 2026, 3120, null, 'yes', 'Ferme porcine : pas d’intensité par kg de lait.'),
-        ('Chèvrerie Fortin', 'reference', 2023, 2024, 410, 1.45, 'yes', null),
-        ('Chèvrerie Fortin', 'follow_up', 2024, 2025, 396, 1.38, 'yes', null),
-        ('Chèvrerie Fortin', 'follow_up', 2025, 2026, 381, 1.31, 'yes', null)
-    ) as v (farm, kind, year, collection, total, intensity, report, notes)
+        ('Ferme Test', 'reference', 2026, 2026, 1791::numeric, 1.17::numeric, null::numeric, 'yes', null::text),
+        ('Ferme Test', 'follow_up', 2027, 2027, null, null, null, 'no', null),
+        ('Ferme Test', 'follow_up', 2028, null, null, null, null, 'no', null),
+        ('Ferme Tremblay', 'reference', 2023, 2024, 1010, 1.08, null, 'yes', 'Référence du projet pilote.'),
+        ('Ferme Tremblay', 'follow_up', 2024, 2025, 985, 1.04, null, 'yes', null),
+        ('Ferme Tremblay', 'follow_up', 2025, 2026, 962, 1.01, null, 'yes', null),
+        ('Ferme Tremblay', 'reference', 2026, 2026, 952, 0.99, null, 'yes', 'Référence du projet Lait carboneutre.'),
+        ('Ferme Tremblay', 'follow_up', 2027, 2027, 918, 0.95, null, 'pending', 'Rapport en révision chez le vérificateur.'),
+        ('Coop du Lac, Roberval', 'reference', 2026, 2026, 2380, 1.21, null, 'pending', null),
+        ('Coop du Lac, Saint-Prime', 'reference', 2026, 2026, 1105, 1.15, null, 'yes', null),
+        ('Ferme Lavoie', 'reference', 2026, 2026, 640, 1.32, null, 'no', null),
+        ('Ferme Pelletier', 'reference', 2026, 2026, null, null, null, 'pending', 'Données de 2026 en cours de collecte.'),
+        ('Élevages Bouchard, engraissement', 'reference', 2026, 2026, 3120, null, null, 'yes', 'Ferme porcine : pas d’intensité par kg de lait.'),
+        ('Chèvrerie Fortin', 'reference', 2023, 2024, 410, 1.45, null, 'yes', null),
+        ('Chèvrerie Fortin', 'follow_up', 2024, 2025, 396, 1.38, null, 'yes', null),
+        ('Chèvrerie Fortin', 'follow_up', 2025, 2026, 381, 1.31, null, 'yes', null),
+        -- A beef farm: its intensity is per kg of meat.
+        ('Ferme Gagnon', 'reference', 2026, 2026, 820, null, 21.4, 'yes', 'Bovins de boucherie : intensité par kg de viande.')
+    ) as v (farm, kind, year, collection, total, intensity, meat, report, notes)
     join public.farms f on f.name = v.farm and f.organization_id = v_org;
 
     -- A handover: the next generation takes Ferme Lavoie over, with its data and enrollment --------------
