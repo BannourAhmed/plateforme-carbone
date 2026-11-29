@@ -220,6 +220,7 @@ const PerformanceMark = ({ incentives, endDate, compact }: { incentives: ReturnT
                                       estimated: tonnes(incentives.estimated),
                                   }),
                                   o('performance_result', { amount, share: formatPercent(incentives.ratio, locale) }),
+                                  incentives.excluded > 0 ? o('performance_excluded', { smart_count: incentives.excluded }) : null,
                                   ended ? null : o('performance_so_far'),
                               ]
                     }
@@ -284,6 +285,7 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
     const collapsible = groups.length > 1;
     const allCollapsed = collapsible && groups.every((group) => collapsed.has(group.id));
     const withIncentives = groups.some((group) => group.project);
+    const withPerformance = groups.some((group) => asNumber(group.project?.performance_incentive) > 0);
     const compact = years.length > 8;
     const yearWidth = compact ? W.compactYear : W.year;
     const tonnes = (value: number) => formatNumber(value, locale, 1);
@@ -331,6 +333,15 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                     </span>
                 ))}
                 <span>{t('legend_na')}</span>
+                {/* What the second amount under a farm's last year is, and when it is paid. */}
+                {withPerformance && !compact && (
+                    <span>
+                        <Box component="b" sx={{ color: 'success.main', fontWeight: 700 }}>
+                            + $
+                        </Box>
+                        {t('legend_performance')}
+                    </span>
+                )}
             </Legend>
             <TableFrame minWidth={widthOf(widths) + W.name}>
                 <colgroup>

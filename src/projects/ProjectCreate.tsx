@@ -5,17 +5,31 @@ import { Form } from '../common/Form';
 import { FormFooter } from '../common/FormFooter';
 import { SectionCard } from '../common/SectionCard';
 import { DEFAULT_INCENTIVES } from '../domain';
-import { FarmsIcon, NotesIcon, PartnersIcon, ProgramIcon, ProjectsIcon } from '../icons';
+import { ExternalPartiesIcon, FarmsIcon, NotesIcon, PartnersIcon, ProgramIcon, ProjectsIcon } from '../icons';
+import { VerifierInput } from '../externalParties/ProjectVerifier';
 import { FarmPicker, PartnerPicker, ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
 import { kindOf } from './ProjectKind';
 
-/** The partners' card, for a project with partners only: a démarche volontaire has none. */
+/**
+ * Who works with the project from outside the farms: its partners, then its
+ * optional third-party verifier. A démarche volontaire has no partner, so its
+ * card holds the verifier alone.
+ */
 const PartnersSection = () => {
     const kind = kindOf({ kind: useWatch({ name: 'kind' }) });
-    if (kind === 'voluntary') return null;
+    if (kind === 'voluntary') {
+        return (
+            <SectionCard title="resources.projects.fields.verifier_id" icon={<ExternalPartiesIcon />}>
+                <VerifierInput />
+            </SectionCard>
+        );
+    }
     return (
         <SectionCard title="app.tabs.partners" icon={<PartnersIcon />}>
             <PartnerPicker />
+            <Box sx={{ mt: 2.5 }}>
+                <VerifierInput />
+            </Box>
         </SectionCard>
     );
 };

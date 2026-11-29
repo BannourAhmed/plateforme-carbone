@@ -1,28 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-    Box,
-    Button,
-    ButtonBase,
-    Checkbox,
-    CircularProgress,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
-    MenuItem,
-    Stack,
-    TextField,
-    Tooltip,
-    Typography,
-} from '@mui/material';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useDataProvider, useGetList, useNotify, useRefresh, useTranslate, type RaRecord } from 'react-admin';
-import { PRACTICE_SCOPE_EMOJI } from '../domain';
-import { PracticeChip } from '../practices/PracticeChip';
 import { usePracticeCatalogue } from '../practices/usePracticeCatalogue';
 import { projectDefaults, useFarmProjects } from '../program/useFarmProjects';
-import { tokens } from '../theme';
 import type { FarmPractice } from './incentives';
+import { PracticeTile } from './PracticeTile';
 
 type Counted = RaRecord & { farm_practice_id: string | null };
 const NONE = 'none';
@@ -149,42 +131,15 @@ export const PracticePicker = ({ farm, onClose }: { farm: RaRecord & { producer_
                     </Box>
                 ) : (
                     <Box sx={{ mt: 1.5, display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' } }}>
-                        {offered.map((entry) => {
-                            const checked = selected.has(entry.id);
-                            const locked = followed.has(entry.id);
-                            return (
-                                <ButtonBase
-                                    key={entry.id}
-                                    onClick={() => toggle(entry.id)}
-                                    aria-pressed={checked}
-                                    sx={{
-                                        display: 'flex',
-                                        alignItems: 'flex-start',
-                                        gap: 1,
-                                        p: 1.5,
-                                        textAlign: 'left',
-                                        borderRadius: 3,
-                                        border: `2px solid ${checked ? entry.color : tokens.divider}`,
-                                        bgcolor: checked ? `${entry.color}0f` : 'background.paper',
-                                        transition: 'border-color 0.15s, background-color 0.15s',
-                                    }}
-                                >
-                                    <Checkbox checked={checked} disabled={locked} tabIndex={-1} sx={{ p: 0.25, color: entry.color, '&.Mui-checked': { color: entry.color } }} />
-                                    <Box sx={{ minWidth: 0, flex: 1 }}>
-                                        <PracticeChip practice={entry} size="small" tooltip={false} />
-                                        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
-                                            {entry.scope ? `${PRACTICE_SCOPE_EMOJI[entry.scope]} ${translate(`app.practice_scope.${entry.scope}`)} · ` : ''}
-                                            {entry.description}
-                                        </Typography>
-                                    </Box>
-                                    {locked && (
-                                        <Tooltip title={translate('app.farm_practices.keep_with_data')}>
-                                            <LockOutlinedIcon fontSize="small" color="action" />
-                                        </Tooltip>
-                                    )}
-                                </ButtonBase>
-                            );
-                        })}
+                        {offered.map((entry) => (
+                            <PracticeTile
+                                key={entry.id}
+                                practice={entry}
+                                checked={selected.has(entry.id)}
+                                locked={followed.has(entry.id)}
+                                onToggle={() => toggle(entry.id)}
+                            />
+                        ))}
                     </Box>
                 )}
             </DialogContent>

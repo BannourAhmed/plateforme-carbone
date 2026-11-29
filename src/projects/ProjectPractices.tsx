@@ -1,11 +1,13 @@
-import { Box, Chip, Stack, Typography } from '@mui/material';
-import { useGetList, useRecordContext, useTranslate } from 'react-admin';
+import { useState } from 'react';
+import { Box, Button, Chip, Stack, Tooltip, Typography } from '@mui/material';
+import { useCanAccess, useGetList, useRecordContext, useTranslate } from 'react-admin';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SectionCard } from '../common/SectionCard';
 import { usePracticesView, ViewToggle } from '../common/ViewToggle';
 import { farmIncentives, practiceTotals, type FarmPractice } from '../farmPractices/incentives';
 import { IncentivesCard, PracticeSummary } from '../farmPractices/parts';
 import { PracticeDialog } from '../farmPractices/PracticeDialog';
+import { ProjectPracticePicker } from '../farmPractices/ProjectPracticePicker';
 import { practiceColumns, PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { FarmsIcon, PracticesIcon } from '../icons';
 import { areaTint, tokens } from '../theme';
@@ -52,7 +54,9 @@ export const useProjectFigures = (project: ProjectRecord | undefined) => {
 /**
  * The project's practices, farm by farm: a table with each farm's totals and
  * incentives by default, or one card per practice ("Vue détaillée"). A
- * practice opens over the page.
+ * practice opens over the page. "Choisir les pratiques" ticks them for each
+ * of the project's farms; the enrolled farms without any are named, each a
+ * click away from its choice.
  */
 export const ProjectPracticesPanel = () => {
     const project = useRecordContext<ProjectRecord>();
@@ -60,7 +64,14 @@ export const ProjectPracticesPanel = () => {
     const [view, setView] = usePracticesView();
     const [params, setParams] = useSearchParams();
     const { practices, farms } = useProjectFigures(project);
+    const { canAccess: canChoose = false } = useCanAccess({ resource: 'farm_practices', action: 'create' });
+    // The picker, open on a given farm or on the first one.
+    const [choosing, setChoosing] = useState<{ farmId?: string } | null>(null);
     if (!project) return null;
+    const hasFarms = (project.farms ?? []).length > 0;
+    const withoutPractices = (project.farms ?? [])
+        .filter((row) => row.status === 'enrolled' && !farms.some(([farmId]) => farmId === row.farm_id))
+        .sort((a, b) => (a.farm?.name ?? '').localeCompare(b.farm?.name ?? '', 'fr'));
     const producers = new Map((project.farms ?? []).map((row) => [row.producer_id, row.producer?.display_name ?? '']));
     const groups: PracticeGroup[] = farms.map(([farmId, farm]) => ({
         id: farmId,
@@ -95,15 +106,67 @@ export const ProjectPracticesPanel = () => {
             title="app.tabs.practices"
             icon={<PracticesIcon />}
             subtitle={translate('app.projects.practices_hint')}
-            action={practices.length > 0 ? <ViewToggle value={view} views={['simple', 'detailed']} onChange={setView} /> : undefined}
+            action={
+                practices.length > 0 || (canChoose && hasFarms) ? (
+                    <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" justifyContent="flex-end">
+                        {practices.length > 0 && <ViewToggle value={view} views={['simple', 'detailed']} onChange={setView} />}
+                        {canChoose && hasFarms && (
+                            <Button variant="contained" startIcon={<PracticesIcon size={18} />} onClick={() => setChoosing({})}>
+                                {translate('app.farm_practices.choose')}
+                            </Button>
+                        )}
+                    </Stack>
+                ) : undefined
+            }
         >
             {practices.length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-                    {translate('app.projects.no_practices')}
-                </Typography>
+                <Box sx={{ py: 3, textAlign: 'center' }}>
+                    <Typography sx={{ fontSize: 34, lineHeight: 1 }} aria-hidden>
+                        🌱
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                        {translate('app.projects.no_practices')}
+                    </Typography>
+                    {canChoose && hasFarms && (
+                        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
+                            {translate('app.projects.no_practices_hint')}
+                        </Typography>
+                    )}
+                </Box>
             ) : (
                 <Stack gap={2.5}>
                     <PracticeStats groups={groups} />
+                    {withoutPractices.length > 0 && (
+                        <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                            <Typography variant="body2" color="text.secondary">
+                                {translate('app.projects.farms_without_practices', { smart_count: withoutPractices.length })}
+                            </Typography>
+                            {withoutPractices.map((row) =>
+                                canChoose ? (
+                                    <Tooltip key={row.farm_id} title={translate('app.projects.choose_for_farm', { name: row.farm?.name ?? '' })}>
+                                        <Chip
+                                            size="small"
+                                            variant="outlined"
+                                            icon={<FarmsIcon size={16} />}
+                                            label={row.farm?.name}
+                                            onClick={() => setChoosing({ farmId: row.farm_id })}
+                                        />
+                                    </Tooltip>
+                                ) : (
+                                    <Chip
+                                        key={row.farm_id}
+                                        size="small"
+                                        variant="outlined"
+                                        icon={<FarmsIcon size={16} />}
+                                        label={row.farm?.name}
+                                        component={Link}
+                                        to={`/farms/${row.farm_id}/show`}
+                                        clickable
+                                    />
+                                ),
+                            )}
+                        </Stack>
+                    )}
                     {view === 'simple' ? (
                         <PracticesTable groups={groups} years={projectYears.length > 0 ? shownYears : practiceColumns(practices)} onOpen={open} />
                     ) : (
@@ -139,6 +202,7 @@ export const ProjectPracticesPanel = () => {
                 </Stack>
             )}
             <PracticeDialog practice={selected} onClose={close} />
+            {choosing && <ProjectPracticePicker project={project} initialFarmId={choosing.farmId} onClose={() => setChoosing(null)} />}
         </SectionCard>
     );
 };

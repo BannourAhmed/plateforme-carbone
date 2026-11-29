@@ -64,8 +64,11 @@ export const estimatedTotal = (practice: FarmPractice) => number(practice.estima
  *  - adoption: the yearly amount, once per year in which at least one of the
  *    farm's practices is eligible, whatever the number of practices, from
  *    the project's first counted year on;
- *  - performance: the end-of-project amount × observed ÷ estimated reduction,
- *    over the practices eligible for it, capped at the full amount.
+ *  - performance: the end-of-project amount × observed ÷ estimated reduction
+ *    of the farm's practices in the project, as the sheet's total row computes
+ *    it (=8500*(réel/estimé), whatever the eligibility column says), capped
+ *    at the full amount. A practice answered "no" to the performance
+ *    eligibility is left out; unanswered or pending, it counts.
  * The sheet's example: 5 years × 1 500 $, and 8 500 $ × 325 ÷ 350 = 7 893 $.
  */
 export const farmIncentives = (practices: FarmPractice[], project: ProjectIncentives | null | undefined) => {
@@ -75,9 +78,9 @@ export const farmIncentives = (practices: FarmPractice[], project: ProjectIncent
             if (year.adoption_eligible === 'yes' && yearCounts(practice.project, year.year)) years.add(year.year);
         }
     }
-    const eligible = practices.filter((practice) => practice.performance_eligible === 'yes');
-    const estimated = eligible.reduce((sum, practice) => sum + estimatedTotal(practice), 0);
-    const observed = eligible.reduce((sum, practice) => sum + observedTotal(practice), 0);
+    const counted = practices.filter((practice) => practice.performance_eligible !== 'no');
+    const estimated = counted.reduce((sum, practice) => sum + estimatedTotal(practice), 0);
+    const observed = counted.reduce((sum, practice) => sum + observedTotal(practice), 0);
     const ratio = estimated > 0 ? Math.min(1, Math.max(0, observed / estimated)) : 0;
     const adoptionAmount = number(project?.adoption_incentive);
     const performanceAmount = number(project?.performance_incentive);
@@ -90,6 +93,8 @@ export const farmIncentives = (practices: FarmPractice[], project: ProjectIncent
         observed,
         ratio,
         performance: performanceAmount * ratio,
+        /** Practices left out of the performance incentive (answered "no"). */
+        excluded: practices.length - counted.length,
     };
 };
 

@@ -1,6 +1,6 @@
 import { useGetList, type RaRecord } from 'react-admin';
 import type { EnrollmentStatus, ProjectStatus, TransferReason } from '../domain';
-import { defaultDuration, firstCountedYear } from '../projects/period';
+import { defaultDuration, firstCountedYear, type ProjectPeriod } from '../projects/period';
 
 /** A handover as an enrollment embeds it (farm.transfers): enough to say who ran the farm when. */
 export type HandoverSummary = {
@@ -71,7 +71,7 @@ export const useFarmProjects = (farmId: RaRecord['id'] | undefined) => {
 };
 
 /** A practice's default years from its project: it starts with the project's first counted year and runs to its end. */
-export const projectDefaults = (project: FarmEnrollment['project'] | undefined) => {
+export const projectDefaults = (project: ProjectPeriod | null | undefined) => {
     const planned = firstCountedYear(project) ?? new Date().getFullYear() + 1;
     return { planned_year: planned, duration_years: defaultDuration(project, planned) };
 };

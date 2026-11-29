@@ -43,11 +43,15 @@ import { usePortalPath, type PortalData, type PortalDocument, type PortalProject
 const TABS = ['overview', 'farms', 'practices', 'documents'] as const;
 type TabKey = (typeof TABS)[number];
 
-/** The documents of a project: those of its farms, and the producers' own (no farm). */
+/** The documents of a project: its own, those of its farms, and the producers' own (no farm). */
 export const projectDocuments = (data: PortalData, project: PortalProject) => {
     const farms = new Set((project.farms ?? []).map((row) => row.farm_id));
     const producers = new Set((project.farms ?? []).map((row) => row.producer_id));
-    return data.documents.filter((document) => (document.farm_id ? farms.has(document.farm_id) : producers.has(document.producer_id)));
+    return data.documents.filter(
+        (document) =>
+            document.project_id === String(project.id) ||
+            (document.farm_id ? farms.has(document.farm_id) : document.producer_id !== null && producers.has(document.producer_id)),
+    );
 };
 
 const Hero = ({ data, project }: { data: PortalData; project: PortalProject }) => {

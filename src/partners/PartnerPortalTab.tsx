@@ -32,6 +32,7 @@ import {
     useCanAccess,
     useDataProvider,
     useGetList,
+    useGetManyAggregate,
     useLocaleState,
     useNotify,
     useRecordContext,
@@ -41,7 +42,7 @@ import {
 } from 'react-admin';
 import { SectionCard } from '../common/SectionCard';
 import { DocumentThumbnail, type DocumentRecord } from '../documents/fields';
-import { DocumentsIcon, FarmsIcon, OverviewIcon, ProducersIcon, TeamIcon } from '../icons';
+import { DocumentsIcon, FarmsIcon, OverviewIcon, ProducersIcon, ProjectsIcon, TeamIcon } from '../icons';
 import { formatDate, formatNumber } from '../lib/format';
 import { MIN_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
 import { colorFor, initials } from '../lib/people';
@@ -64,6 +65,8 @@ type ShareRow = RaRecord & {
     created_at: string;
     document: (DocumentRecord & { farm: { id: string; name: string } | null; producer: { id: string; display_name: string } | null }) | null;
 };
+type PartnerProject = RaRecord & { project_id: string; project: { id: string; name: string; code: string | null } | null };
+type DocumentGroup = { key: string; title: string; subtitle: string; icon: ReactNode; documents: DocumentRecord[] };
 type Enrollment = RaRecord & {
     project_id: string;
     farm_id: string;
@@ -161,14 +164,19 @@ const AccessCard = ({ partner }: { partner: PartnerLike }) => {
     );
 };
 
-/** The documents of the partner's projects: those of their farms, and the producers' own. */
+/** The documents of the partner's projects: the projects' own, those of their farms, and the producers' own. */
 const useShareableDocuments = (partnerId: string, enabled: boolean) => {
-    const { data: links = [], isPending: linksPending } = useGetList<RaRecord & { project_id: string }>(
+    const { data: links = [], isPending: linksPending } = useGetList<PartnerProject>(
         'project_partners',
         { filter: { partner_id: partnerId }, pagination: MANY, sort: { field: 'created_at', order: 'ASC' } },
         { enabled },
     );
     const projectIds = [...new Set(links.map((row) => row.project_id))];
+    const { data: projectDocuments = [], isPending: projectPending } = useGetList<DocumentRecord>(
+        'documents',
+        { filter: { project_id: projectIds }, pagination: MANY, sort: { field: 'created_at', order: 'DESC' } },
+        { enabled: enabled && projectIds.length > 0 },
+    );
     const { data: enrollments = [], isPending: enrollmentsPending } = useGetList<Enrollment>(
         'project_farms',
         { filter: { project_id: projectIds }, pagination: MANY, sort: { field: 'created_at', order: 'ASC' } },
@@ -188,10 +196,11 @@ const useShareableDocuments = (partnerId: string, enabled: boolean) => {
     );
     const translate = useTranslate();
     const ownLabel = translate('app.sharing.producer_documents');
+    const projectLabel = translate('app.sharing.project_documents');
     const groups = useMemo(() => {
         const farmNames = new Map(enrollments.map((row) => [row.farm_id, { farm: row.farm?.name ?? '', producer: row.producer?.display_name ?? '' }]));
         const producerNames = new Map(enrollments.map((row) => [row.producer_id, row.producer?.display_name ?? '']));
-        const result: { key: string; title: string; subtitle: string; icon: ReactNode; documents: DocumentRecord[] }[] = [];
+        const result: DocumentGroup[] = [];
         for (const [farmId, names] of farmNames) {
             const documents = farmDocuments.filter((document) => document.farm_id === farmId);
             if (documents.length > 0) result.push({ key: `farm-${farmId}`, title: names.farm, subtitle: names.producer, icon: <FarmsIcon size={18} />, documents });
@@ -202,9 +211,24 @@ const useShareableDocuments = (partnerId: string, enabled: boolean) => {
                 result.push({ key: `producer-${producerId}`, title: name, subtitle: ownLabel, icon: <ProducersIcon size={18} />, documents });
             }
         }
-        return result.sort((a, b) => a.title.localeCompare(b.title));
-    }, [enrollments, farmDocuments, ownDocuments, ownLabel]);
-    const isPending = linksPending || (projectIds.length > 0 && enrollmentsPending) || (farmIds.length > 0 && farmPending) || (producerIds.length > 0 && ownPending);
+        result.sort((a, b) => a.title.localeCompare(b.title));
+        // First, each project's own documents: those not already under one of its farms or producers.
+        const listed = new Set(result.flatMap((group) => group.documents.map((document) => String(document.id))));
+        const projects: DocumentGroup[] = [];
+        for (const link of links) {
+            const documents = projectDocuments.filter((document) => document.project_id === link.project_id && !listed.has(String(document.id)));
+            if (documents.length > 0) {
+                const title = link.project ? (link.project.code ? `${link.project.code} · ${link.project.name}` : link.project.name) : '';
+                projects.push({ key: `project-${link.project_id}`, title, subtitle: projectLabel, icon: <ProjectsIcon size={18} />, documents });
+            }
+        }
+        return [...projects.sort((a, b) => a.title.localeCompare(b.title)), ...result];
+    }, [links, enrollments, projectDocuments, farmDocuments, ownDocuments, ownLabel, projectLabel]);
+    const isPending =
+        linksPending ||
+        (projectIds.length > 0 && (enrollmentsPending || projectPending)) ||
+        (farmIds.length > 0 && farmPending) ||
+        (producerIds.length > 0 && ownPending);
     return { groups, isPending, hasProjects: projectIds.length > 0 };
 };
 
@@ -395,6 +419,10 @@ const SharedDocumentsCard = ({ partner }: { partner: PartnerLike }) => {
     });
     const { data: portal } = usePortal(String(partner.id), manages);
     const seen = useMemo(() => (portal ? new Set(portal.documents.map((document) => String(document.id))) : null), [portal]);
+    // A project's document is placed by its project.
+    const projectIds = [...new Set(shares.map((share) => share.document?.project_id).filter((id): id is string => Boolean(id)))];
+    const { data: projects = [] } = useGetManyAggregate<RaRecord & { name: string }>('projects', { ids: projectIds }, { enabled: projectIds.length > 0 });
+    const projectName = (id: string | null | undefined) => (id ? projects.find((project) => String(project.id) === String(id))?.name : undefined);
     const [sharing, setSharing] = useState(false);
     const [removing, setRemoving] = useState<string | null>(null);
 
@@ -451,7 +479,7 @@ const SharedDocumentsCard = ({ partner }: { partner: PartnerLike }) => {
                                     </Typography>
                                     <Typography variant="caption" color="text.secondary" component="p" noWrap>
                                         {[
-                                            document.farm?.name ?? document.producer?.display_name,
+                                            document.farm?.name ?? document.producer?.display_name ?? projectName(document.project_id),
                                             categories.label(document.category),
                                             translate('app.portal.shared_on', { date: formatDate(share.created_at, locale) }),
                                         ]

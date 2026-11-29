@@ -27,20 +27,23 @@ export type ShareTarget = {
     /** The projects it shares with the document: codes, then those cancelled or the farm withdrew from. */
     projects: string[];
     inactive: string[];
-    /** Takes part in a running project with the document's farm: "share with all" and the default count it. */
+    /** Takes part in a running project of the document (its own, or its farm's): "share with all" and the default count it. */
     active: boolean;
 };
 
 const MANY = { page: 1, perPage: 500 };
 
 /**
- * The partners who may receive a document: those of the projects its farm
- * takes part in (for a producer's own document, the projects of any of its
- * farms). The database applies the same rule (public.document_shares). A
- * cancelled project, or an enrollment the farm withdrew from, still allows a
- * share by hand, but not "share with all" nor the default.
+ * The partners who may receive a document: those of its project, and those of
+ * the projects its farm takes part in (for a producer's own document, the
+ * projects of any of its farms). The database applies the same rule
+ * (private.document_share_partners). A cancelled project, or an enrollment the
+ * farm withdrew from, still allows a share by hand, but not "share with all"
+ * nor the default.
  */
-export const useShareTargets = (document: Pick<DocumentRecord, 'farm_id' | 'producer_id'>, enabled = true) => {
+export const useShareTargets = (document: Pick<DocumentRecord, 'farm_id' | 'producer_id' | 'project_id'>, enabled = true) => {
+    const ownProject = document.project_id ?? null;
+    const byFarm = enabled && Boolean(document.producer_id);
     const { data: enrollments = [], isPending: enrollmentsPending } = useGetList<Enrollment>(
         'project_farms',
         {
@@ -48,9 +51,9 @@ export const useShareTargets = (document: Pick<DocumentRecord, 'farm_id' | 'prod
             pagination: MANY,
             sort: { field: 'created_at', order: 'ASC' },
         },
-        { enabled },
+        { enabled: byFarm },
     );
-    const projectIds = [...new Set(enrollments.map((row) => row.project_id))];
+    const projectIds = [...new Set([...(ownProject ? [ownProject] : []), ...(byFarm ? enrollments.map((row) => row.project_id) : [])])];
     const activeProjects = new Set(
         enrollments.filter((row) => row.status !== 'withdrawn' && row.project?.status !== 'cancelled').map((row) => row.project_id),
     );
@@ -59,7 +62,7 @@ export const useShareTargets = (document: Pick<DocumentRecord, 'farm_id' | 'prod
         { filter: { project_id: projectIds }, pagination: MANY, sort: { field: 'created_at', order: 'ASC' } },
         { enabled: enabled && projectIds.length > 0 },
     );
-    const activeKey = [...activeProjects].sort().join(',');
+    const activeKey = byFarm ? [...activeProjects].sort().join(',') : '';
     const targets = useMemo(() => {
         const active = new Set(activeKey.split(',').filter(Boolean));
         const byPartner = new Map<string, ShareTarget>();
@@ -67,15 +70,17 @@ export const useShareTargets = (document: Pick<DocumentRecord, 'farm_id' | 'prod
             if (!link.partner) continue;
             const entry = byPartner.get(link.partner_id) ?? { partner: link.partner, projects: [], inactive: [], active: false };
             const label = link.project?.code || link.project?.name || '';
-            if (active.has(link.project_id)) {
+            // The document's own project counts while it is not cancelled; a farm's projects while the farm takes part.
+            const running = (link.project_id === ownProject && link.project?.status !== 'cancelled') || active.has(link.project_id);
+            if (running) {
                 entry.active = true;
                 if (label && !entry.projects.includes(label)) entry.projects.push(label);
             } else if (label && !entry.inactive.includes(label)) entry.inactive.push(label);
             byPartner.set(link.partner_id, entry);
         }
         return [...byPartner.values()].sort((a, b) => Number(b.active) - Number(a.active) || a.partner.name.localeCompare(b.partner.name));
-    }, [links, activeKey]);
-    return { targets, isPending: enabled && (enrollmentsPending || (projectIds.length > 0 && linksPending)) };
+    }, [links, activeKey, ownProject]);
+    return { targets, isPending: enabled && ((byFarm && enrollmentsPending) || (projectIds.length > 0 && linksPending)) };
 };
 
 /**
@@ -90,8 +95,9 @@ export const DocumentSharingCard = ({ document }: { document: DocumentRecord }) 
     const refresh = useRefresh();
     const dataProvider = useDataProvider();
     const { canAccess: canShare } = useCanAccess({ resource: 'document_shares', action: 'create' });
-    // Partners see a producer's documents only: one of no producer has nobody to share with.
-    const { targets, isPending } = useShareTargets(document, Boolean(document.producer_id));
+    // Partners see the documents of their projects: one with neither a project nor a producer has nobody to share with.
+    const linked = Boolean(document.project_id || document.producer_id);
+    const { targets, isPending } = useShareTargets(document, linked);
     const { data: shares = [], refetch } = useGetList<Share>('document_shares', {
         filter: { document_id: document.id },
         pagination: MANY,
@@ -202,15 +208,23 @@ export const DocumentSharingCard = ({ document }: { document: DocumentRecord }) 
 
     const sharedCount = shares.length - stale.length;
     const hasTargets = targets.length > 0 || stale.length > 0;
-    if (!document.producer_id && shares.length === 0) {
+    if (!linked && shares.length === 0) {
         return (
             <SectionCard title="app.sharing.title" icon={<PartnersIcon />} subtitle={translate('app.sharing.private')}>
                 <Typography variant="body2" color="text.secondary">
-                    {translate('app.sharing.no_producer')}
+                    {translate('app.sharing.no_link')}
                 </Typography>
             </SectionCard>
         );
     }
+    // Nobody to share with: say where the partners would have come from.
+    const noPartner = document.project_id
+        ? document.producer_id
+            ? 'app.sharing.no_partner_any'
+            : 'app.sharing.no_partner_project'
+        : document.farm_id
+          ? 'app.sharing.no_partner_farm'
+          : 'app.sharing.no_partner_producer';
     return (
         <SectionCard
             title="app.sharing.title"
@@ -225,7 +239,7 @@ export const DocumentSharingCard = ({ document }: { document: DocumentRecord }) 
                 <CircularProgress size={22} />
             ) : !hasTargets ? (
                 <Typography variant="body2" color="text.secondary">
-                    {translate(document.farm_id ? 'app.sharing.no_partner_farm' : 'app.sharing.no_partner_producer')}
+                    {translate(noPartner)}
                 </Typography>
             ) : (
                 <>

@@ -149,7 +149,7 @@ begin
     assert test.versions(test.id('dProj')) = 1 and test.version_producers(test.id('dProj')) = array['00000000-0000-0000-0000-000000000000'::uuid],
         'its first version, without a producer';
     assert (select count(*) from public.document_versions where document_id = test.id('dProj')) = 1, 'the manager reads it';
-    assert test.shared_with(test.id('dProj')) = '{}', 'not shared, whatever the default: a share names a producer';
+    assert test.shared_with(test.id('dProj')) = array[test.id('P')], 'shared by default with its project''s partner (20261129020000)';
     assert test.audited('documents', test.id('dProj'), 'insert') = 1, 'in the history';
 
     begin
@@ -277,7 +277,8 @@ do $$
 begin
     assert (select count(*) from public.documents) = 0, 'a partner user reads no document directly';
     assert not authz.can_access_document_object(test.org_file('dPartner', 'entente.pdf'), false), 'not even the one about their partner';
-    assert not authz.can_read_project_object(test.org_file('dProj', 'rapport.pdf')), 'nor a project''s file';
+    assert not authz.can_read_project_object(test.org_file('dOrg', 'note.pdf')), 'nor the organization''s own';
+    assert authz.can_read_project_object(test.org_file('dProj', 'rapport.pdf')), 'only the file of the project''s document shared with them';
 end
 $$;
 reset role;
@@ -300,7 +301,7 @@ begin
 end
 $$;
 reset role;
-do $$ begin raise notice 'ok: the organization reads them; those who manage write them; partners and other organizations see nothing'; end $$;
+do $$ begin raise notice 'ok: the organization reads them; those who manage write them; a partner sees only what is shared with it, other organizations nothing'; end $$;
 
 -- A farm brings its producer; links change afterwards -------------------------------------------
 
@@ -387,14 +388,15 @@ begin
     insert into public.document_shares (document_id, partner_id) values (test.id('dMove'), test.id('P'));
     assert test.shared_with(test.id('dMove')) = array[test.id('P')], 'back with p1, shared again';
 
-    update public.documents set producer_id = null, project_id = test.id('X') where id = test.id('dMove');
-    assert test.shared_with(test.id('dMove')) = '{}', 'out of the producers, its shares are withdrawn';
+    -- Into project Y, whose partner is V: P has nothing to do with it any more.
+    update public.documents set producer_id = null, project_id = test.id('Y') where id = test.id('dMove');
+    assert test.shared_with(test.id('dMove')) = '{}', 'out of the producers, in a project P is not in: its share is withdrawn';
     assert test.version_producers(test.id('dMove')) = array['00000000-0000-0000-0000-000000000000'::uuid], 'and its versions have no producer';
     assert test.shares_withdrawn(test.id('dMove')) = 2, 'each withdrawal is in the history';
 
     begin
         insert into public.document_shares (document_id, partner_id) values (test.id('dMove'), test.id('P'));
-        raise exception 'a document without a producer was shared';
+        raise exception 'a document was shared with a partner outside its project';
     exception when check_violation then null;
     end;
 end

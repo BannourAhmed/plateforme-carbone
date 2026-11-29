@@ -54,9 +54,12 @@ export type PortalFarm = OverviewFarm & {
 
 export type PortalProducer = { id: string; organization_id: string; display_name: string; avatar_path: string | null };
 
-/** A shared document (without who uploaded it: the portal does not say). */
-/** Only a producer's documents can be shared (public.document_shares): a portal document always has one. */
-export type PortalDocument = DocumentRecord & { producer_id: string; shared_at: string };
+/**
+ * A shared document (without who uploaded it: the portal does not say): a
+ * project's, a farm's or a producer's. Its producer, farm and project are
+ * given only when they are in the portal (null otherwise).
+ */
+export type PortalDocument = DocumentRecord & { producer_id: string | null; project_id: string | null; shared_at: string };
 
 export type PortalEvent = {
     id: string;

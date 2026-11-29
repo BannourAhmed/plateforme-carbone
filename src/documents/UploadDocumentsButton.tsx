@@ -139,9 +139,11 @@ export const UploadDocumentsButton = ({
     const [busy, setBusy] = useState(false);
     const sharing = useSharingDefault();
     const { canAccess: canShare } = useCanAccess({ resource: 'document_shares', action: 'create' });
-    // Partners see a producer's documents only (public.document_shares): without a producer, nothing to share.
-    const { targets } = useShareTargets({ farm_id: links.farm_id, producer_id: links.producer_id }, open && Boolean(links.producer_id));
-    const partners = links.producer_id ? targets.filter((target) => target.active).map((target) => target.partner.name) : [];
+    // Partners see the documents of their projects (public.document_shares): the project's own, and its farms'.
+    // With neither a project nor a producer, nothing to share.
+    const shareable = Boolean(links.project_id || links.producer_id);
+    const { targets } = useShareTargets({ farm_id: links.farm_id, producer_id: links.producer_id, project_id: links.project_id }, open && shareable);
+    const partners = shareable ? targets.filter((target) => target.active).map((target) => target.partner.name) : [];
     const sharesByDefault = sharing.value === 'all';
     const sharingOn = share ?? sharesByDefault;
     // Under "none", sharing at upload is for those who share documents anyway.

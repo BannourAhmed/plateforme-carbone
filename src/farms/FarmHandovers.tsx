@@ -16,6 +16,7 @@ import {
     TextField,
     Tooltip,
     Typography,
+    createFilterOptions,
 } from '@mui/material';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
@@ -43,6 +44,7 @@ import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { localToday } from '../program/FarmProjectsCard';
 import { useFarmProjects } from '../program/useFarmProjects';
 import { callRpc } from '../providers/dataProvider';
+import { CreateOptionLine, ProducerQuickCreate, isCreateOption, typedOf, useCreated, withCreateOption } from '../quickCreate';
 import { tint, tokens } from '../theme';
 
 type ProducerLike = { id: string; organization_id: string; display_name: string; avatar_path: string | null };
@@ -71,6 +73,8 @@ type ProducerOption = ProducerLike & { city: string | null; status: ProducerStat
 const MANY = { pagination: { page: 1, perPage: 500 } };
 
 const failure = (error: unknown) => (error instanceof Error ? error.message : 'ra.notification.http_error');
+
+const matchingProducers = createFilterOptions<ProducerOption>();
 
 /** A farm's handovers, the latest first. */
 export const useFarmHandovers = (farmId: RaRecord['id'] | undefined) =>
@@ -159,7 +163,8 @@ const MovingFigures = ({ farm, date }: { farm: Farm; date: string }) => {
 /**
  * Hands the farm over to another producer: who takes it, from when, and why.
  * The farm moves with everything filed under it and keeps its projects;
- * what is the producer's own stays with them.
+ * what is the producer's own stays with them. The one who takes it over is
+ * often new: they are created from the list, over this dialog.
  */
 const TransferFarmDialog = ({ farm, fromName, onClose }: { farm: Farm; fromName: string; onClose: () => void }) => {
     const translate = useTranslate();
@@ -170,10 +175,15 @@ const TransferFarmDialog = ({ farm, fromName, onClose }: { farm: Farm; fromName:
     const [reason, setReason] = useState('');
     const [notes, setNotes] = useState('');
     const [saving, setSaving] = useState(false);
-    const { data: producers = [] } = useGetList<ProducerOption>('producers', {
+    const { data: listed = [] } = useGetList<ProducerOption>('producers', {
         pagination: { page: 1, perPage: 2000 },
         sort: { field: 'display_name', order: 'ASC' },
     });
+    const { canAccess: canCreate } = useCanAccess({ resource: 'producers', action: 'create' });
+    const fresh = useCreated<ProducerOption>();
+    const producers = fresh.merge(listed);
+    /** The name typed when "create" was chosen; null while its dialog is closed. */
+    const [creating, setCreating] = useState<string | null>(null);
 
     const save = async () => {
         if (!to) return;
@@ -205,26 +215,53 @@ const TransferFarmDialog = ({ farm, fromName, onClose }: { farm: Farm; fromName:
                 <Autocomplete
                     options={producers.filter((producer) => producer.id !== farm.producer_id)}
                     value={to}
-                    onChange={(_event, value) => setTo(value)}
+                    onChange={(_event, value) => {
+                        if (isCreateOption(value)) setCreating(typedOf(value, 'display_name'));
+                        else setTo(value);
+                    }}
                     getOptionLabel={(producer) => producer.display_name}
                     isOptionEqualToValue={(option, value) => option.id === value.id}
-                    renderOption={({ key, ...props }, producer) => (
-                        <li key={key} {...props}>
-                            <Stack direction="row" gap={1.25} alignItems="center">
-                                <ProducerAvatar producer={producer as never} size={30} />
-                                <Box>
-                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                        {producer.display_name}
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary">
-                                        {[translate(`app.status.${producer.status}`), producer.city].filter(Boolean).join(' · ')}
-                                    </Typography>
-                                </Box>
-                            </Stack>
-                        </li>
-                    )}
+                    filterOptions={(list, state) => {
+                        const matching = matchingProducers(list, state);
+                        return canCreate ? withCreateOption(matching, state.inputValue, 'display_name') : matching;
+                    }}
+                    renderOption={({ key, ...props }, producer) =>
+                        isCreateOption(producer) ? (
+                            <li key={key} {...props}>
+                                <CreateOptionLine kind="producer" typed={producer.display_name} />
+                            </li>
+                        ) : (
+                            <li key={key} {...props}>
+                                <Stack direction="row" gap={1.25} alignItems="center">
+                                    <ProducerAvatar producer={producer as never} size={30} />
+                                    <Box>
+                                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                            {producer.display_name}
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary">
+                                            {[translate(`app.status.${producer.status}`), producer.city].filter(Boolean).join(' · ')}
+                                        </Typography>
+                                    </Box>
+                                </Stack>
+                            </li>
+                        )
+                    }
                     renderInput={(params) => <TextField {...params} label={translate('resources.farm_transfers.fields.to_producer_id')} />}
                 />
+                {creating !== null && (
+                    <ProducerQuickCreate
+                        typed={creating}
+                        intro="app.quick_create.intro.new_owner"
+                        onClose={(result) => {
+                            setCreating(null);
+                            if (!result) return;
+                            const { id, organization_id, display_name, avatar_path, city, status } = result.producer;
+                            const producer: ProducerOption = { id: String(id), organization_id, display_name, avatar_path, city, status: status as ProducerStatus };
+                            fresh.add(producer);
+                            setTo(producer);
+                        }}
+                    />
+                )}
                 <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' } }}>
                     <TextField
                         type="date"

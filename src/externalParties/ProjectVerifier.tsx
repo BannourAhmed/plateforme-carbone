@@ -1,7 +1,9 @@
-import { Autocomplete, Box, Chip, Link as MuiLink, Stack, TextField, Typography, type SxProps, type Theme } from '@mui/material';
+import { useState } from 'react';
+import { Autocomplete, Box, Chip, Stack, TextField, Typography, createFilterOptions, type SxProps, type Theme } from '@mui/material';
 import { FieldTitle, InputHelperText, useCanAccess, useGetList, useGetOne, useInput, useTranslate, type Identifier } from 'react-admin';
 import { Link } from 'react-router-dom';
 import { PartnerLogo } from '../partners/PartnerLogo';
+import { CreateLink, CreateOptionLine, ExternalPartyQuickCreate, isCreateOption, typedOf, useCreated, withCreateOption } from '../quickCreate';
 import { VERIFIER_TYPE, type ExternalParty } from './externalParty';
 
 // A project's third-party verifier (projects.verifier_id): optional, one at
@@ -15,16 +17,24 @@ const VERIFIERS = {
     sort: { field: 'name', order: 'ASC' as const },
 };
 
+const matchingVerifiers = createFilterOptions<ExternalParty>();
+
 /**
  * The project's verifier in a form: one of the active external parties of
  * that type, or none. Its root carries `ra-input`, so a FormGrid spaces it
- * like its other inputs.
+ * like its other inputs. A verifier that does not exist yet is created from
+ * here (the list's last line, or the link under the field), over the form,
+ * and named at once.
  */
 export const VerifierInput = ({ source = 'verifier_id', sx }: { source?: string; sx?: SxProps<Theme> }) => {
     const translate = useTranslate();
     const { field, fieldState } = useInput({ source, defaultValue: null });
-    const { data: verifiers = [], isPending } = useGetList<ExternalParty>('external_parties', VERIFIERS);
+    const { data: listed = [], isPending } = useGetList<ExternalParty>('external_parties', VERIFIERS);
     const { canAccess: canAdd } = useCanAccess({ resource: 'external_parties', action: 'create' });
+    const fresh = useCreated<ExternalParty>();
+    const verifiers = fresh.merge(listed);
+    /** The name typed when "create" was chosen; null while its dialog is closed. */
+    const [creating, setCreating] = useState<string | null>(null);
     const picked = field.value ? String(field.value) : null;
     const value = verifiers.find((verifier) => String(verifier.id) === picked) ?? null;
     // Active ones, and the one already named even if it became inactive.
@@ -37,9 +47,7 @@ export const VerifierInput = ({ source = 'verifier_id', sx }: { source?: string;
             {canAdd && (
                 <>
                     {' '}
-                    <MuiLink href={`#/external_parties/create?type=${VERIFIER_TYPE}`} target="_blank" rel="noopener" underline="hover" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {translate('app.external_parties.verifier_add')}
-                    </MuiLink>
+                    <CreateLink kind="verifier" label="app.external_parties.verifier_add" onClick={() => setCreating('')} />
                 </>
             )}
         </>
@@ -53,23 +61,39 @@ export const VerifierInput = ({ source = 'verifier_id', sx }: { source?: string;
                 loading={isPending}
                 getOptionLabel={(verifier) => verifier.name}
                 isOptionEqualToValue={(option, chosen) => option.id === chosen.id}
-                onChange={(_event, verifier) => field.onChange(verifier ? String(verifier.id) : null)}
+                filterOptions={(list, state) => {
+                    const matching = matchingVerifiers(list, state);
+                    return canAdd ? withCreateOption(matching, state.inputValue, 'name') : matching;
+                }}
+                onChange={(_event, verifier) => {
+                    if (isCreateOption(verifier)) {
+                        setCreating(typedOf(verifier));
+                        return;
+                    }
+                    field.onChange(verifier ? String(verifier.id) : null);
+                }}
                 noOptionsText={translate('app.external_parties.verifier_none_yet')}
-                renderOption={({ key, ...props }, verifier) => (
-                    <li key={key} {...props}>
-                        <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
-                            <PartnerLogo partner={verifier} size={30} />
-                            <Box sx={{ minWidth: 0 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
-                                    {verifier.name}
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary" component="p" noWrap>
-                                    {[verifier.city, verifier.region].filter(Boolean).join(', ') || verifier.contact_name || ''}
-                                </Typography>
-                            </Box>
-                        </Stack>
-                    </li>
-                )}
+                renderOption={({ key, ...props }, verifier) =>
+                    isCreateOption(verifier) ? (
+                        <li key={key} {...props}>
+                            <CreateOptionLine kind="verifier" typed={verifier.name} />
+                        </li>
+                    ) : (
+                        <li key={key} {...props}>
+                            <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                                <PartnerLogo partner={verifier} size={30} />
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                                        {verifier.name}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary" component="p" noWrap>
+                                        {[verifier.city, verifier.region].filter(Boolean).join(', ') || verifier.contact_name || ''}
+                                    </Typography>
+                                </Box>
+                            </Stack>
+                        </li>
+                    )
+                }
                 renderInput={(params) => (
                     <TextField
                         {...params}
@@ -83,6 +107,18 @@ export const VerifierInput = ({ source = 'verifier_id', sx }: { source?: string;
                     />
                 )}
             />
+            {creating !== null && (
+                <ExternalPartyQuickCreate
+                    typed={creating}
+                    verifier
+                    onClose={(party) => {
+                        setCreating(null);
+                        if (!party) return;
+                        fresh.add(party);
+                        field.onChange(String(party.id));
+                    }}
+                />
+            )}
         </Box>
     );
 };

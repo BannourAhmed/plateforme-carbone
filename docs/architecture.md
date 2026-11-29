@@ -205,7 +205,7 @@ A practice planned or adopted on a farm: the columns of the program's sheet.
 | Estimated reduction | `estimated_reduction_t`, `estimated_reduction_pct` | t CO₂e a year, and % |
 | Estimated total | `estimated_total_t` | yearly × duration, computed |
 | Follow-up, cost, subsidy | `follow_up`, `cost_level`, `subsidy` | yes / no / pending; low, medium, high |
-| Performance incentive | `performance_eligible` | yes / no / pending |
+| Performance incentive | `performance_eligible` | yes / no / pending; a practice counts for the incentive unless the answer is no (the workbook's formula takes the farm's totals as they are) |
 | Year by year | `farm_practice_years` | observed reduction (t, %), proof received, advisor verification, adoption-incentive eligibility (yes / no / pending / NA) |
 | Notes, documents | `farm_practice_notes`, `documents.farm_practice_id` | a thread of notes; documents with their versions |
 
@@ -266,12 +266,12 @@ Files sit in the private Storage bucket under `<organization>/producers/<produce
 
 ### Documents shared with a partner (`document_shares`, *Partage*)
 
-A document reaches a partner only through a share. On the document's page, a switch per partner of the projects its farm takes part in, plus "Partager avec tous" and "Retirer à tous"; from the partner's Portail tab, several documents at once. The organization's default (Paramètres, `organizations.document_sharing`, admins) decides what happens to a new document: shared with no one until someone does (`none`, the default), or at once with every partner of its running projects (`all`; a cancelled project or a withdrawn farm does not count). Whoever uploads sees the choice and can keep one document for the team (`documents.share_on_upload`); under `none`, those who manage partners can share it right away. Existing documents keep their shares when the default changes. The database accepts a share only for a partner of a project the document's farm is enrolled in (a producer's own document: a project of one of their farms), and only from those who manage partners (admins, managers). Sharing tells the partner's users (one notification for documents shared together). If the farm later leaves the partner's projects, the document leaves its portal; the share stays on record and comes back into effect if the farm rejoins. Shares are in the producer's history.
+A document reaches a partner only through a share. On the document's page, a switch per partner of its project and of the projects its farm takes part in, plus "Partager avec tous" and "Retirer à tous"; from the partner's Portail tab, several documents at once (its projects' own documents first, then those of their farms and producers). The organization's default (Paramètres, `organizations.document_sharing`, admins) decides what happens to a new document: shared with no one until someone does (`none`, the default), or at once with every partner of its running projects (`all`; a cancelled project or a withdrawn farm does not count). Whoever uploads sees the choice and can keep one document for the team (`documents.share_on_upload`); under `none`, those who manage partners can share it right away. Existing documents keep their shares when the default changes. The database accepts a share only for a partner of the document's project or of a project the document's farm is enrolled in (a producer's own document: a project of one of their farms), and only from those who manage partners (admins, managers); one rule, `private.document_share_partners`, serves the switches, the default and the upload. A document with neither a project nor a producer has no one to share with. Sharing tells the partner's users (one notification for documents shared together). If the farm later leaves the partner's projects, or the partner leaves the document's project, the document leaves its portal; the share stays on record and comes back into effect if they come back. A change of a document's project, producer or farm withdraws the shares its new links no longer allow. Shares are in the producer's history; those of a document without a producer, in the organization's.
 
 | Field | Column | Notes |
 |---|---|---|
 | Document, partner | `document_id`, `partner_id` | once per pair |
-| Producer | `producer_id` | the document's, kept in step when its farm changes hands |
+| Producer | `producer_id` | the document's (none for a project's document without one), kept in step when it changes, a farm handed over included |
 | Shared by, on | `created_by`, `created_at` | |
 
 ### Partner portal (`public.partner_portal`, *Portail partenaire*)

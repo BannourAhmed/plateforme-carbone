@@ -52,11 +52,11 @@ const SELECTS: Record<string, string> = {
     farm_practice_notes: '*, author:profiles(full_name, email)',
     // Which partners see each document (public.document_shares), for the "shared" mark of the lists.
     documents: '*, shares:document_shares(partner_id)',
-    // A share, with its partner and its document (and where that document belongs).
+    // A share, with its partner and its document (and where that document belongs: its farm, its producer or its project).
     document_shares:
         '*, partner:partners(id, name, logo_path, organization_id), ' +
         'document:documents(id, title, description, category, year, file_kind, file_path, file_name, thumbnail_path, size_bytes, farm_id, producer_id, ' +
-        'created_at, version_number, farm:farms(id, name), producer:producers(id, display_name))',
+        'project_id, created_at, version_number, farm:farms(id, name), producer:producers(id, display_name))',
 };
 // Typed as '*': supabase-js parses select strings at the type level and cannot
 // parse one chosen at runtime; the rows are untyped here either way.

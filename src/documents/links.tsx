@@ -1,10 +1,21 @@
-import { useMemo, type ComponentType, type ReactElement } from 'react';
-import { Autocomplete, Box, Chip, Stack, TextField, Typography } from '@mui/material';
-import { useGetList, useGetManyAggregate, usePermissions, useTranslate, type RaRecord } from 'react-admin';
+import { useMemo, useState, type ComponentType, type ReactElement } from 'react';
+import { Autocomplete, Box, Chip, Stack, TextField, Typography, createFilterOptions } from '@mui/material';
+import { useCanAccess, useGetList, useGetManyAggregate, usePermissions, useTranslate, type RaRecord } from 'react-admin';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { ExternalPartiesIcon, FarmsIcon, PartnersIcon, ProducersIcon, ProjectsIcon, type NavIconProps } from '../icons';
 import { useOrgList } from '../orgLists/orgLists';
+import {
+    CreateOptionLine,
+    ExternalPartyQuickCreate,
+    FarmQuickCreate,
+    PartnerQuickCreate,
+    ProducerQuickCreate,
+    isCreateOption,
+    typedOf,
+    useCreated,
+    withCreateOption,
+} from '../quickCreate';
 import { tokens } from '../theme';
 
 // What a document is about, besides its file: a producer (and one of their
@@ -322,12 +333,18 @@ export const LinkOptionLine = ({ option }: { option: LinkOption }) => {
     );
 };
 
+/** The kinds of record a document's picker can create on the spot (a project is never created from here). */
+type CreatableKind = Exclude<LinkKind, 'project'>;
+
+const matchingLinks = createFilterOptions<LinkOption>();
+
 const LinkPicker = ({
     kind,
     label,
     options,
     value,
     onChange,
+    onCreate,
     disabled,
     required,
     helperText,
@@ -338,6 +355,8 @@ const LinkPicker = ({
     options: LinkOption[];
     value: string | null;
     onChange: (option: LinkOption | null) => void;
+    /** Adds the list's "create" line: called with what was typed, to open the record's dialog. */
+    onCreate?: (typed: string) => void;
     disabled?: boolean;
     required?: boolean;
     helperText?: string;
@@ -355,13 +374,17 @@ const LinkPicker = ({
             loading={loading}
             disabled={disabled}
             disableClearable={required && Boolean(selected)}
-            onChange={(_event, option) => onChange(option)}
+            filterOptions={onCreate ? (list, state) => withCreateOption(matchingLinks(list, state), state.inputValue, 'label', { kind }) : undefined}
+            onChange={(_event, option) => {
+                if (onCreate && isCreateOption(option)) onCreate(typedOf(option, 'label'));
+                else onChange(option);
+            }}
             groupBy={grouped ? (option) => translate(linkGroupKey(option)) : undefined}
             getOptionLabel={(option) => option.label}
             isOptionEqualToValue={(option, current) => option.id === current.id}
             renderOption={({ key, ...props }, option) => (
                 <li key={key} {...props}>
-                    <LinkOptionLine option={option} />
+                    {isCreateOption(option) && kind !== 'project' ? <CreateOptionLine kind={kind} typed={option.label} /> : <LinkOptionLine option={option} />}
                 </li>
             )}
             noOptionsText={translate('app.documents.link_no_options')}
@@ -412,12 +435,38 @@ type PickersProps = {
  * Optional pickers for what a document is about. A farm brings its producer
  * along; another producer drops a farm that is not theirs. Without the right
  * to keep documents apart from producers, the producer is required.
+ *
+ * A producer, a farm of the chosen producer, a partner or an external party
+ * that does not exist yet is created from its picker's list, over the form,
+ * by those who may create it, and picked at once. Not where the pickers are
+ * limited to a project's farms or partners: a record created there would not
+ * be one of them.
  */
 export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, lockedHint, farmIds, partnerIds, disabled }: PickersProps) => {
     const translate = useTranslate();
-    const { options, isPending } = useLinkOptions(true);
+    const { options: listed, isPending } = useLinkOptions(true);
     const canFileWithoutProducer = useCanFileWithoutProducer();
     const producerRequired = !canFileWithoutProducer(value);
+    const { canAccess: canCreateProducer } = useCanAccess({ resource: 'producers', action: 'create' });
+    const { canAccess: canCreateFarm } = useCanAccess({ resource: 'farms', action: 'create' });
+    const { canAccess: canCreatePartner } = useCanAccess({ resource: 'partners', action: 'create' });
+    const { canAccess: canCreateParty } = useCanAccess({ resource: 'external_parties', action: 'create' });
+    // Created from here: offered and shown before the lists are read again (a picked id that is not an option shows an empty field).
+    const { created, add: addCreated } = useCreated<LinkOption>();
+    const [creating, setCreating] = useState<{ kind: CreatableKind; typed: string } | null>(null);
+    const options = useMemo(() => {
+        const withCreated = (kind: LinkKind) => {
+            const known = new Set(listed[kind].map((option) => option.id));
+            return [...listed[kind], ...created.filter((option) => option.kind === kind && !known.has(option.id))];
+        };
+        return {
+            producer: withCreated('producer'),
+            farm: withCreated('farm'),
+            project: listed.project,
+            partner: withCreated('partner'),
+            external_party: withCreated('external_party'),
+        } satisfies Record<LinkKind, LinkOption[]>;
+    }, [listed, created]);
 
     const farmFilter = farmIds ? new Set(farmIds) : null;
     const farmOptions = options.farm.filter(
@@ -434,6 +483,11 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
 
     const set = (changes: Partial<Links>) => onChange({ ...value, ...changes });
     const shown = (kind: LinkKind) => showLocked || !locked[kind];
+    /** Opens a kind's creation dialog, where it may be created: the right to, a field that can change, and no project limiting the picker. */
+    const creates = (kind: CreatableKind, allowed: boolean | undefined) =>
+        allowed && !disabled && !locked[kind] ? (typed: string) => setCreating({ kind, typed }) : undefined;
+    const owner = options.producer.find((option) => option.id === value.producer_id);
+    const createsFarm = creates('farm', canCreateFarm && !farmFilter && Boolean(owner));
 
     const pickers: { kind: LinkKind; node: ReactElement }[] = [];
     if (shown('producer')) {
@@ -449,6 +503,7 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
                     required={producerRequired && !locked.producer}
                     disabled={disabled || locked.producer}
                     helperText={producerRequired && !value.producer_id ? translate('app.documents.link_producer_required') : undefined}
+                    onCreate={creates('producer', canCreateProducer && !farmFilter)}
                     onChange={(option) => {
                         const producerId = option?.id ?? null;
                         const farm = options.farm.find((item) => item.id === value.farm_id);
@@ -458,8 +513,8 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
             ),
         });
     }
-    // A producer without farms: nothing to pick.
-    if (shown('farm') && (locked.farm || value.farm_id || farmOptions.length > 0 || isPending)) {
+    // A producer without farms: nothing to pick, unless one can be created for them.
+    if (shown('farm') && (locked.farm || value.farm_id || farmOptions.length > 0 || isPending || createsFarm)) {
         pickers.push({
             kind: 'farm',
             node: (
@@ -470,6 +525,7 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
                     value={value.farm_id}
                     loading={isPending}
                     disabled={disabled || locked.farm}
+                    onCreate={createsFarm}
                     onChange={(option) => set(option ? { farm_id: option.id, producer_id: option.producerId ?? value.producer_id } : { farm_id: null })}
                 />
             ),
@@ -504,6 +560,7 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
                     loading={isPending}
                     disabled={disabled || locked.partner}
                     helperText={value.partner_id ? translate('app.documents.link_partner_hint') : undefined}
+                    onCreate={creates('partner', canCreatePartner && !partnerFilter)}
                     onChange={(option) => set({ partner_id: option?.id ?? null })}
                 />
             ),
@@ -522,6 +579,7 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
                     loading={isPending}
                     disabled={disabled || locked.external_party}
                     helperText={value.external_party_id ? translate('app.documents.link_external_party_hint') : undefined}
+                    onCreate={creates('external_party', canCreateParty)}
                     onChange={(option) => set({ external_party_id: option?.id ?? null })}
                 />
             ),
@@ -531,8 +589,9 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
     return (
         <Box sx={{ containerType: 'inline-size' }}>
             <Box sx={{ ...twoWhenRoomy(500), gap: 2 }}>
-                {pickers.map((picker) => (
-                    <Box key={picker.kind} sx={{ minWidth: 0 }}>
+                {pickers.map((picker, index) => (
+                    // An odd one out takes the whole last row: no empty slot beside it.
+                    <Box key={picker.kind} sx={{ minWidth: 0, ...(pickers.length % 2 === 1 && index === pickers.length - 1 ? { gridColumn: '1 / -1' } : {}) }}>
                         {picker.node}
                     </Box>
                 ))}
@@ -541,6 +600,53 @@ export const LinkPickers = ({ value, onChange, locked = {}, showLocked = false, 
                 <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
                     {lockedHint}
                 </Typography>
+            )}
+            {/* What a picker creates takes the same path as what it picks: a new producer drops a farm that is not theirs, a new farm brings its producer. */}
+            {creating?.kind === 'producer' && (
+                <ProducerQuickCreate
+                    typed={creating.typed}
+                    onClose={(result) => {
+                        setCreating(null);
+                        if (!result) return;
+                        const id = String(result.producer.id);
+                        addCreated({ kind: 'producer', id, label: nameOf('producer', result.producer), secondary: result.producer.city || undefined });
+                        set({ producer_id: id, farm_id: null });
+                    }}
+                />
+            )}
+            {creating?.kind === 'farm' && owner && (
+                <FarmQuickCreate
+                    owner={{ id: owner.id, display_name: owner.label }}
+                    typed={creating.typed}
+                    onClose={(farms) => {
+                        setCreating(null);
+                        if (farms.length === 0) return;
+                        addCreated(...farms.map((farm): LinkOption => ({ kind: 'farm', id: String(farm.id), label: farm.name, secondary: owner.label, producerId: owner.id })));
+                        set({ farm_id: String(farms[farms.length - 1].id), producer_id: owner.id });
+                    }}
+                />
+            )}
+            {creating?.kind === 'partner' && (
+                <PartnerQuickCreate
+                    typed={creating.typed}
+                    onClose={(partner) => {
+                        setCreating(null);
+                        if (!partner) return;
+                        addCreated({ kind: 'partner', id: String(partner.id), label: partner.name });
+                        set({ partner_id: String(partner.id) });
+                    }}
+                />
+            )}
+            {creating?.kind === 'external_party' && (
+                <ExternalPartyQuickCreate
+                    typed={creating.typed}
+                    onClose={(party) => {
+                        setCreating(null);
+                        if (!party) return;
+                        addCreated({ kind: 'external_party', id: String(party.id), label: party.name });
+                        set({ external_party_id: String(party.id) });
+                    }}
+                />
             )}
         </Box>
     );

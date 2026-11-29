@@ -1,13 +1,15 @@
-import { Box, ButtonBase, FormHelperText, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { useState } from 'react';
+import { Autocomplete, Box, ButtonBase, FormHelperText, Stack, Switch, TextField, Tooltip, Typography, createFilterOptions } from '@mui/material';
 import {
-    AutocompleteInput,
     FieldTitle,
-    ReferenceInput,
+    InputHelperText,
     TextInput,
     maxLength,
     maxValue,
     minValue,
     required,
+    useCanAccess,
+    useGetList,
     useInput,
     useTranslate,
 } from 'react-admin';
@@ -15,6 +17,8 @@ import { AddressFields } from '../address/AddressFields';
 import { DecimalInput } from '../common/DecimalInput';
 import { FormGrid } from '../common/SectionCard';
 import { PRODUCTION_EMOJI, PRODUCTION_GROUPS, RETIRED_PRODUCTION_TYPES, type ProductionType } from '../domain';
+import { ProducerAvatar } from '../producers/ProducerAvatar';
+import { CreateLink, CreateOptionLine, ProducerQuickCreate, isCreateOption, typedOf, useCreated, withCreateOption } from '../quickCreate';
 import { tint, tokens } from '../theme';
 
 /** One production as a tile that toggles: emoji, name, and its SCIAN code (the official title on hover). */
@@ -128,13 +132,108 @@ export const WetClimateInput = () => {
     );
 };
 
+type ProducerOption = { id: string; organization_id: string; display_name: string; avatar_path: string | null; city: string | null; status: string };
+
+const matchingProducers = createFilterOptions<ProducerOption>();
+
+/**
+ * The farm's producer, when the farm is created from the farms list (from a
+ * producer's page it comes filled). A producer who does not exist yet is
+ * created from here (the list's last line, or the link under the field),
+ * over the form, by those who may, and picked at once.
+ */
+const ProducerInput = ({ source = 'producer_id' }: { source?: string }) => {
+    const translate = useTranslate();
+    const { field, fieldState, isRequired } = useInput({ source, validate: required() });
+    const { data: listed = [], isPending } = useGetList<ProducerOption>('producers', {
+        pagination: { page: 1, perPage: 2000 },
+        sort: { field: 'display_name', order: 'ASC' },
+    });
+    const { canAccess: canCreate } = useCanAccess({ resource: 'producers', action: 'create' });
+    const fresh = useCreated<ProducerOption>();
+    const producers = fresh.merge(listed);
+    /** The name typed when "create" was chosen; null while its dialog is closed. */
+    const [creating, setCreating] = useState<string | null>(null);
+    const picked = field.value ? String(field.value) : null;
+    const value = producers.find((producer) => String(producer.id) === picked) ?? null;
+
+    return (
+        <Box className={`ra-input ra-input-${source}`} sx={{ mb: 1 }}>
+            <Autocomplete
+                options={producers}
+                value={value}
+                loading={isPending}
+                getOptionLabel={(producer) => producer.display_name}
+                isOptionEqualToValue={(option, chosen) => option.id === chosen.id}
+                filterOptions={(list, state) => {
+                    const matching = matchingProducers(list, state);
+                    return canCreate ? withCreateOption(matching, state.inputValue, 'display_name') : matching;
+                }}
+                onChange={(_event, producer) => {
+                    if (isCreateOption(producer)) setCreating(typedOf(producer, 'display_name'));
+                    else field.onChange(producer ? String(producer.id) : null);
+                }}
+                renderOption={({ key, ...props }, producer) =>
+                    isCreateOption(producer) ? (
+                        <li key={key} {...props}>
+                            <CreateOptionLine kind="producer" typed={producer.display_name} />
+                        </li>
+                    ) : (
+                        <li key={key} {...props}>
+                            <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                                <ProducerAvatar producer={producer} size={30} />
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                                        {producer.display_name}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary" component="p" noWrap>
+                                        {[translate(`app.status.${producer.status}`), producer.city].filter(Boolean).join(' · ')}
+                                    </Typography>
+                                </Box>
+                            </Stack>
+                        </li>
+                    )
+                }
+                renderInput={(params) => (
+                    <TextField
+                        {...params}
+                        label={<FieldTitle source={source} resource="farms" isRequired={isRequired} />}
+                        inputRef={field.ref}
+                        error={fieldState.invalid}
+                        helperText={
+                            <>
+                                <InputHelperText error={fieldState.error?.message} />
+                                {canCreate && (
+                                    <>
+                                        {' '}
+                                        <CreateLink kind="producer" onClick={() => setCreating('')} />
+                                    </>
+                                )}
+                            </>
+                        }
+                        onBlur={field.onBlur}
+                    />
+                )}
+            />
+            {creating !== null && (
+                <ProducerQuickCreate
+                    typed={creating}
+                    onClose={(result) => {
+                        setCreating(null);
+                        if (!result) return;
+                        const { id, organization_id, display_name, avatar_path, city, status } = result.producer;
+                        fresh.add({ id: String(id), organization_id, display_name, avatar_path, city, status });
+                        field.onChange(String(id));
+                    }}
+                />
+            )}
+        </Box>
+    );
+};
+
 export const FarmGeneralInputs = ({ isCreate = false }: { isCreate?: boolean }) => (
     <>
-        {isCreate && (
-            <ReferenceInput source="producer_id" reference="producers" sort={{ field: 'display_name', order: 'ASC' }}>
-                <AutocompleteInput optionText="display_name" validate={required()} />
-            </ReferenceInput>
-        )}
+        {isCreate && <ProducerInput />}
         <TextInput source="name" validate={[required(), maxLength(200)]} />
         <ProductionTypesInput />
         <FormGrid>

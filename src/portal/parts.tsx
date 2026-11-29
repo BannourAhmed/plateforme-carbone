@@ -39,7 +39,7 @@ import { FILE_KIND_COLORS, FileKindIcon } from '../documents/fields';
 import { openFile, useSignedUrl } from '../documents/storage';
 import { EVENT_STATUS_COLORS, PRACTICE_STATUS_COLORS, PRODUCTION_EMOJI } from '../domain';
 import { asNumber, estimatedTotal, observedTotal, type FarmPractice } from '../farmPractices/incentives';
-import { FarmsIcon, ProducersIcon } from '../icons';
+import { FarmsIcon, ProducersIcon, ProjectsIcon } from '../icons';
 import { formatBytes, formatCalendarDate, formatDate, formatNumber } from '../lib/format';
 import { colorFor, initials } from '../lib/people';
 import { INTENSITY_DIGITS, INTENSITY_KINDS, PRACTICE_INTENSITY, intensityUnit, intensityValue } from '../program/intensity';
@@ -148,14 +148,17 @@ export const useTonnes = () => {
 
 // Documents ---------------------------------------------------------------------------------------
 
-/** Where a document belongs: its farm, else its producer. */
+/** Where a document belongs: its farm, else its producer, else its project. */
 export const useDocumentPlace = (data: PortalData) => {
     const farms = useMemo(() => new Map(data.farms.map((farm) => [String(farm.id), farm])), [data.farms]);
     const producers = useMemo(() => new Map(data.producers.map((producer) => [producer.id, producer])), [data.producers]);
+    const projects = useMemo(() => new Map(data.projects.map((project) => [String(project.id), project])), [data.projects]);
     return (document: PortalDocument) => {
         const farm = document.farm_id ? farms.get(document.farm_id) : undefined;
         if (farm) return { icon: <FarmsIcon size={15} />, label: farm.name };
-        return { icon: <ProducersIcon size={15} />, label: producers.get(document.producer_id)?.display_name ?? '' };
+        const producer = document.producer_id ? producers.get(document.producer_id) : undefined;
+        if (producer) return { icon: <ProducersIcon size={15} />, label: producer.display_name };
+        return { icon: <ProjectsIcon size={15} />, label: (document.project_id && projects.get(document.project_id)?.name) || '' };
     };
 };
 

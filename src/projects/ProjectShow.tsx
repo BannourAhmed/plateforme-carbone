@@ -7,7 +7,7 @@ import { useConfirm } from '../common/confirm';
 import { InlineEditSection } from '../common/InlineEditSection';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { DocumentsTab } from '../documents';
-import { DocumentsIcon, FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
+import { DocumentsIcon, ExternalPartiesIcon, FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
 import { formatCalendarDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { ProjectPeople, ProjectStatusChip, projectProducerIds, usePeriodText, type ProjectRecord } from './ProjectCard';
 import { ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
@@ -16,7 +16,7 @@ import { ProjectFarmsPanel, ProjectPartnersPanel } from './ProjectMembers';
 import { countedYears, firstCountedYear, preparationYears } from './period';
 import { ProjectPracticesPanel, useProjectFigures } from './ProjectPractices';
 import { tint, tokens } from '../theme';
-import { VerifierHeroChip, VerifierLink } from '../externalParties/ProjectVerifier';
+import { VerifierHeroChip, VerifierInput, VerifierLink } from '../externalParties/ProjectVerifier';
 
 const ProjectTitle = () => {
     const record = useRecordContext();
@@ -120,9 +120,6 @@ const GeneralView = () => {
             <Info label="resources.projects.fields.start_date">{project.start_date ? formatCalendarDate(project.start_date, locale) : null}</Info>
             <Info label="resources.projects.fields.end_date">{project.end_date ? formatCalendarDate(project.end_date, locale) : null}</Info>
             <Info label="resources.projects.fields.reference_year">{project.reference_year}</Info>
-            <Info label="resources.projects.fields.verifier_id" full>
-                {project.verifier_id ? <VerifierLink verifierId={project.verifier_id} /> : null}
-            </Info>
         </InfoGrid>
     );
 };
@@ -245,6 +242,14 @@ const ProjectOverview = () => {
                 <SectionCard title="app.projects.participants" icon={<PartnersIcon />}>
                     <ProjectPeople project={project} size={36} />
                 </SectionCard>
+                {/* With the participants, though it does not take part: the outside body that verifies the project, any kind. */}
+                <InlineEditSection
+                    title="resources.projects.fields.verifier_id"
+                    icon={<ExternalPartiesIcon />}
+                    view={<VerifierLink verifierId={project.verifier_id} size={36} />}
+                    form={<VerifierInput />}
+                    fields={['verifier_id']}
+                />
                 <DeleteButton
                     mutationMode="pessimistic"
                     redirect="list"

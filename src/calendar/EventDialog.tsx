@@ -17,16 +17,18 @@ import {
     Switch,
     TextField,
     Typography,
+    createFilterOptions,
 } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { addDays, startOfDay } from 'date-fns';
-import { useDataProvider, useGetIdentity, useGetList, useNotify, useTranslate, type RaRecord } from 'react-admin';
+import { useCanAccess, useDataProvider, useGetIdentity, useGetList, useNotify, useTranslate, type RaRecord } from 'react-admin';
 import { useConfirm } from '../common/confirm';
 import { EVENT_STATUSES, type EventStatus, type EventType } from '../domain';
 import { useEventTypes } from './useEventTypes';
 import { colorFor, initials } from '../lib/people';
 import { supabase } from '../lib/supabase';
 import { raise } from '../providers/dataProvider';
+import { CREATE_ID, CreateOptionLine, FarmQuickCreate, ProducerQuickCreate, isCreateOption, typedOf, useCreated, withCreateOption } from '../quickCreate';
 import { toLocalInput } from './calendarUtils';
 
 export type CalendarEventRecord = RaRecord & {
@@ -63,6 +65,8 @@ type Props = {
 };
 
 const fromInput = (value: string) => (value ? new Date(value) : null);
+
+const matchingProducers = createFilterOptions<RaRecord>();
 
 /** Creates or edits an event: when, what, with whom, for which producer or farm. */
 export const EventDialog = ({
@@ -113,15 +117,24 @@ export const EventDialog = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [identity?.id]);
 
-    const { data: producers = [] } = useGetList<RaRecord>('producers', {
+    const { data: listedProducers = [] } = useGetList<RaRecord>('producers', {
         pagination: { page: 1, perPage: 500 },
         sort: { field: 'display_name', order: 'ASC' },
     });
-    const { data: farms = [] } = useGetList<RaRecord>(
+    const { data: listedFarms = [] } = useGetList<RaRecord>(
         'farms',
         { filter: { producer_id: producerId }, pagination: { page: 1, perPage: 100 }, sort: { field: 'name', order: 'ASC' } },
         { enabled: Boolean(producerId) },
     );
+    // A meeting with someone new: the producer, or their farm, is created from here, over this dialog.
+    const { canAccess: canCreateProducer } = useCanAccess({ resource: 'producers', action: 'create' });
+    const { canAccess: canCreateFarm } = useCanAccess({ resource: 'farms', action: 'create' });
+    const freshProducers = useCreated<RaRecord>();
+    const freshFarms = useCreated<RaRecord>();
+    const producers = freshProducers.merge(listedProducers);
+    const farms = freshFarms.merge(listedFarms).filter((farm) => String(farm.producer_id) === producerId);
+    /** What is being created: a producer (the name typed) or a farm of the chosen one. */
+    const [creating, setCreating] = useState<{ producer: string } | { farm: true } | null>(null);
     const producer = useMemo(() => producers.find((item) => item.id === producerId) ?? null, [producers, producerId]);
     const members = colleagues.filter((colleague) => memberIds.includes(colleague.id));
 
@@ -308,10 +321,27 @@ export const EventDialog = ({
                         disabled={disabled}
                         getOptionLabel={(option) => String(option.display_name ?? '')}
                         isOptionEqualToValue={(option, value) => option.id === value.id}
+                        filterOptions={(list, state) => {
+                            const matching = matchingProducers(list, state);
+                            return canCreateProducer ? withCreateOption(matching, state.inputValue, 'display_name') : matching;
+                        }}
                         onChange={(_changeEvent, value) => {
+                            if (isCreateOption(value)) {
+                                setCreating({ producer: typedOf(value, 'display_name') });
+                                return;
+                            }
                             setProducerId(value ? String(value.id) : null);
                             setFarmId(null);
                         }}
+                        renderOption={({ key, ...props }, option) => (
+                            <li key={key} {...props}>
+                                {isCreateOption(option) ? (
+                                    <CreateOptionLine kind="producer" typed={String(option.display_name ?? '')} />
+                                ) : (
+                                    String(option.display_name ?? '')
+                                )}
+                            </li>
+                        )}
                         renderInput={(params) => <TextField {...params} label={translate('app.calendar.producer')} />}
                         sx={{ flex: 1 }}
                     />
@@ -319,8 +349,11 @@ export const EventDialog = ({
                         select
                         label={translate('app.calendar.farm')}
                         value={farmId ?? ''}
-                        onChange={(changeEvent) => setFarmId(changeEvent.target.value || null)}
-                        disabled={disabled || !producerId || farms.length === 0}
+                        onChange={(changeEvent) => {
+                            if (changeEvent.target.value === CREATE_ID) setCreating({ farm: true });
+                            else setFarmId(changeEvent.target.value || null);
+                        }}
+                        disabled={disabled || !producerId || (farms.length === 0 && !canCreateFarm)}
                         sx={{ flex: 1 }}
                     >
                         <MenuItem value="">{translate('app.calendar.no_farm')}</MenuItem>
@@ -329,8 +362,41 @@ export const EventDialog = ({
                                 {farm.name}
                             </MenuItem>
                         ))}
+                        {canCreateFarm && producer && (
+                            <MenuItem value={CREATE_ID} sx={{ borderTop: 1, borderColor: 'divider', mt: 0.5, pt: 1 }}>
+                                <CreateOptionLine kind="farm" />
+                            </MenuItem>
+                        )}
                     </TextField>
                 </Stack>
+                {creating && 'producer' in creating && (
+                    <ProducerQuickCreate
+                        typed={creating.producer}
+                        onClose={(result) => {
+                            setCreating(null);
+                            if (!result) return;
+                            freshProducers.add(result.producer);
+                            setProducerId(String(result.producer.id));
+                            setFarmId(null);
+                        }}
+                    />
+                )}
+                {creating && 'farm' in creating && producer && (
+                    <FarmQuickCreate
+                        owner={{
+                            id: producer.id,
+                            display_name: String(producer.display_name ?? ''),
+                            organization_id: producer.organization_id,
+                            avatar_path: producer.avatar_path ?? null,
+                        }}
+                        onClose={(created) => {
+                            setCreating(null);
+                            if (created.length === 0) return;
+                            freshFarms.add(...created);
+                            setFarmId(String(created[created.length - 1].id));
+                        }}
+                    />
+                )}
                 <TextField
                     label={translate('app.calendar.location')}
                     value={location}
