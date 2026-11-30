@@ -8,6 +8,7 @@ import { asNumber, estimatedTotal, farmIncentives, observedTotal, type FarmPract
 import { PracticeStatusChip } from '../farmPractices/parts';
 import { formatMoney, formatNumber } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
+import { WithdrawnMark } from '../program/EnrollmentStatus';
 import { ASSESSMENT_INTENSITY, INTENSITY_DIGITS, PRACTICE_INTENSITY, intensityKindsOf, intensityValue, type IntensityKind } from '../program/intensity';
 import { tint, tokens } from '../theme';
 import { eligibilityOf, isFieldPractice, practiceYear, type Farm, type Tracking } from './data';
@@ -185,7 +186,23 @@ export const SheetView = ({
             tracking.farms.flatMap((farm) => [reference(farm), ...assessmentsOf(farm).years.values()]),
         );
         const columns: Column<Farm>[] = [
-            { key: 'farm', label: col('farm'), group: g.farm, minWidth: 180, render: (farm) => ({ node: <Box component="span" sx={{ fontWeight: 800 }}>{farm.name}</Box> }) },
+            {
+                key: 'farm',
+                label: col('farm'),
+                group: g.farm,
+                minWidth: 180,
+                // A withdrawn farm keeps its row, after the others and marked.
+                render: (farm) => ({
+                    node: (
+                        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 1 }}>
+                            <Box component="span" sx={{ fontWeight: 800 }}>
+                                {farm.name}
+                            </Box>
+                            {tracking.isWithdrawn(farm) && <WithdrawnMark />}
+                        </Box>
+                    ),
+                }),
+            },
             { key: 'producer', label: col('producer'), group: g.farm, minWidth: 150, render: (farm) => text(producerName(farm.producer_id)) },
             { key: 'address', label: col('address'), group: g.farm, minWidth: 160, render: (farm) => text([farm.address_line1, farm.city].filter(Boolean).join(', ')) },
             {

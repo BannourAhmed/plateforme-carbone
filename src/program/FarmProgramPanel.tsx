@@ -378,7 +378,20 @@ const ApproachCard = () => {
                                             key={practice.id}
                                             component={Link}
                                             to={`/farms/${farm.id}/show/practices?practice=${practice.id}`}
-                                            sx={{ px: 1, py: 0.5, borderRadius: 2, border: `1px solid ${tokens.divider}`, bgcolor: 'background.paper', textDecoration: 'none', color: 'inherit' }}
+                                            sx={{
+                                                px: 1,
+                                                py: 0.5,
+                                                borderRadius: 2,
+                                                border: `1px solid ${tokens.divider}`,
+                                                bgcolor: 'background.paper',
+                                                textDecoration: 'none',
+                                                color: 'inherit',
+                                                // Never wider than the card: on a phone a long name ("Améliorer la santé et le bien-être des animaux")
+                                                // goes on two lines in its box, where it used to push the whole page sideways.
+                                                minWidth: 0,
+                                                maxWidth: '100%',
+                                                '& .MuiTypography-noWrap': { whiteSpace: 'normal' },
+                                            }}
                                         >
                                             <PracticeChip practice={practice.practice} size="small" tooltip={false} />
                                         </Box>

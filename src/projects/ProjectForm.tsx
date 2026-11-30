@@ -28,7 +28,6 @@ import { hasIncentivesStartYear } from '../providers/dataProvider';
 import {
     CreateLink,
     CreateOptionLine,
-    FarmQuickCreate,
     PartnerQuickCreate,
     ProducerQuickCreate,
     isCreateOption,
@@ -38,6 +37,9 @@ import {
     type ProducerResult,
     type QuickFarm,
 } from '../quickCreate';
+// FarmQuickCreate comes from its own file, not through the folder's index: it and the farm form need each other,
+// and the build could not keep the two together once the pages were split into files of their own.
+import { FarmQuickCreate } from '../quickCreate/FarmQuickCreate';
 import { tokens } from '../theme';
 import { RolePicker } from './PartnerRoles';
 import { countedYears, preparationYears } from './period';
@@ -153,6 +155,8 @@ const IncentivesStartInput = () => {
                     to={yearOfDate(end) ?? undefined}
                     validate={withinProject}
                     helperText="app.projects.incentives_start_hint"
+                    // Empty means the project's first year: said in the field, which also keeps the long label clear of the arrow.
+                    placeholder={translate('app.projects.incentives_start_empty')}
                 />
                 {counted.length > 0 && (
                     <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center', mb: 1 }}>

@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { useGetList, type RaRecord } from 'react-admin';
 import type { ClientType, TriState } from '../domain';
 import type { FarmPractice } from '../farmPractices/incentives';
+import { takingPart } from '../projects/participation';
 import { countedYears } from '../projects/period';
+import { EVERY_ROW } from '../providers/dataProvider';
 
 export type Farm = RaRecord & {
     producer_id: string;
@@ -52,7 +54,8 @@ export type FarmGroup = { farm: Farm; practices: FarmPractice[] };
 export const ALL_PROJECTS = 'all';
 const NONE: never[] = [];
 const NO_ASSESSMENTS: FarmAssessments = { years: new Map() };
-const MANY = { pagination: { page: 1, perPage: 5000 } };
+// Every row (the same value as the overview's lists, so both pages share what is loaded).
+const MANY = EVERY_ROW;
 
 /** Practices in code order (A1, A2 … A10, B1), as the program lists them. */
 const byCode = (a: FarmPractice, b: FarmPractice) =>
@@ -60,13 +63,35 @@ const byCode = (a: FarmPractice, b: FarmPractice) =>
 
 export { eligibilityOf, practiceYear } from '../farmPractices/incentives';
 
+/**
+ * The project the page opens on when none was chosen: the running one with
+ * the most farms taking part (the first of the list among equals), as the
+ * workbook follows the program's main project; every project when none runs.
+ * The first running project of the list could be a one-farm démarche
+ * volontaire, and the page then looked empty.
+ */
+export const mainProject = (projects: Project[]): string => {
+    let main: Project | null = null;
+    let most = -1;
+    for (const project of projects) {
+        const farms = takingPart(project.farms).length;
+        if (project.status === 'active' && farms > most) {
+            main = project;
+            most = farms;
+        }
+    }
+    return main ? String(main.id) : ALL_PROJECTS;
+};
+
 /** Field practices only use "Champs" and "Superficie"; the others show NA. */
 export const isFieldPractice = (practice: FarmPractice) => practice.practice?.scope === 'fields';
 
 /**
  * What "Suivi du programme" shows: the farms of one project (or every farm
  * the program follows), their assessments and their practices, and the
- * years the project's columns cover.
+ * years the project's columns cover. `projectId` is the project asked for
+ * (ALL_PROJECTS for all of them); empty, or a project this reader no longer
+ * has, gives the program's main project.
  */
 export const useTracking = (projectId: string) => {
     const projects = useGetList<Project>('projects', { ...MANY, sort: { field: 'start_date', order: 'DESC' } });
@@ -76,8 +101,8 @@ export const useTracking = (projectId: string) => {
     const practices = useGetList<FarmPractice>('farm_practices', { ...MANY, sort: { field: 'created_at', order: 'ASC' } });
 
     const projectList = projects.data ?? NONE;
-    // The active project first, as the workbook follows one project.
-    const selectedId = projectId || projectList.find((project) => project.status === 'active')?.id?.toString() || ALL_PROJECTS;
+    const known = projectId === ALL_PROJECTS || projectList.some((entry) => String(entry.id) === projectId);
+    const selectedId = known ? projectId : mainProject(projectList);
     const project = projectList.find((entry) => String(entry.id) === selectedId) ?? null;
 
     const farmRows = farms.data ?? NONE;
@@ -97,18 +122,26 @@ export const useTracking = (projectId: string) => {
             byFarm.set(row.farm_id, entry);
         }
 
-        let shown: Farm[];
+        // The farms listed, and among them those that have withdrawn: they keep their line (their bilans and
+        // their practices stay readable), after the others and marked, and are left out of the figures, as
+        // on the overview (src/projects/participation.ts). Over every project, "withdrawn" means from each
+        // one the farm was enrolled in.
+        const enrollments = project ? (project.farms ?? []) : projectList.flatMap((entry) => entry.farms ?? []);
+        const enrolled = new Set(enrollments.map((row) => row.farm_id));
+        const active = new Set(takingPart(enrollments).map((row) => row.farm_id));
+        let listed: Farm[];
         if (project) {
-            const enrolled = new Set((project.farms ?? []).map((row) => row.farm_id));
-            shown = farmRows.filter((farm) => enrolled.has(String(farm.id)));
+            listed = farmRows.filter((farm) => enrolled.has(String(farm.id)));
         } else {
             // Every farm the program deals with: enrolled in a project, assessed, or with practices or program answers.
             const followed = new Set([...assessmentRows.map((row) => row.farm_id), ...practiceRows.map((row) => row.farm_id)]);
-            const enrolled = new Set(projectList.flatMap((entry) => (entry.farms ?? []).map((row) => row.farm_id)));
-            shown = farmRows.filter(
+            listed = farmRows.filter(
                 (farm) => followed.has(String(farm.id)) || enrolled.has(String(farm.id)) || farm.cooperative || farm.reduction_practices || farm.decarbonization_plan,
             );
         }
+        const withdrawn = new Set([...enrolled].filter((id) => !active.has(id)));
+        const counted = listed.filter((farm) => !withdrawn.has(String(farm.id)));
+        const shown = [...counted, ...listed.filter((farm) => withdrawn.has(String(farm.id)))];
 
         const perFarm = new Map<string, FarmPractice[]>();
         for (const practice of practiceRows) {
@@ -123,7 +156,11 @@ export const useTracking = (projectId: string) => {
         const sortedYears = (years: number[]) => [...new Set(years)].sort((a, b) => a - b);
         const projectYears = project ? countedYears(project) : null;
         return {
+            /** Every farm listed: those taking part, then those that have withdrawn. */
             farms: shown,
+            /** The farms taking part: what the figures count. */
+            counted,
+            isWithdrawn: (farm: Farm) => withdrawn.has(String(farm.id)),
             groups,
             dashboardYears:
                 projectYears ?? sortedYears(assessmentRows.filter((row) => row.kind === 'follow_up' && shownIds.has(row.farm_id)).map((row) => row.year)),

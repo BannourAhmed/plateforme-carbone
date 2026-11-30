@@ -51,13 +51,15 @@ const useTrail = (route: Route, routeState: unknown): { crumbs: Crumb[]; ready: 
     const id = route.type === 'show' || route.type === 'edit' ? route.id : '';
     const tab = route.type === 'show' ? route.tab : '';
 
-    const { data: record, isLoading: recordLoading } = useGetOne(resource || 'producers', { id }, { enabled: Boolean(resource && id) });
+    // No second try (as the pages themselves): three of them kept a missing record's page blank for seven seconds
+    // before it could say anything. The trail only decorates the page; a failed lookup leaves a step out.
+    const { data: record, isLoading: recordLoading } = useGetOne(resource || 'producers', { id }, { enabled: Boolean(resource && id), retry: false });
     const stateProducer = (routeState as { record?: { producer_id?: string } } | null)?.record?.producer_id;
     const producerId =
         route.type === 'show' && OWNED.has(resource) ? record?.producer_id : route.type === 'create' && resource === 'farms' ? stateProducer : undefined;
-    const { data: producer, isLoading: producerLoading } = useGetOne('producers', { id: producerId ?? '' }, { enabled: Boolean(producerId) });
+    const { data: producer, isLoading: producerLoading } = useGetOne('producers', { id: producerId ?? '' }, { enabled: Boolean(producerId), retry: false });
     const farmId = route.type === 'show' && (resource === 'emission_estimates' || resource === 'documents') ? record?.farm_id : undefined;
-    const { data: farm, isLoading: farmLoading } = useGetOne('farms', { id: farmId ?? '' }, { enabled: Boolean(farmId) });
+    const { data: farm, isLoading: farmLoading } = useGetOne('farms', { id: farmId ?? '' }, { enabled: Boolean(farmId), retry: false });
     // A document of no producer sits under its project, else its partner, else its external party, else the list of documents.
     const ownerOf =
         route.type === 'show' && resource === 'documents' && record && !record.producer_id
@@ -69,7 +71,7 @@ const useTrail = (route: Route, routeState: unknown): { crumbs: Crumb[]; ready: 
                     ? { resource: 'external_parties', id: String(record.external_party_id) }
                     : null
             : null;
-    const { data: owner, isLoading: ownerLoading } = useGetOne(ownerOf?.resource ?? 'projects', { id: ownerOf?.id ?? '' }, { enabled: Boolean(ownerOf) });
+    const { data: owner, isLoading: ownerLoading } = useGetOne(ownerOf?.resource ?? 'projects', { id: ownerOf?.id ?? '' }, { enabled: Boolean(ownerOf), retry: false });
 
     return useMemo(() => {
         const list = (path: string): Crumb => ({ key: path, label: translate(PAGE_LABELS[path]), to: path });

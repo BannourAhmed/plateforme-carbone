@@ -14,14 +14,16 @@ import { Link } from 'react-router-dom';
 import { countryName } from '../address/countries';
 import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
 import { ShowTabs } from '../compact/SectionTiles';
+import { useCompact } from '../compact/useCompact';
 import { InlineEditSection } from '../common/InlineEditSection';
+import { whenUnreadable } from '../common/RecordMissing';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { LatestDocumentsCard, PhotoCarousel, DocumentsTab } from '../documents';
 import { useSignedUrl } from '../documents/storage';
 import { PRODUCTION_EMOJI } from '../domain';
 import { EstimatesTable } from '../estimates/EstimatesTable';
 import { FarmPracticesPanel } from '../farmPractices';
-import { latestPerFarm } from '../estimates/formulas';
+import type { FarmPractice } from '../farmPractices/incentives';
 import { NewEstimateButton } from '../estimates/NewEstimateButton';
 import {
     ClimateIcon,
@@ -36,10 +38,14 @@ import {
     PracticesIcon,
     ProgramIcon,
 } from '../icons';
-import { formatNumber, formatTonnes } from '../lib/format';
+import { formatNumber } from '../lib/format';
 import { FarmInputsPanel, LivestockPanel } from '../livestock';
 import { ProducerAvatar } from '../producers/ProducerAvatar';
 import { FarmProgramPanel } from '../program';
+import { farmCarbon, tonnesDigits, type CarbonAssessment } from '../program/farmCarbon';
+import { intensityUnit } from '../program/intensity';
+import { useFarmProjects } from '../program/useFarmProjects';
+import { takingPart } from '../projects/participation';
 import { FarmOwnerCard } from './FarmHandovers';
 import { FarmClimateInputs, FarmGeneralInputs, FarmLocationInputs, FarmNotesInputs } from './FarmForm';
 import { tint, tokens } from '../theme';
@@ -71,7 +77,8 @@ const Stat = ({ label, value, unit }: { label: string; value: string; unit?: str
         <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap', [COMPACT_SEL]: { fontSize: 17 } }}>
             {value}
             {unit && (
-                <Box component="span" sx={{ fontSize: 12, fontWeight: 600, ml: 0.5, opacity: 0.85 }}>
+                // A phone: three figures share the width, so the unit goes under its number.
+                <Box component="span" sx={{ fontSize: 12, fontWeight: 600, ml: 0.5, opacity: 0.85, [COMPACT_SEL]: { display: 'block', ml: 0, fontSize: 11, lineHeight: 1.3, whiteSpace: 'normal' } }}>
                     {unit}
                 </Box>
             )}
@@ -89,22 +96,28 @@ const FarmHero = () => {
         { filter: { farm_id: farm?.id, file_kind: 'image' }, pagination: { page: 1, perPage: 1 }, sort: { field: 'created_at', order: 'DESC' } },
         { enabled: Boolean(farm) },
     );
-    const { data: livestock = [] } = useGetList(
-        'livestock_inventories',
-        { filter: { farm_id: farm?.id }, pagination: { page: 1, perPage: 500 }, sort: { field: 'year', order: 'DESC' } },
+    // The farm's carbon numbers, from the lists its Programme and Pratiques tabs read (the same requests: asked once).
+    const { data: assessments = [] } = useGetList<CarbonAssessment & RaRecord>(
+        'farm_carbon_assessments',
+        { filter: { farm_id: farm?.id }, pagination: { page: 1, perPage: 200 }, sort: { field: 'year', order: 'ASC' } },
         { enabled: Boolean(farm) },
     );
-    const { data: estimates = [] } = useGetList(
-        'emission_estimates',
-        { filter: { farm_id: farm?.id }, pagination: { page: 1, perPage: 100 }, sort: { field: 'year', order: 'DESC' } },
+    const { data: practices = [] } = useGetList<FarmPractice>(
+        'farm_practices',
+        { filter: { farm_id: farm?.id }, pagination: { page: 1, perPage: 500 }, sort: { field: 'created_at', order: 'ASC' } },
         { enabled: Boolean(farm) },
     );
+    const { enrollments } = useFarmProjects(farm?.id);
     const { data: coverUrl } = useSignedUrl(cover[0]?.file_path);
+    const phone = useCompact();
     if (!farm) return null;
 
-    const latestYear = livestock[0]?.year;
-    const heads = livestock.filter((row) => row.year === latestYear).reduce((sum, row) => sum + Number(row.head_count ?? 0), 0);
-    const latest = latestPerFarm(estimates)[0];
+    // What the program follows of the farm: the emissions it starts from, how much that is per kg produced, and
+    // what its practices have reduced since (the partner's page of the farm shows the same). A farm the program
+    // does not follow yet (no project, no bilan, no practice) has no figure to show: its banner keeps to its name.
+    const carbon = farmCarbon(farm.production_types, assessments, practices);
+    const followed = takingPart(enrollments).length > 0 || assessments.length > 0 || practices.length > 0;
+    const { reference, intensity, reductions } = carbon;
 
     return (
         <Card sx={{ mb: 2.5, overflow: 'hidden', border: 0, [COMPACT_SEL]: { mb: 1.5 } }}>
@@ -159,25 +172,38 @@ const FarmHero = () => {
                             {farm.cooperative && (
                                 <Chip label={`🤝 ${farm.cooperative}`} sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                             )}
+                            {farm.total_area_ha != null && (
+                                <Chip
+                                    label={`${formatNumber(Number(farm.total_area_ha), locale, 1)} ha`}
+                                    title={translate('resources.farms.fields.total_area_ha')}
+                                    sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
+                                />
+                            )}
                         </Stack>
                     </Box>
-                    <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
-                        <Stat
-                            label={translate('resources.farms.fields.total_area_ha')}
-                            value={farm.total_area_ha != null ? formatNumber(Number(farm.total_area_ha), locale, 1) : '—'}
-                            unit={farm.total_area_ha != null ? 'ha' : undefined}
-                        />
-                        <Stat
-                            label={latestYear ? translate('app.farm.livestock_of', { year: latestYear }) : translate('app.tabs.livestock')}
-                            value={latestYear ? formatNumber(heads, locale, 0) : '—'}
-                            unit={latestYear ? translate('app.livestock.heads_unit') : undefined}
-                        />
-                        <Stat
-                            label={latest ? translate('app.farm.latest_estimate', { year: latest.year }) : translate('app.tabs.estimates')}
-                            value={latest ? formatTonnes(Number(latest.co2e_kg), locale) : '—'}
-                            unit={latest ? translate('app.units.t_co2e') : undefined}
-                        />
-                    </Stack>
+                    {followed && (
+                        <Stack direction="row" gap={1} flexWrap="wrap" className="farm-carbon" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
+                            <Stat
+                                label={
+                                    reference
+                                        ? translate(phone ? 'app.farm.reference_short_of' : 'app.farm.reference_of', { year: reference.year })
+                                        : translate(phone ? 'app.farm.reference_short' : 'app.farm.reference')
+                                }
+                                value={reference?.total != null ? formatNumber(reference.total, locale) : '—'}
+                                unit={reference?.total != null ? 't CO₂e' : undefined}
+                            />
+                            <Stat
+                                label={translate('app.farm.intensity')}
+                                value={intensity ? formatNumber(intensity.value, locale, 2) : '—'}
+                                unit={intensity ? translate(intensityUnit(intensity.kind)) : undefined}
+                            />
+                            <Stat
+                                label={translate(phone ? 'app.farm.reductions_short' : 'app.farm.reductions')}
+                                value={reductions ? formatNumber(reductions.observed, locale, tonnesDigits(reductions.observed)) : '—'}
+                                unit={reductions ? 't CO₂e' : undefined}
+                            />
+                        </Stack>
+                    )}
                 </Stack>
             </Box>
         </Card>
@@ -363,7 +389,7 @@ const FarmTabs = () => {
 };
 
 export const FarmShow = () => (
-    <Show title={<FarmTitle />} actions={false} component="div">
+    <Show title={<FarmTitle />} actions={false} component="div" {...whenUnreadable}>
         <FarmHero />
         <FarmTabs />
     </Show>

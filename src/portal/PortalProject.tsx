@@ -15,6 +15,7 @@ import type { FarmPractice } from '../farmPractices/incentives';
 import { practiceColumns, PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { DocumentsIcon, FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProjectsIcon } from '../icons';
 import { formatMoney, formatNumber, formatPercent } from '../lib/format';
+import { takingPart } from '../projects/participation';
 import { countedYears } from '../projects/period';
 import { websiteHref } from '../partners/PartnerForm';
 import { PartnerLogo } from '../partners/PartnerLogo';
@@ -162,7 +163,7 @@ const Overview = ({ data, project }: { data: PortalData; project: PortalProject 
                         <Info label="resources.projects.fields.performance_incentive">
                             {project.performance_incentive != null ? formatMoney(Number(project.performance_incentive), locale) : null}
                         </Info>
-                        <Info label="app.portal.farms">{formatNumber((project.farms ?? []).filter((row) => row.status !== 'withdrawn').length, locale)}</Info>
+                        <Info label="app.portal.farms">{formatNumber(takingPart(project.farms).length, locale)}</Info>
                     </InfoGrid>
                 </SectionCard>
             </Stack>
@@ -438,7 +439,8 @@ const ProjectPage = ({ data, projectId }: { data: PortalData; projectId: string 
         );
     const practices = data.practices.filter((practice) => practice.project_id === projectId);
     const documents = projectDocuments(data, project);
-    const farmCount = (project.farms ?? []).length;
+    // The farms taking part, as in the banner; one that has withdrawn stays in the list, last and dimmed.
+    const farmCount = takingPart(project.farms).length;
     const icon = (node: ReactNode) => <Box sx={{ display: 'flex', mr: 0.75 }}>{node}</Box>;
 
     return (

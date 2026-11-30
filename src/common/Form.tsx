@@ -1,8 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, Link, Typography, alpha, keyframes, useTheme, type SxProps, type Theme } from '@mui/material';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
-import { useFormContext, useFormState, type FieldErrors } from 'react-hook-form';
-import { Form as RaForm, useNotify, useResourceContext, useTranslate, useTranslateLabel, type FormProps } from 'react-admin';
+import { useFormContext, useFormState, useWatch, type FieldErrors } from 'react-hook-form';
+import {
+    Form as RaForm,
+    checkHasDirtyFields,
+    useNotify,
+    useRecordFromLocation,
+    useResourceContext,
+    useTranslate,
+    useTranslateLabel,
+    type FormProps,
+} from 'react-admin';
+import { useUnsavedWork } from './unsaved';
 
 // When a form refuses to save, it says what to fix and where, instead of
 // react-admin's bare "Le formulaire n'est pas valide": the page (or dialog)
@@ -168,13 +178,43 @@ const FormFeedback = () => {
     return <span ref={anchor} hidden />;
 };
 
+/** The same value, for what a page pre-fills (ids, lists of ids): nothing, null and '' are all "empty". */
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null) || ((a ?? '') === '' && (b ?? '') === '');
+
 /**
- * react-admin's Form, plus the feedback above: use it for every form of the
- * app, and put a FormErrorSummary next to its buttons.
+ * Tells the layout's guard (unsaved.tsx) while the form holds typing no save
+ * has taken yet, so leaving the page asks first. Not while a save runs: a
+ * creation page then leaves on its own, for the record it just created; a
+ * refused save puts the question back.
+ *
+ * What the page it was opened from filled in is not typing: "Ajouter une
+ * ferme" on a producer's page comes with its producer, a project started from
+ * a producer comes with their farms (react-admin hands those over as changed
+ * values). Left as they came, they are not asked about; changed, they are.
+ */
+const ReportUnsaved = () => {
+    const { dirtyFields, isSubmitting } = useFormState();
+    const prefilled = useRecordFromLocation() as Record<string, unknown> | null;
+    const names = useMemo(() => Object.keys(prefilled ?? {}), [prefilled]);
+    const current = useWatch({ name: names }) as unknown[];
+    const typed = Object.keys(dirtyFields).some((name) => {
+        if (!checkHasDirtyFields({ [name]: (dirtyFields as Record<string, unknown>)[name] })) return false;
+        const index = names.indexOf(name);
+        return index === -1 || !sameValue(current[index], prefilled?.[name]);
+    });
+    useUnsavedWork(typed && !isSubmitting);
+    return null;
+};
+
+/**
+ * react-admin's Form, plus the feedback above and the question before unsaved
+ * typing is left behind: use it for every form of the app, and put a
+ * FormErrorSummary next to its buttons.
  */
 export const Form = ({ children, ...props }: FormProps) => (
     <RaForm disableInvalidFormNotification shouldFocusError={false} {...props}>
         <FormFeedback />
+        <ReportUnsaved />
         {children}
     </RaForm>
 );

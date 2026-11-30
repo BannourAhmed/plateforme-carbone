@@ -100,6 +100,8 @@ const LINKED_FILTERS: Record<string, Record<string, { table: string; operator?: 
         farm_id: { table: 'project_farms' },
     },
     producers: { project_id: { table: 'project_farms' }, production_types: { table: 'farms', operator: 'ov' } },
+    // Farms filtered by `project_id` are the farms enrolled in those projects.
+    farms: { project_id: { table: 'project_farms' } },
     partners: { project_id: { table: 'project_partners' } },
 };
 const LINKED_PREFIX = 'linked_';
@@ -306,6 +308,69 @@ const listRows = (resource: string, rows: unknown[] | null): Row[] => {
     return data.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !key.startsWith(LINKED_PREFIX))));
 };
 
+/**
+ * The API answers at most so many rows per request, whatever the range asked
+ * for (PostgREST's "max rows": 1,000 on Supabase unless the project's setting
+ * was changed), and it cuts without a word.
+ */
+const API_ROWS = 1000;
+/** Ids looked up per request: short enough for the request's address, and never more rows than the API gives at once. */
+const ID_BATCH = 100;
+
+type Sort = { field: string; order: string };
+
+/**
+ * The rows `from`…`to` of a list, read in as many steps as the API needs and
+ * put back together. The overview, "Suivi du programme" and the pickers ask
+ * for every row at once (5,000): asked for in one request, the list came back
+ * cut at 1,000 rows, and the totals built on it were wrong without any sign.
+ * Each step starts where the last one stopped, so a lower limit on the
+ * server only means more steps.
+ *
+ * Rows are ordered by the list's sort, then by id: without a fixed order
+ * between rows that sort alike, two steps (or two pages of a list) could
+ * show the same row twice and leave another out.
+ */
+const readRows = async (query: () => FilterQuery, sort: Sort, from: number, to: number) => {
+    const rows: Row[] = [];
+    const seen = new Set<unknown>();
+    let total = 0;
+    let next = from;
+    for (;;) {
+        let step = query().order(sort.field, { ascending: sort.order === 'ASC' });
+        if (sort.field !== 'id') step = step.order('id', { ascending: true });
+        const { data, error, count, status } = await step.range(next, Math.min(to, next + API_ROWS - 1));
+        if (error) raise(error, status);
+        const got = (data ?? []) as unknown as Row[];
+        // A row added by someone else between two steps shifts the ones after it: the row read twice is kept once.
+        for (const row of got) {
+            if (row.id !== undefined && row.id !== null) {
+                if (seen.has(row.id)) continue;
+                seen.add(row.id);
+            }
+            rows.push(row);
+        }
+        total = count ?? rows.length;
+        next += got.length;
+        if (got.length === 0 || next > to || next >= total) break;
+    }
+    return { rows, total };
+};
+
+/**
+ * A list asked for whole: the overview and "Suivi du programme" add their
+ * figures up from every row, so a list that stopped short would give wrong
+ * totals. Read in steps (readRows); both pages use this one value, so they
+ * share what is loaded.
+ */
+export const EVERY_ROW = { pagination: { page: 1, perPage: 100_000 } };
+
+/** Every row of a table the user may read, only the columns named: for a count that must not stop at the API's limit. */
+export const readAll = async <T>(resource: string, columns: string): Promise<T[]> => {
+    const { rows } = await readRows(() => supabase.from(resource).select(columns as '*', { count: 'exact' }), { field: 'id', order: 'ASC' }, 0, Number.MAX_SAFE_INTEGER);
+    return rows as T[];
+};
+
 /** Removes files from Storage after their rows are gone; a leftover file is harmless, so failures only log. */
 const removeFiles = async (paths: (string | null | undefined)[]) => {
     const existing = paths.filter((path): path is string => Boolean(path));
@@ -352,13 +417,10 @@ export const removeStoredFiles = (paths: (string | null | undefined)[]) => remov
 export const dataProvider: DataProvider = {
     async getList(resource, params) {
         const { page, perPage } = params.pagination ?? { page: 1, perPage: 25 };
-        const { field, order } = params.sort ?? { field: 'id', order: 'ASC' };
+        const sort = params.sort ?? { field: 'id', order: 'ASC' };
         const filter = await withContactMatches(resource, params.filter);
-        const { data, error, count, status } = await listQuery(resource, filter)
-            .order(field, { ascending: order === 'ASC' })
-            .range((page - 1) * perPage, page * perPage - 1);
-        if (error) raise(error, status);
-        return { data: listRows(resource, data) as never[], total: count ?? 0 };
+        const { rows, total } = await readRows(() => listQuery(resource, filter), sort, (page - 1) * perPage, page * perPage - 1);
+        return { data: listRows(resource, rows) as never[], total };
     },
 
     async getOne(resource, params) {
@@ -371,21 +433,28 @@ export const dataProvider: DataProvider = {
         return { data };
     },
 
+    // In batches: hundreds of ids in one request make an address too long for the server, and past 1,000 the answer would be cut.
     async getMany(resource, params) {
-        const { data, error, status } = await supabase.from(resource).select(selectFor(resource)).in('id', params.ids);
-        if (error) raise(error, status);
-        return { data: data ?? [] };
+        const ids = [...new Set(params.ids)];
+        const batches = Array.from({ length: Math.ceil(ids.length / ID_BATCH) }, (_, index) => ids.slice(index * ID_BATCH, (index + 1) * ID_BATCH));
+        const answers = await Promise.all(batches.map((batch) => supabase.from(resource).select(selectFor(resource)).in('id', batch)));
+        const rows: unknown[] = [];
+        for (const { data, error, status } of answers) {
+            if (error) raise(error, status);
+            rows.push(...(data ?? []));
+        }
+        return { data: rows as never[] };
     },
 
     async getManyReference(resource, params) {
         const { page, perPage } = params.pagination;
-        const { field, order } = params.sort;
-        const { data, error, count, status } = await listQuery(resource, params.filter)
-            .eq(params.target, params.id)
-            .order(field, { ascending: order === 'ASC' })
-            .range((page - 1) * perPage, page * perPage - 1);
-        if (error) raise(error, status);
-        return { data: listRows(resource, data) as never[], total: count ?? 0 };
+        const { rows, total } = await readRows(
+            () => listQuery(resource, params.filter).eq(params.target, params.id),
+            params.sort,
+            (page - 1) * perPage,
+            page * perPage - 1,
+        );
+        return { data: listRows(resource, rows) as never[], total };
     },
 
     async create(resource, params) {

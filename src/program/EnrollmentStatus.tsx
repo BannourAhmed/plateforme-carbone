@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ButtonBase, Menu, MenuItem } from '@mui/material';
+import { Box, ButtonBase, Menu, MenuItem } from '@mui/material';
 import ArrowDropDownRoundedIcon from '@mui/icons-material/ArrowDropDownRounded';
 import { useNotify, useTranslate, useUpdate } from 'react-admin';
 import { DotLabel } from '../common/DataTable';
@@ -63,5 +63,19 @@ export const EnrollmentStatusCell = ({ row, name, editable, onChanged }: { row: 
                 ))}
             </Menu>
         </>
+    );
+};
+
+/**
+ * "Retiré", beside a farm that has left the project it is listed under: it
+ * keeps its line there (its bilans and practices stay readable) and is left
+ * out of the counts (src/projects/participation.ts).
+ */
+export const WithdrawnMark = () => {
+    const translate = useTranslate();
+    return (
+        <Box component="span" sx={{ flexShrink: 0, fontSize: 12.5, fontWeight: 500, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+            <DotLabel color={ENROLLMENT_STATUS_COLORS.withdrawn} label={translate('app.enrollment_status.withdrawn')} />
+        </Box>
     );
 };

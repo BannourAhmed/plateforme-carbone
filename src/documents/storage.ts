@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { expectUnload } from '../common/unsaved';
 import { supabase } from '../lib/supabase';
 import { DOCUMENTS_BUCKET } from '../providers/dataProvider';
 
@@ -32,5 +33,9 @@ export const openFile = async (path: string, fileName: string, download: boolean
         throw error;
     }
     if (tab) tab.location.href = data.signedUrl;
-    else window.location.assign(data.signedUrl);
+    else {
+        // A download keeps the page: no "leave this site?" box over unsaved typing.
+        expectUnload();
+        window.location.assign(data.signedUrl);
+    }
 };

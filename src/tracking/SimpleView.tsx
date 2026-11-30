@@ -27,6 +27,7 @@ import { asNumber, type FarmPractice } from '../farmPractices/incentives';
 import { PracticeStats, PracticesTable, type PracticeGroup } from '../farmPractices/PracticesTable';
 import { formatNumber, formatPercent } from '../lib/format';
 import { tokens } from '../theme';
+import { WithdrawnMark } from '../program/EnrollmentStatus';
 import { ASSESSMENT_INTENSITY, INTENSITY_KINDS, intensityKinds, intensityUnit, intensityValue } from '../program/intensity';
 import type { Assessment, Farm, Tracking } from './data';
 import { OptionValue } from '../orgLists/orgLists';
@@ -271,13 +272,16 @@ const FarmsTable = ({ tracking }: { tracking: Tracking }) => {
     const [locale] = useLocaleState();
     const phone = useCompact();
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-    const { farms, dashboardYears: years } = tracking;
+    // `farms` are the lines (a withdrawn farm keeps its own, last and marked); `counted` is what the figures add up.
+    const { farms, counted, dashboardYears: years } = tracking;
     const counts = useMemo(() => new Map(tracking.groups.map((group) => [String(group.farm.id), group.practices.length])), [tracking.groups]);
     const s = (key: string, options?: object) => translate(`app.tracking.organized.summary.${key}`, options);
     const d = (key: string, options?: object) => translate(`app.tracking.simple.${key}`, options);
-    const withReference = farms.filter((farm) => tracking.assessmentsOf(farm).reference);
+    const withReference = counted.filter((farm) => tracking.assessmentsOf(farm).reference);
     const reports = withReference.filter((farm) => tracking.assessmentsOf(farm).reference?.report_status === 'yes').length;
-    const count = (key: 'decarbonization_plan' | 'reduction_practices', value: string) => farms.filter((farm) => farm[key] === value).length;
+    const count = (key: 'decarbonization_plan' | 'reduction_practices', value: string) => counted.filter((farm) => farm[key] === value).length;
+    const withPractices = counted.filter((farm) => counts.has(String(farm.id))).length;
+    const withdrawn = farms.length - counted.length;
     const widths = [W.reference, W.flag, W.flag, ...years.map(() => W.year), W.open];
     const columns = widths.length + 1;
     const toggle = (id: string) =>
@@ -294,8 +298,12 @@ const FarmsTable = ({ tracking }: { tracking: Tracking }) => {
     return (
         <Stack gap={1.5}>
             <StatGrid>
-                <StatTile label={s('farms')} value={farms.length} hint={s('with_practices', { smart_count: counts.size })} />
-                <StatTile label={s('references')} value={`${withReference.length} / ${farms.length}`} hint={s('reports', { smart_count: reports })} />
+                <StatTile
+                    label={s('farms')}
+                    value={counted.length}
+                    hint={[s('with_practices', { smart_count: withPractices }), withdrawn > 0 && translate('app.projects.withdrawn_count', { smart_count: withdrawn })].filter(Boolean).join(' · ')}
+                />
+                <StatTile label={s('references')} value={`${withReference.length} / ${counted.length}`} hint={s('reports', { smart_count: reports })} />
                 <StatTile label={s('plans')} value={count('decarbonization_plan', 'yes')} hint={s('pending', { count: count('decarbonization_plan', 'pending') })} />
                 <StatTile label={s('practices_flag')} value={count('reduction_practices', 'yes')} hint={s('pending', { count: count('reduction_practices', 'pending') })} />
             </StatGrid>
@@ -330,6 +338,7 @@ const FarmsTable = ({ tracking }: { tracking: Tracking }) => {
                                                     <Typography sx={{ fontWeight: 650, fontSize: 15 }} noWrap>
                                                         {farm.name}
                                                     </Typography>
+                                                    {tracking.isWithdrawn(farm) && <WithdrawnMark />}
                                                     {farm.notes && <ChatBubbleOutlineIcon aria-label={translate('app.tracking.col.comments')} sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }} />}
                                                 </Stack>
                                                 <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }} noWrap>
@@ -469,6 +478,7 @@ const FarmsTable = ({ tracking }: { tracking: Tracking }) => {
                                                             <Box component="span" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                 {farm.name}
                                                             </Box>
+                                                            {tracking.isWithdrawn(farm) && <WithdrawnMark />}
                                                             {farm.notes && (
                                                                 <Tooltip title={farm.notes} arrow disableInteractive>
                                                                     <ChatBubbleOutlineIcon aria-label={translate('app.tracking.col.comments')} sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }} />
@@ -561,7 +571,7 @@ const PracticesSheet = ({ tracking, onOpenPractice }: { tracking: Tracking; onOp
     const groups: PracticeGroup[] = tracking.groups.map((group) => ({
         id: String(group.farm.id),
         title: group.farm.name,
-        subtitle: tracking.producerName(group.farm.producer_id),
+        subtitle: [tracking.producerName(group.farm.producer_id), tracking.isWithdrawn(group.farm) && translate('app.enrollment_status.withdrawn')].filter(Boolean).join(' · '),
         to: `/farms/${group.farm.id}/show/practices`,
         toLabel: translate('app.tracking.simple.open_farm'),
         practices: group.practices,

@@ -8,7 +8,6 @@ import { useOrgList } from '../orgLists/orgLists';
 import {
     CreateOptionLine,
     ExternalPartyQuickCreate,
-    FarmQuickCreate,
     PartnerQuickCreate,
     ProducerQuickCreate,
     isCreateOption,
@@ -16,6 +15,8 @@ import {
     useCreated,
     withCreateOption,
 } from '../quickCreate';
+// (Its own file, not the folder's index: see src/projects/ProjectForm.tsx.)
+import { FarmQuickCreate } from '../quickCreate/FarmQuickCreate';
 import { tokens } from '../theme';
 
 // What a document is about, besides its file: a producer (and one of their

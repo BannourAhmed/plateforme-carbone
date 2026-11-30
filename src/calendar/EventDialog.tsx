@@ -28,7 +28,9 @@ import { useEventTypes } from './useEventTypes';
 import { colorFor, initials } from '../lib/people';
 import { supabase } from '../lib/supabase';
 import { raise } from '../providers/dataProvider';
-import { CREATE_ID, CreateOptionLine, FarmQuickCreate, ProducerQuickCreate, isCreateOption, typedOf, useCreated, withCreateOption } from '../quickCreate';
+import { CREATE_ID, CreateOptionLine, ProducerQuickCreate, isCreateOption, typedOf, useCreated, withCreateOption } from '../quickCreate';
+// (Its own file, not the folder's index: see src/projects/ProjectForm.tsx.)
+import { FarmQuickCreate } from '../quickCreate/FarmQuickCreate';
 import { toLocalInput } from './calendarUtils';
 
 export type CalendarEventRecord = RaRecord & {

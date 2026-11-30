@@ -2,9 +2,10 @@ import { useMemo } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import { Box, ButtonBase, Card, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { Title, useLocaleState, useTranslate } from 'react-admin';
-import { DotLabel, StateGlyph } from '../common/DataTable';
+import { DotLabel, PhoneDetail, PhoneList, PhoneRow, StateGlyph } from '../common/DataTable';
 import { SectionCard } from '../common/SectionCard';
 import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
+import { useCompact } from '../compact/useCompact';
 import { useSignedUrl } from '../documents/storage';
 import { ENROLLMENT_STATUS_COLORS } from '../domain';
 import { asNumber } from '../farmPractices/incentives';
@@ -122,6 +123,7 @@ const Enrollments = ({ data, farm }: { data: PortalData; farm: PortalFarm }) => 
 const Assessments = ({ data, farm }: { data: PortalData; farm: PortalFarm }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
+    const phone = useCompact();
     const rows = data.assessments.filter((row) => row.farm_id === String(farm.id)).sort((a, b) => b.year - a.year || a.kind.localeCompare(b.kind));
     // Per kg of corrected milk for a dairy farm, per kg of meat for beef.
     const kinds = intensityKinds(farm.production_types, rows);
@@ -131,6 +133,37 @@ const Assessments = ({ data, farm }: { data: PortalData; farm: PortalFarm }) => 
                 <Typography variant="body2" color="text.secondary">
                     {translate('app.portal.no_assessments')}
                 </Typography>
+            ) : phone ? (
+                // A phone: one line per bilan, its figures under it. The table's five columns did not fit, and the last one ("Rapport") was cut off.
+                <PhoneList>
+                    {rows.map((row) => (
+                        <PhoneRow
+                            key={row.id}
+                            main={
+                                <Stack direction="row" alignItems="baseline" gap={1.25}>
+                                    <Box sx={{ fontWeight: 800, fontSize: 15 }}>{row.year}</Box>
+                                    <Box component="span" sx={{ fontSize: 14, fontWeight: 600 }}>
+                                        {translate(`app.assessment_kind.${row.kind}`)}
+                                    </Box>
+                                </Stack>
+                            }
+                            details={
+                                <>
+                                    <PhoneDetail label="t CO₂e">{row.total_t_co2e != null ? formatNumber(asNumber(row.total_t_co2e), locale, 1) : '—'}</PhoneDetail>
+                                    {kinds.map((kind) => {
+                                        const value = intensityValue(row[ASSESSMENT_INTENSITY[kind]]);
+                                        return (
+                                            <PhoneDetail key={kind} label={translate(intensityUnit(kind))}>
+                                                {value !== null ? formatNumber(value, locale, 2) : '—'}
+                                            </PhoneDetail>
+                                        );
+                                    })}
+                                    <PhoneDetail label={translate('app.portal.report')}>{row.report_status ? <StateGlyph value={row.report_status} size={15} /> : '—'}</PhoneDetail>
+                                </>
+                            }
+                        />
+                    ))}
+                </PhoneList>
             ) : (
                 <Box sx={{ border: `1px solid ${tokens.divider}`, borderRadius: '12px', overflow: 'hidden' }}>
                     <Table size="small" sx={{ '& th': { bgcolor: tokens.surface, color: 'text.secondary', fontWeight: 600, fontSize: 12.5 }, '& td, & th': { fontVariantNumeric: 'tabular-nums' } }}>

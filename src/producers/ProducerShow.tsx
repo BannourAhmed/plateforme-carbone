@@ -21,6 +21,7 @@ import { ShowTabs } from '../compact/SectionTiles';
 import { useCompact } from '../compact/useCompact';
 import { StatusDot } from '../common/fields';
 import { InlineEditSection } from '../common/InlineEditSection';
+import { whenUnreadable } from '../common/RecordMissing';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { DocumentsTab, LatestDocumentsCard, PhotoCarousel } from '../documents';
 import { HandedOverFarms, useProducerHandovers } from '../farms/FarmHandovers';
@@ -415,7 +416,7 @@ const HistoryPanel = () => {
 };
 
 export const ProducerShow = () => (
-    <Show title={<ProducerTitle />} actions={false} component="div">
+    <Show title={<ProducerTitle />} actions={false} component="div" {...whenUnreadable}>
         <RememberProducer />
         <ProducerHero />
         <TabbedShowLayout tabs={<ShowTabs />} sx={{ p: 0 }} spacing={0}>

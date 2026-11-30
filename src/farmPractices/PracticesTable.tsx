@@ -220,7 +220,7 @@ const PerformanceMark = ({ incentives, endDate, compact }: { incentives: ReturnT
                                       estimated: tonnes(incentives.estimated),
                                   }),
                                   o('performance_result', { amount, share: formatPercent(incentives.ratio, locale) }),
-                                  incentives.excluded > 0 ? o('performance_excluded', { smart_count: incentives.excluded }) : null,
+                                  incentives.refused > 0 ? o('performance_refused', { smart_count: incentives.refused }) : null,
                                   ended ? null : o('performance_so_far'),
                               ]
                     }

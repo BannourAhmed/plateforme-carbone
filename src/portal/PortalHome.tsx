@@ -11,6 +11,7 @@ import type { ProjectStatus } from '../domain';
 import { CalendarIcon, DocumentsIcon, ProjectsIcon } from '../icons';
 import { formatDate, formatNumber } from '../lib/format';
 import { PartnerLogo } from '../partners/PartnerLogo';
+import { takingPart } from '../projects/participation';
 import { RoleChips, rolesOf } from '../projects/PartnerRoles';
 import { ProjectGrid } from '../projects/ProjectCard';
 import { tokens } from '../theme';
@@ -32,7 +33,7 @@ const ORDER: Record<ProjectStatus, number> = { active: 0, planned: 1, completed:
 
 /** The farms taking part (not withdrawn) in the partner's projects. */
 export const activeFarmCount = (data: PortalData) =>
-    new Set(data.projects.flatMap((project) => (project.farms ?? []).filter((row) => row.status !== 'withdrawn').map((row) => row.farm_id))).size;
+    new Set(data.projects.flatMap((project) => takingPart(project.farms).map((row) => row.farm_id))).size;
 
 const Hero = ({ data }: { data: PortalData }) => {
     const translate = useTranslate();

@@ -36,6 +36,18 @@ export const appFr = {
             duplicate: 'Cet élément existe déjà.',
             invalid_value: 'Une valeur saisie n’est pas valide.',
         },
+        // In place of a record's page when the record cannot be read (src/common/RecordMissing.tsx).
+        missing: {
+            title: 'Fiche introuvable',
+            body: 'Elle a peut-être été supprimée, ou votre compte n’y a pas accès.',
+            back_list: 'Retour aux %{name}',
+            back_home: 'Retour à la vue d’ensemble',
+        },
+        unreadable: {
+            title: 'Impossible d’ouvrir cette fiche',
+            body: 'La connexion a peut-être été coupée. Réessayez dans un instant.',
+            retry: 'Réessayer',
+        },
         validation: {
             name_required: 'Indiquez au moins un prénom ou un nom.',
             legal_name_required: 'La raison sociale est obligatoire pour une entreprise.',
@@ -192,6 +204,11 @@ export const appFr = {
             coordinates: 'Coordonnées GPS',
             open_producer: 'Ouvrir la fiche',
             col_place: 'Lieu',
+            // The farms list's program columns (FarmList).
+            col_projects: 'Projets',
+            col_reference: 'Référence (t CO₂e)',
+            col_reductions: 'Réductions (t CO₂e)',
+            of_target: 'sur %{target}',
             transfer: 'Transférer',
             transfer_hint: 'Transférer la ferme à un autre producteur (vente, relève, incorporation…), avec ses données et ses projets.',
             transfer_title: 'Transférer %{name}',
@@ -230,12 +247,18 @@ export const appFr = {
             delete: 'Supprimer la ferme',
             delete_title: 'Supprimer cette ferme ?',
             delete_body: 'Son cheptel, ses intrants et ses estimations seront supprimés. Ses documents restent dans le dossier du producteur.',
-            livestock_of: 'Cheptel %{year}',
-            latest_estimate: 'Estimation %{year}',
-            search: 'Rechercher une ferme ou une ville',
+            // The banner's carbon numbers (src/program/farmCarbon.ts), as on the partner's page of the farm; shorter on a phone.
+            reference: 'Bilan de référence',
+            reference_of: 'Bilan de référence %{year}',
+            reference_short: 'Référence',
+            reference_short_of: 'Réf. %{year}',
+            intensity: 'Intensité',
+            reductions: 'Réductions observées',
+            reductions_short: 'Réductions',
+            search: 'Ferme, ville…',
             count: '%{smart_count} ferme |||| %{smart_count} fermes',
             list_title: 'Toutes les fermes',
-            list_hint: 'Chaque ferme avec le producteur auquel elle appartient.',
+            list_hint: 'Chaque ferme avec son producteur, ses projets, son bilan de référence et ses réductions observées.',
         },
         livestock: {
             add: 'Ajouter des animaux',
@@ -267,6 +290,14 @@ export const appFr = {
             producers: 'Producteurs',
             farms: 'Fermes',
             partners: 'Partenaires',
+            // A reader who follows some of the producers only (an advisor): the page says whose figures it shows.
+            own_producers: 'Vos producteurs',
+            own_farms: 'Vos fermes',
+            own_title: 'Vos producteurs seulement.',
+            own_body:
+                'Les chiffres, les projets et les listes de cette page comptent le producteur que vous suivez (%{farms}), pas tout le programme. |||| Les chiffres, les projets et les listes de cette page comptent les %{smart_count} producteurs que vous suivez (%{farms}), pas tout le programme.',
+            own_empty_title: 'Vous ne suivez aucun producteur pour le moment',
+            own_empty_body: 'Cette page montre les producteurs dont le suivi vous est confié, et ceux que vous ajoutez.',
             projects: 'Projets',
             projects_active: '%{smart_count} en cours |||| %{smart_count} en cours',
             projects_planned: '%{smart_count} en préparation |||| %{smart_count} en préparation',
@@ -521,6 +552,9 @@ export const appFr = {
             library_hint: 'Tous les documents de l’organisation, liés ou non à un producteur, une ferme, un projet, un partenaire ou un intervenant externe.',
             empty_hint:
                 'Ajoutez contrats, rapports, factures ou photos : liez-les à un producteur, une ferme, un projet, un partenaire ou un intervenant externe, ou gardez-les comme documents de l’organisation.',
+            // Where the page a document is added from files it (UploadDocumentsButton).
+            filed_under: 'Classé sous :',
+            filed_practice: 'Pratique',
             links: 'Lié à',
             links_hint: 'Facultatif. Sans lien, le document reste un document de l’organisation.',
             links_hint_more: 'Facultatif : rattachez aussi ces documents à ce qu’ils concernent.',
@@ -1232,6 +1266,7 @@ export const appFr = {
             up_to: 'Jusqu’à %{amount}',
             // The project's first counted year (projects.incentives_start_year).
             incentives_start_hint: 'Les années d’avant servent à la préparation (signature, planification) : sans suivi ni incitatif. Vide : dès le début du projet.',
+            incentives_start_empty: 'Dès le début du projet',
             incentives_start_outside: 'La première année des incitatifs doit être une année du projet, entre son début et sa fin.',
             incentives_from: 'Incitatifs dès %{year}',
             counted_from: 'Incitatifs et totaux comptés à partir de',
@@ -1279,6 +1314,9 @@ export const appFr = {
             enrolled_on: 'Inscrit le %{date}',
             producer_count: '%{smart_count} producteur |||| %{smart_count} producteurs',
             farm_count: '%{smart_count} ferme |||| %{smart_count} fermes',
+            // Beside a count of farms taking part, the ones that have left (they are not counted, and stay listed).
+            withdrawn_count: '%{smart_count} retirée |||| %{smart_count} retirées',
+            farm_withdrawn: '%{name} (retirée)',
             farms_ticked: '%{smart_count} ferme cochée sur %{total} |||| %{smart_count} fermes cochées sur %{total}',
             no_farm: 'Aucune ferme : ajoutez-en une à ce producteur d’abord.',
             all_enrolled: 'Toutes ses fermes sont déjà inscrites.',
@@ -1427,7 +1465,10 @@ export const appFr = {
         },
         tracking: {
             title: 'Suivi du programme',
-            subtitle: 'Le tableau de bord et les pratiques de réduction du fichier du programme, pour toutes les fermes.',
+            subtitle: 'Le tableau de bord et les pratiques de réduction du fichier du programme.',
+            subtitle_all: 'Le tableau de bord et les pratiques de réduction du fichier du programme, pour toutes les fermes suivies.',
+            subtitle_project: 'Le tableau de bord et les pratiques de réduction du fichier du programme, pour les fermes du projet « %{project} ».',
+            own_body: 'Ce suivi montre les fermes des producteurs que vous suivez, pas toutes celles du programme.',
             tab_dashboard: 'Tableau de bord',
             tab_practices: 'Pratiques de réduction',
             project: 'Projet',
@@ -1532,7 +1573,8 @@ export const appFr = {
                 performance_so_far: 'Calculé à ce jour : le montant final dépend de la réduction réelle à la fin du projet.',
                 performance_none:
                     'Pas encore d’objectif : indiquez la réduction annuelle estimée des pratiques (Modifier). La réduction réelle lui sera comparée.',
-                performance_excluded: '%{smart_count} pratique non admissible, hors calcul. |||| %{smart_count} pratiques non admissibles, hors calcul.',
+                performance_refused:
+                    '%{smart_count} pratique marquée non admissible : comme dans le fichier, le calcul n’en tient pas compte. |||| %{smart_count} pratiques marquées non admissibles : comme dans le fichier, le calcul n’en tient pas compte.',
                 legend_report: 'Rapport GES remis :',
                 legend_trend: '▼ baisse · ▲ hausse par rapport à la référence',
                 legend_eligibility: 'Admissibilité à l’incitatif d’adoption :',
@@ -1657,7 +1699,7 @@ export const appFr = {
             adoption_formula: '%{amount} par année où au moins une pratique est admissible',
             performance_incentive: 'Incitatif de performance',
             performance_formula: '%{amount} × %{observed} t ÷ %{estimated} t (plafonné à 100 %)',
-            performance_basis: 'Calculé sur les pratiques de la ferme dans le projet ; une pratique marquée non admissible sort du calcul.',
+            performance_basis: 'Calculé sur toutes les pratiques de la ferme dans le projet, comme la formule du fichier (total réel ÷ total estimé).',
             steps_hint: 'Cliquez sur une étape pour changer l’avancement.',
             abandon: 'Marquer comme abandonnée',
             resume: 'Reprendre',
@@ -1726,7 +1768,7 @@ export const appFr = {
             follow_up_hint: 'Un conseiller accompagne-t-il la ferme pour cette pratique ?',
             cost_hint: 'L’ordre de grandeur du coût pour la ferme.',
             subsidy_hint: 'Une aide financière couvre-t-elle une partie du coût ?',
-            perf_hint: 'La pratique compte pour l’incitatif de performance de fin de projet, sauf si vous répondez Non.',
+            perf_hint: 'Réponse consignée pour le versement de fin de projet. Comme dans le fichier, elle ne change pas le calcul du montant.',
             year_reduction_hint: 'La réduction réellement mesurée cette année-là.',
             proof_hint: 'La pièce qui prouve l’adoption cette année (facture, registre, rapport) est-elle arrivée ?',
             verified_hint: 'Un conseiller a-t-il vérifié l’adoption (visite ou pièces) ?',

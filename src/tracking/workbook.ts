@@ -82,6 +82,8 @@ export const buildProgramWorkbook = async ({
     };
     const answer = (code: string | null | undefined) => word('answers', code);
     const col = (key: string) => translate(`app.tracking.col.${key}`);
+    // A farm that has withdrawn keeps its rows, and says so beside its name (the page marks it too, and leaves it out of its counts).
+    const farmName = (farm: Farm) => (tracking.isWithdrawn(farm) ? translate('app.projects.farm_withdrawn', { name: farm.name }) : farm.name);
     const yearLabel = (key: string, year: number) => translate('app.tracking.col.year_suffix', { label: col(key), year });
     const lists = {
         answer: ['yes', 'no', 'pending'].map((code) => answer(code)!).join(','),
@@ -230,7 +232,7 @@ export const buildProgramWorkbook = async ({
         tracking.farms.flatMap((farm) => [tracking.assessmentsOf(farm).reference, ...tracking.assessmentsOf(farm).years.values()]),
     );
     const dashboardColumns: Column<Farm>[] = [
-        { label: col('farm'), width: 22.91, align: 'left', value: (farm) => farm.name },
+        { label: col('farm'), width: 22.91, align: 'left', value: farmName },
         { label: col('producer'), width: 22.45, align: 'left', value: (farm) => tracking.producerName(farm.producer_id) },
         { label: col('address'), width: 31.27, align: 'left', value: (farm) => [farm.address_line1, farm.city].filter(Boolean).join(', ') },
         {
@@ -304,7 +306,7 @@ export const buildProgramWorkbook = async ({
         PRACTICE_INTENSITY,
     );
     const practiceColumns: Column<PracticeRow>[] = [
-        { label: col('farm'), width: 22.91, align: 'left', value: (row) => row.farm.name, total: (row) => ({ value: translate('app.tracking.farm_total', { farm: row.farm.name }) }) },
+        { label: col('farm'), width: 22.91, align: 'left', value: (row) => farmName(row.farm), total: (row) => ({ value: translate('app.tracking.farm_total', { farm: farmName(row.farm) }) }) },
         { label: col('producer'), width: 22.45, align: 'left', value: of((practice) => tracking.producerName(practice.producer_id)) },
         { label: col('practice'), width: 38.36, align: 'left', value: of((practice) => practiceName(practice.practice)) },
         { label: col('planned'), width: 17.54, value: of((practice) => practice.planned_year) },

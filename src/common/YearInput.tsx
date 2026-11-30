@@ -13,6 +13,8 @@ type YearWindow = {
     to?: number;
     /** Years offered on top of the window, e.g. a long practice's last years. */
     include?: number[];
+    /** What an empty field means ("Dès le début du projet"), shown in it; the label then stays on the border. */
+    placeholder?: string;
     disabled?: boolean;
     className?: string;
     sx?: SxProps<Theme>;
@@ -190,6 +192,7 @@ export const YearPicker = ({
     from,
     to,
     include,
+    placeholder,
     disabled,
     className,
     sx,
@@ -247,11 +250,15 @@ export const YearPicker = ({
                 focused={open || undefined}
                 disabled={disabled}
                 className={className}
-                sx={sx}
+                // A long label resting in the field stops before the arrow (and the cross) instead of running under it.
+                sx={[{ '& .MuiInputLabel-root:not(.MuiInputLabel-shrink)': { maxWidth: `calc(100% - ${!required && value !== null ? 80 : 56}px)` } }, ...(Array.isArray(sx) ? sx : [sx])]}
                 label={label}
+                placeholder={placeholder}
                 error={error}
                 helperText={helperText}
                 slotProps={{
+                    // With a placeholder the label sits on the border from the start: the placeholder has the field to itself.
+                    inputLabel: placeholder ? { shrink: true } : undefined,
                     htmlInput: {
                         readOnly: true,
                         role: 'combobox',

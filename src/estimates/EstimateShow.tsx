@@ -1,6 +1,7 @@
 import { Alert, Box, Card, Chip, Stack, Table, TableBody, TableCell, TableRow, Typography } from '@mui/material';
 import { Show, useGetOne, useLocaleState, useRecordContext, useTranslate, type RaRecord } from 'react-admin';
 import { Link } from 'react-router-dom';
+import { whenUnreadable } from '../common/RecordMissing';
 import { IconTile, SectionCard } from '../common/SectionCard';
 import { CATEGORY_EMOJI, FARM_INPUT_FIELDS, type LivestockCategory } from '../domain';
 import { EmissionsIcon, FarmsIcon, InputsIcon, LivestockIcon, ProducersIcon } from '../icons';
@@ -181,7 +182,7 @@ const EstimateContent = () => {
 };
 
 export const EstimateShow = () => (
-    <Show title={<EstimateTitle />} actions={false} component="div">
+    <Show title={<EstimateTitle />} actions={false} component="div" {...whenUnreadable}>
         <EstimateContent />
     </Show>
 );

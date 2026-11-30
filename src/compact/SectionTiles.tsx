@@ -17,22 +17,43 @@ export type SectionTile = {
 
 // The narrowest a tile may get (gap included): five side by side on a phone.
 const MIN_TILE = 68;
+// The size the names are written at, and what a tile adds around its name: side padding and border, the gap to the next tile, a hair of slack.
+const NAME_SIZE = 12;
+const AROUND_NAME = 18;
 
-/** As many columns as fit, then the rows balanced (7 → 4 + 3, never 5 + 2). */
-const useBalancedColumns = (count: number) => {
+/**
+ * The width the longest word of the tiles' names takes, at the weight of the
+ * selected tile (the heaviest). A tile narrower than that broke the word in
+ * two ("Partenair-es", "Documen-ts" on a project's five tiles).
+ */
+const widestWord = (element: HTMLElement, names: string[]) => {
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return 0;
+    context.font = `750 ${NAME_SIZE}px ${getComputedStyle(element).fontFamily}`;
+    return Math.max(0, ...names.flatMap((name) => name.split(/\s+/)).map((word) => context.measureText(word).width));
+};
+
+/** As many columns as fit without breaking a name, then the rows balanced (7 → 4 + 3, never 5 + 2). */
+const useBalancedColumns = (tiles: SectionTile[]) => {
     const ref = useRef<HTMLDivElement>(null);
-    const [width, setWidth] = useState(0);
+    const [size, setSize] = useState({ width: 0, tile: MIN_TILE });
+    const names = tiles.map((tile) => (typeof tile.label === 'string' ? tile.label : '')).join('\n');
     useLayoutEffect(() => {
         const element = ref.current;
         if (!element) return;
-        const measure = () => setWidth(element.clientWidth);
+        const measure = () => {
+            const width = element.clientWidth;
+            const tile = Math.max(MIN_TILE, Math.ceil(widestWord(element, names.split('\n'))) + AROUND_NAME);
+            setSize((current) => (current.width === width && current.tile === tile ? current : { width, tile }));
+        };
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(element);
         return () => observer.disconnect();
-    }, []);
-    if (!width) return { ref, columns: Math.min(count, 4) };
-    const rows = Math.ceil(count / Math.max(1, Math.floor(width / MIN_TILE)));
+    }, [names]);
+    const count = tiles.length;
+    if (!size.width) return { ref, columns: Math.min(count, 4) };
+    const rows = Math.ceil(count / Math.max(1, Math.floor(size.width / size.tile)));
     return { ref, columns: Math.ceil(count / rows) };
 };
 
@@ -42,7 +63,7 @@ const useBalancedColumns = (count: number) => {
  */
 export const SectionTiles = ({ tiles, value, onChange, sx }: { tiles: SectionTile[]; value: string | number | false; onChange?: (value: string | number) => void; sx?: object }) => {
     const translate = useTranslate();
-    const { ref, columns } = useBalancedColumns(tiles.length);
+    const { ref, columns } = useBalancedColumns(tiles);
     return (
         <Box
             ref={ref}
@@ -80,7 +101,7 @@ export const SectionTiles = ({ tiles, value, onChange, sx }: { tiles: SectionTil
                             component="span"
                             sx={{
                                 maxWidth: '100%',
-                                fontSize: 12,
+                                fontSize: NAME_SIZE,
                                 fontWeight: selected ? 750 : 600,
                                 lineHeight: 1.2,
                                 textAlign: 'center',

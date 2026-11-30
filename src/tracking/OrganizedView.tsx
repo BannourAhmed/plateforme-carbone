@@ -13,6 +13,7 @@ import { PracticeStatusChip } from '../farmPractices/parts';
 import { formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
 import { tint, tokens } from '../theme';
+import { WithdrawnMark } from '../program/EnrollmentStatus';
 import { ASSESSMENT_INTENSITY, INTENSITY_DIGITS, INTENSITY_KINDS, PRACTICE_INTENSITY, intensityUnit, intensityValue } from '../program/intensity';
 import { eligibilityOf, isFieldPractice, practiceYear, type Assessment, type Farm, type FarmGroup, type Project, type Tracking } from './data';
 import { OptionValue } from '../orgLists/orgLists';
@@ -305,9 +306,12 @@ const FarmCard = ({ farm, tracking, practiceCount }: { farm: Farm; tracking: Tra
         >
             <Box sx={FARM_GRID}>
                 <Box sx={{ gridArea: 'farm', minWidth: 0 }}>
-                    <Typography sx={{ fontWeight: 800, fontSize: 16, lineHeight: 1.35 }} noWrap>
-                        {farm.name}
-                    </Typography>
+                    <Stack direction="row" alignItems="baseline" gap={1} sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontWeight: 800, fontSize: 16, lineHeight: 1.35, minWidth: 0 }} noWrap>
+                            {farm.name}
+                        </Typography>
+                        {tracking.isWithdrawn(farm) && <WithdrawnMark />}
+                    </Stack>
                     <Typography variant="body2" color="text.secondary" noWrap>
                         {[tracking.producerName(farm.producer_id), place].filter(Boolean).join(' · ') || '—'}
                     </Typography>
@@ -409,11 +413,14 @@ const FarmCard = ({ farm, tracking, practiceCount }: { farm: Farm; tracking: Tra
 
 const FarmsOverview = ({ tracking }: { tracking: Tracking }) => {
     const translate = useTranslate();
-    const { farms, dashboardYears: years } = tracking;
+    // `farms` are the cards (a withdrawn farm keeps its own, last and marked); `counted` is what the figures add up.
+    const { farms, counted, dashboardYears: years } = tracking;
     const counts = useMemo(() => new Map(tracking.groups.map((group) => [String(group.farm.id), group.practices.length])), [tracking.groups]);
-    const withReference = farms.filter((farm) => tracking.assessmentsOf(farm).reference);
+    const withReference = counted.filter((farm) => tracking.assessmentsOf(farm).reference);
     const reports = withReference.filter((farm) => tracking.assessmentsOf(farm).reference?.report_status === 'yes').length;
-    const count = (key: 'decarbonization_plan' | 'reduction_practices', value: string) => farms.filter((farm) => farm[key] === value).length;
+    const count = (key: 'decarbonization_plan' | 'reduction_practices', value: string) => counted.filter((farm) => farm[key] === value).length;
+    const withPractices = counted.filter((farm) => counts.has(String(farm.id))).length;
+    const withdrawn = farms.length - counted.length;
     const s = (key: string, options?: object) => translate(`app.tracking.organized.summary.${key}`, options);
 
     if (farms.length === 0) {
@@ -422,8 +429,12 @@ const FarmsOverview = ({ tracking }: { tracking: Tracking }) => {
     return (
         <Stack gap={1.25}>
             <Summary>
-                <Figure label={s('farms')} value={farms.length} hint={s('with_practices', { smart_count: counts.size })} />
-                <Figure label={s('references')} value={`${withReference.length} / ${farms.length}`} hint={s('reports', { smart_count: reports })} />
+                <Figure
+                    label={s('farms')}
+                    value={counted.length}
+                    hint={[s('with_practices', { smart_count: withPractices }), withdrawn > 0 && translate('app.projects.withdrawn_count', { smart_count: withdrawn })].filter(Boolean).join(' · ')}
+                />
+                <Figure label={s('references')} value={`${withReference.length} / ${counted.length}`} hint={s('reports', { smart_count: reports })} />
                 <Figure label={s('plans')} value={count('decarbonization_plan', 'yes')} hint={s('pending', { count: count('decarbonization_plan', 'pending') })} />
                 <Figure label={s('practices_flag')} value={count('reduction_practices', 'yes')} hint={s('pending', { count: count('reduction_practices', 'pending') })} />
             </Summary>
@@ -821,6 +832,7 @@ const PracticesOverview = ({ tracking, onOpenPractice }: { tracking: Tracking; o
                                 .filter(Boolean)
                                 .join(' · ')}
                         </Typography>
+                        {tracking.isWithdrawn(group.farm) && <WithdrawnMark />}
                     </ButtonBase>
                     {group.practices.map((practice) => (
                         <PracticeLine key={practice.id} practice={practice} farm={group.farm} years={years} onOpen={onOpenPractice} />

@@ -209,8 +209,8 @@ const fr: GuideContent = {
                 columns: [
                     { column: 't CO2 eq - total réel', where: 'Pratique, et total de la ferme', means: 'La somme des réductions observées.', why: 'Ce qui a vraiment été évité.', computed: true },
                     { column: 't CO2 eq - total estimé', where: 'Pratique, et total de la ferme', means: 'Réduction annuelle × durée.', why: 'L’objectif sur la durée.', computed: true },
-                    { column: 'Admissibilité à l’incitatif de performance', where: 'Pratique → Modifier', means: 'La pratique compte-t-elle pour l’incitatif de fin de projet ?', why: 'Par défaut, elle compte. « Non » la sort du calcul ; « oui » le confirme ; « en attente » la garde en attendant la réponse.', options: ['oui', 'non', 'en attente'] },
-                    { column: 'Total - incitatif de performance ($)', where: 'Total de la ferme, par projet', means: 'Le montant de fin de projet pour la ferme.', why: 'Montant × total réel ÷ total estimé de la ferme, comme la formule du fichier (sans les pratiques non admissibles), plafonné au montant. Affiché sous la dernière année du projet.', computed: true },
+                    { column: 'Admissibilité à l’incitatif de performance', where: 'Pratique → Modifier', means: 'La pratique compte-t-elle pour l’incitatif de fin de projet ?', why: 'Réponse consignée pour le versement de fin de projet. Comme dans le fichier, la formule du montant n’en tient pas compte.', options: ['oui', 'non', 'en attente'] },
+                    { column: 'Total - incitatif de performance ($)', where: 'Total de la ferme, par projet', means: 'Le montant de fin de projet pour la ferme.', why: 'Montant × total réel ÷ total estimé de la ferme, la formule du fichier : 8 500 $ × 325 ÷ 350 = 7 893 $. Plafonné au montant. Affiché sous la dernière année du projet.', computed: true },
                 ],
             },
             {
@@ -441,8 +441,8 @@ const en: GuideContent = {
                 columns: [
                     { column: 't CO2 eq - total réel', where: 'Practice, and the farm total', means: 'The sum of the observed reductions.', why: 'What was really avoided.', computed: true },
                     { column: 't CO2 eq - total estimé', where: 'Practice, and the farm total', means: 'Yearly reduction × duration.', why: 'The goal over the duration.', computed: true },
-                    { column: 'Admissibilité à l’incitatif de performance', where: 'Practice → Edit', means: 'Does the practice count for the end-of-project incentive?', why: 'By default it counts. “No” leaves it out; “yes” confirms it; “pending” keeps it while the answer is awaited.', options: ['yes', 'no', 'pending'] },
-                    { column: 'Total - incitatif de performance ($)', where: 'The farm total, per project', means: 'The farm’s end-of-project amount.', why: 'Amount × the farm’s observed total ÷ estimated total, as the workbook’s formula (without the practices marked not eligible), capped at the amount. Shown under the project’s last year.', computed: true },
+                    { column: 'Admissibilité à l’incitatif de performance', where: 'Practice → Edit', means: 'Does the practice count for the end-of-project incentive?', why: 'An answer kept for the end-of-project payment. As in the workbook, the amount’s formula does not use it.', options: ['yes', 'no', 'pending'] },
+                    { column: 'Total - incitatif de performance ($)', where: 'The farm total, per project', means: 'The farm’s end-of-project amount.', why: 'Amount × the farm’s observed total ÷ estimated total, the workbook’s formula: $8,500 × 325 ÷ 350 = $7,893. Capped at the amount. Shown under the project’s last year.', computed: true },
                 ],
             },
             {

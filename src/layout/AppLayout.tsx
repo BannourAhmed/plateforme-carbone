@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useEffect } from 'react';
 import { Box, ListItemIcon, ListItemText, MenuItem, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import {
@@ -18,11 +18,13 @@ import {
 import { ForcedPasswordChange } from '../account/ChangePassword';
 import { SessionGuard } from '../auth/SessionGuard';
 import { ConfirmProvider } from '../common/confirm';
+import { LeaveGuard } from '../common/unsaved';
 import { COMPACT_SEL } from '../compact/compactSx';
 import { MobileLayoutBanner } from '../compact/MobileLayoutBanner';
 import { useCompact } from '../compact/useCompact';
 import { SettingsIcon } from '../icons';
 import { PageTrail } from '../navigation';
+import { preloadPages } from '../pages';
 import { NotificationsBell } from '../notifications/NotificationsBell';
 import { PortalMenu } from '../portal/PortalMenu';
 import { isPartnerUser } from '../providers/access';
@@ -150,8 +152,13 @@ const layoutSx = {
 /** The usual layout, or the password screen while a temporary password is in use. */
 export const AppLayout = ({ children }: LayoutProps) => {
     const { identity, refetch } = useGetIdentity();
-    const partner = usePartnerUser();
+    const { permissions, isPending: accessPending } = usePermissions<string[]>();
+    const partner = isPartnerUser(permissions);
     const compact = useCompact();
+    // Once signed in and the role is known: the other pages' code comes in the background (src/pages.tsx).
+    useEffect(() => {
+        if (!accessPending && Array.isArray(permissions) && permissions.length > 0) preloadPages(partner ? 'partner' : 'team');
+    }, [accessPending, permissions, partner]);
     if (identity?.mustChangePassword) {
         return (
             <>
@@ -165,6 +172,8 @@ export const AppLayout = ({ children }: LayoutProps) => {
         <ConfirmProvider>
             {/* Idle and 12-hour sign-outs, sessions ended elsewhere (src/auth/SessionGuard.tsx). */}
             <SessionGuard />
+            {/* Asks before a page holding unsaved typing is left (src/common/unsaved.tsx). */}
+            <LeaveGuard />
             <Layout appBar={ResponsiveAppBar} menu={SideMenu} sidebar={ResponsiveSidebar} sx={layoutSx}>
                 {!partner && <PageTrail />}
                 {children}

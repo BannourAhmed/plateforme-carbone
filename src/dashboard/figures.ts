@@ -1,6 +1,7 @@
 import type { RaRecord } from 'react-admin';
 import type { ProjectStatus, TriState } from '../domain';
 import { asNumber, estimatedTotal, farmIncentives, followedYears, observedTotal, type FarmPractice } from '../farmPractices/incentives';
+import { takingPart, withdrawnCount } from '../projects/participation';
 import { countedYears } from '../projects/period';
 import type { Practice } from '../practices/PracticeChip';
 import type { ProjectRecord } from '../projects/ProjectCard';
@@ -124,13 +125,11 @@ const groupBy = <Row>(rows: Row[], key: (row: Row) => string) => {
     return groups;
 };
 
-const takingPart = (project: ProjectRecord) => (project.farms ?? []).filter((row) => row.status !== 'withdrawn');
-
 const emptySteps = (): StepCounts => ({ yes: 0, pending: 0, no: 0, none: 0 });
 
 /** One project: who takes part, where it stands, its reductions and incentives (as on its page). */
 export const projectFigures = (project: ProjectRecord, farms: OverviewFarm[], practices: FarmPractice[], today: Date): ProjectFigures => {
-    const enrolled = takingPart(project);
+    const enrolled = takingPart(project.farms);
     const farmIds = new Set(enrolled.map((row) => row.farm_id));
     const producers = new Set(enrolled.map((row) => row.producer_id));
     const projectFarms = farms.filter((farm) => farmIds.has(String(farm.id)));
@@ -149,7 +148,7 @@ export const projectFigures = (project: ProjectRecord, farms: OverviewFarm[], pr
         project,
         farms: projectFarms,
         producers: producers.size,
-        withdrawn: (project.farms ?? []).filter((row) => row.status === 'withdrawn').length,
+        withdrawn: withdrawnCount(project.farms),
         time: projectTime(project, today),
         observed: rows.reduce((sum, row) => sum + observedTotal(row), 0),
         estimated: rows.reduce((sum, row) => sum + estimatedTotal(row), 0),
@@ -300,7 +299,7 @@ export const programFigures = (
         projects: figures,
         byStatus,
         farms: programFarms.length,
-        producers: new Set(program.flatMap((project) => takingPart(project).map((row) => row.producer_id))).size,
+        producers: new Set(program.flatMap((project) => takingPart(project.farms).map((row) => row.producer_id))).size,
         partners: new Set(program.flatMap((project) => (project.partners ?? []).map((row) => row.partner_id))).size,
         reference: {
             ...reference,

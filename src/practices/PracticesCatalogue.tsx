@@ -47,8 +47,7 @@ import { FormGrid, SectionCard } from '../common/SectionCard';
 import { PRACTICE_PALETTE, PRACTICE_SCOPE_EMOJI, PRACTICE_SCOPES } from '../domain';
 import { PracticesIcon } from '../icons';
 import { isHexColor, textOn } from '../lib/color';
-import { supabase } from '../lib/supabase';
-import { callRpc } from '../providers/dataProvider';
+import { callRpc, readAll } from '../providers/dataProvider';
 import { tokens } from '../theme';
 import { PracticeChip, type Practice } from './PracticeChip';
 import { usePracticeCatalogue } from './usePracticeCatalogue';
@@ -58,10 +57,10 @@ const usePracticeUsage = () =>
     useQuery({
         queryKey: ['practice-usage'],
         queryFn: async () => {
-            const { data, error } = await supabase.from('farm_practices').select('practice_id, farm_id');
-            if (error) throw error;
+            // Read in steps: one request stops at the API's limit (1,000 rows), and the counts with it.
+            const rows = await readAll<{ practice_id: string; farm_id: string }>('farm_practices', 'practice_id, farm_id');
             const farms = new Map<string, Set<string>>();
-            for (const row of data ?? []) {
+            for (const row of rows) {
                 const set = farms.get(row.practice_id) ?? new Set<string>();
                 set.add(row.farm_id);
                 farms.set(row.practice_id, set);

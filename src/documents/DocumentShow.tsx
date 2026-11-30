@@ -15,6 +15,7 @@ import {
 import { useWatch } from 'react-hook-form';
 import { YearInput } from '../common/YearInput';
 import { InlineEditSection } from '../common/InlineEditSection';
+import { whenUnreadable } from '../common/RecordMissing';
 import { FormGrid, IconTile, Info, InfoGrid } from '../common/SectionCard';
 import { NotesIcon } from '../icons';
 import { formatBytes, formatCalendarDate, formatDateTime } from '../lib/format';
@@ -234,7 +235,7 @@ const DocumentShowContent = () => {
 };
 
 export const DocumentShow = () => (
-    <Show title={<DocumentTitle />} actions={false} component="div">
+    <Show title={<DocumentTitle />} actions={false} component="div" {...whenUnreadable}>
         <DocumentShowContent />
     </Show>
 );

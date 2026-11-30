@@ -205,7 +205,7 @@ A practice planned or adopted on a farm: the columns of the program's sheet.
 | Estimated reduction | `estimated_reduction_t`, `estimated_reduction_pct` | t CO₂e a year, and % |
 | Estimated total | `estimated_total_t` | yearly × duration, computed |
 | Follow-up, cost, subsidy | `follow_up`, `cost_level`, `subsidy` | yes / no / pending; low, medium, high |
-| Performance incentive | `performance_eligible` | yes / no / pending; a practice counts for the incentive unless the answer is no (the workbook's formula takes the farm's totals as they are) |
+| Performance incentive | `performance_eligible` | yes / no / pending; an answer kept with the practice, never part of the amount (the workbook's formula takes the farm's totals as they are) |
 | Year by year | `farm_practice_years` | observed reduction (t, %), proof received, advisor verification, adoption-incentive eligibility (yes / no / pending / NA) |
 | Notes, documents | `farm_practice_notes`, `documents.farm_practice_id` | a thread of notes; documents with their versions |
 

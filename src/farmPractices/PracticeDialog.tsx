@@ -406,7 +406,8 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                         borderRadius: 2.5,
                     }}
                 >
-                    <Table size="small">
+                    {/* Eight columns in a 900 px window: narrower gaps than a table's usual ones, so the last column (change, delete, "Ajouter") is never cut off. */}
+                    <Table size="small" sx={{ '& .MuiTableCell-root': { px: 1, '&:first-of-type': { pl: 2 }, '&:last-of-type': { pr: 1.5 } } }}>
                         <TableHead>
                             <TableRow sx={{ bgcolor: tokens.surface }}>
                                 <TableCell>{translate('resources.farm_practice_years.fields.year')}</TableCell>
@@ -458,9 +459,9 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                                             )}
                                         </TableCell>
                                         <TableCell>
-                                            <Stack direction="row" alignItems="center" gap={0.25}>
+                                            <Stack direction="row" alignItems="center" gap={0.25} flexWrap="wrap">
                                                 <TriStateDot value={row?.proof_received} />
-                                                <Box sx={{ ml: 0.5, display: 'inline-flex' }}>
+                                                <Box sx={{ ml: 0.5, display: 'inline-flex', flexWrap: 'wrap' }}>
                                                     {proofLinks(year)}
                                                     {attach(year)}
                                                 </Box>

@@ -10,6 +10,7 @@ import { ProjectsIcon } from '../icons';
 import { formatCalendarDate, periodKey } from '../lib/format';
 import type { PartnerLike } from '../partners/PartnerLogo';
 import { areaTint, tokens } from '../theme';
+import { takingPart } from './participation';
 import { VoluntaryMark, kindOf } from './ProjectKind';
 
 export type ProjectRecord = RaRecord & {
@@ -34,7 +35,7 @@ export type ProjectRecord = RaRecord & {
     /** Its third-party verifier, if one is named (an external party of type verifier; 20261128235000). */
     verifier_id?: string | null;
     partners?: { id: string; partner_id: string; partner: PartnerLike | null }[];
-    /** The farms taking part, each with its producer (public.project_farms). */
+    /** The farms enrolled, each with its producer (public.project_farms); those taking part are the ones not withdrawn (./participation). */
     farms?: {
         id: string;
         status: EnrollmentStatus;
@@ -45,12 +46,16 @@ export type ProjectRecord = RaRecord & {
     }[];
 };
 
-/** The producers taking part: those of the project's farms, each once. */
-export const projectProducerIds = (project: Pick<ProjectRecord, 'farms'>) => [...new Set((project.farms ?? []).map((row) => row.producer_id))];
+/** The producers taking part: those of the project's farms that take part (not withdrawn, see ./participation), each once. */
+export const projectProducerIds = (project: Pick<ProjectRecord, 'farms'>) => [...new Set(takingPart(project.farms).map((row) => row.producer_id))];
 
-/** Each producer once, with their picture, for the bubbles. */
+/** Each producer taking part once, with their picture, for the bubbles. */
 export const projectProducers = (project: Pick<ProjectRecord, 'farms'>) => [
-    ...new Map((project.farms ?? []).filter((row) => row.producer).map((row) => [row.producer_id, row.producer])).values(),
+    ...new Map(
+        takingPart(project.farms)
+            .filter((row) => row.producer)
+            .map((row) => [row.producer_id, row.producer]),
+    ).values(),
 ];
 
 /** "Du 1 janv. 2027 au 31 déc. 2031", "Depuis le …", "Dates à préciser". */
@@ -77,7 +82,7 @@ export const ProjectPeople = ({ project, size = 30, linked = true }: { project: 
     const translate = useTranslate();
     const partners = (project.partners ?? []).map((row) => row.partner);
     const producers = projectProducers(project);
-    const farmCount = (project.farms ?? []).length;
+    const farmCount = takingPart(project.farms).length;
     return (
         <Stack direction="row" gap={{ xs: 2, sm: 3 }} flexWrap="wrap" alignItems="center">
             {kindOf(project) === 'voluntary' ? (

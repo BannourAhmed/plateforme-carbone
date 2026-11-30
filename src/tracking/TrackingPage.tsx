@@ -3,6 +3,7 @@ import { Box, Button, Card, CircularProgress, LinearProgress, MenuItem, Stack, T
 import DownloadIcon from '@mui/icons-material/Download';
 import { Title, useLocaleState, useNotify, useStore, useTranslate } from 'react-admin';
 import { useSearchParams } from 'react-router-dom';
+import { OwnScopeNote, useOwnProducersOnly } from '../common/OwnScope';
 import { ViewToggle, type ListView } from '../common/ViewToggle';
 import { useCompact } from '../compact/useCompact';
 import type { FarmPractice } from '../farmPractices/incentives';
@@ -32,8 +33,11 @@ export const TrackingPage = () => {
     const [stored, setView] = useStore<ListView | 'organized'>('tracking.view', 'simple');
     // The Excel-like sheet needs a wide screen: a phone shows the simple view instead (the choice is kept for the computer).
     const phone = useCompact();
+    // An advisor reads the farms of the producers they follow only: the page says whose farms it adds up.
+    const own = useOwnProducersOnly();
     const view: ListView = (stored === 'sheet' && !phone) || stored === 'detailed' ? stored : 'simple';
-    const [projectId, setProjectId] = useState('');
+    // The project picked stays picked when the page is opened again (kept like the view: on this device, until sign-out).
+    const [projectId, setProjectId] = useStore<string>('tracking.project', '');
     const [exporting, setExporting] = useState(false);
     const tracking = useTracking(projectId);
     const { practices: catalogue } = usePracticeCatalogue();
@@ -92,7 +96,12 @@ export const TrackingPage = () => {
                         {translate('app.tracking.title')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                        {translate('app.tracking.subtitle')}
+                        {/* Whose farms the page shows: the project picked, or all of them. */}
+                        {tracking.isPending
+                            ? translate('app.tracking.subtitle')
+                            : tracking.project
+                              ? translate('app.tracking.subtitle_project', { project: tracking.project.name })
+                              : translate('app.tracking.subtitle_all')}
                     </Typography>
                 </Box>
                 <TextField
@@ -122,6 +131,7 @@ export const TrackingPage = () => {
                     {translate('app.tracking.export')}
                 </Button>
             </Stack>
+            {own && <OwnScopeNote title={translate('app.dashboard.own_title')}>{translate('app.tracking.own_body')}</OwnScopeNote>}
             <Card>
                 {phone ? (
                     <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1, borderBottom: `1px solid ${tokens.divider}` }}>

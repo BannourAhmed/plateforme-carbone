@@ -3,6 +3,7 @@ import {
     CreateButton,
     DatagridConfigurable,
     ExportButton,
+    Pagination,
     SelectColumnsButton,
     SimpleList,
     TextField,
@@ -66,7 +67,14 @@ export const ProducerList = () => {
     const translate = useTranslate();
     const phone = useCompact();
     return (
-        <ListPage sort={{ field: 'display_name', order: 'ASC' }} actions={false} component="div">
+        // 25 a page, as the farms and the documents: react-admin's own 10 cut a list of 14 producers in two.
+        <ListPage
+            sort={{ field: 'display_name', order: 'ASC' }}
+            perPage={25}
+            pagination={<Pagination rowsPerPageOptions={[25, 50, 100]} />}
+            actions={false}
+            component="div"
+        >
             <ProducerFilterBar
                 action={<CreateButton variant="contained" />}
                 tools={

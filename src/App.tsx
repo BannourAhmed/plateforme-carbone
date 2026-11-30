@@ -1,22 +1,47 @@
-import { Suspense, lazy, useEffect, useMemo, type ReactNode } from 'react';
-import { Admin, CustomRoutes, LinearProgress, Resource } from 'react-admin';
+import { useEffect, useMemo } from 'react';
+import { Admin, CustomRoutes, Resource } from 'react-admin';
 import { Route } from 'react-router-dom';
 import { useMailLinkLanding } from './auth/mailLink';
 import { ResetPasswordPage } from './auth/ResetPasswordPage';
-import { Dashboard } from './dashboard/Dashboard';
-import { DocumentList, DocumentShow } from './documents';
-import { EstimateShow } from './estimates';
-import { ExternalPartyCreate, ExternalPartyList, ExternalPartyShow } from './externalParties';
-import { FarmCreate, FarmList, FarmShow } from './farms';
 import { i18nProvider } from './i18n/i18nProvider';
 import { DocumentsIcon, ExternalPartiesIcon, FarmsIcon, PartnersIcon, ProducersIcon, ProjectsIcon, TeamIcon } from './icons';
 import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from './login/LoginPage';
-import { MemberCreate, MemberEdit, MemberList } from './members';
-import { PartnerCreate, PartnerList, PartnerShow } from './partners';
-import { ProducerCreate, ProducerList, ProducerShow } from './producers';
-import { PortalDocumentsPage, PortalFarmPage, PortalPreview, PortalProjectPage } from './portal';
-import { ProjectCreate, ProjectList, ProjectShow } from './projects';
+import {
+    CalculatorPage,
+    CalendarPage,
+    Dashboard,
+    DocumentList,
+    DocumentShow,
+    EstimateShow,
+    ExternalPartyCreate,
+    ExternalPartyList,
+    ExternalPartyShow,
+    FarmCreate,
+    FarmList,
+    FarmShow,
+    GuidePage,
+    MemberCreate,
+    MemberEdit,
+    MemberList,
+    PartnerCreate,
+    PartnerList,
+    PartnerShow,
+    PhotosPage,
+    PortalCalendarPage,
+    PortalDocumentsPage,
+    PortalFarmPage,
+    PortalPreview,
+    PortalProjectPage,
+    ProducerCreate,
+    ProducerList,
+    ProducerShow,
+    ProjectCreate,
+    ProjectList,
+    ProjectShow,
+    SettingsPage,
+    TrackingPage,
+} from './pages';
 import { isPartnerUser } from './providers/access';
 import { authProvider } from './providers/authProvider';
 import { dataProvider } from './providers/dataProvider';
@@ -24,17 +49,9 @@ import { buildTheme } from './theme';
 import { PALETTES } from './themes/palettes';
 import { useThemeName } from './themes/themeChoice';
 
-// The calendar (react-big-calendar, date-fns), the calculator and the photo
-// gallery load on first visit, not with the rest of the app.
-const CalendarPage = lazy(() => import('./calendar/CalendarPage').then((module) => ({ default: module.CalendarPage })));
-const CalculatorPage = lazy(() => import('./calculator/CalculatorPage').then((module) => ({ default: module.CalculatorPage })));
-const PhotosPage = lazy(() => import('./photos/PhotosPage').then((module) => ({ default: module.PhotosPage })));
-const SettingsPage = lazy(() => import('./settings/SettingsPage').then((module) => ({ default: module.SettingsPage })));
-const GuidePage = lazy(() => import('./guide/GuidePage').then((module) => ({ default: module.GuidePage })));
-const TrackingPage = lazy(() => import('./tracking/TrackingPage').then((module) => ({ default: module.TrackingPage })));
-const PortalCalendarPage = lazy(() => import('./portal/PortalCalendar').then((module) => ({ default: module.PortalCalendarPage })));
-const Loading = ({ children }: { children: ReactNode }) => <Suspense fallback={<LinearProgress />}>{children}</Suspense>;
-
+// The pages themselves are in src/pages.tsx: each one's code loads on first
+// visit, so the first load is the frame of the app and the page asked for.
+//
 // Profiles are edited in place (the pencil on each section): producers, farms
 // and documents have no edit page. The theme is the one picked on this device
 // (Paramètres > Préférences); react-admin's own light/dark switch is not used.
@@ -74,8 +91,8 @@ export const App = () => {
                         <Route path="/projects/:projectId" element={<PortalProjectPage />} />
                         <Route path="/farms/:farmId" element={<PortalFarmPage />} />
                         <Route path="/documents" element={<PortalDocumentsPage />} />
-                        <Route path="/calendar" element={<Loading><PortalCalendarPage /></Loading>} />
-                        <Route path="/settings" element={<Loading><SettingsPage /></Loading>} />
+                        <Route path="/calendar" element={<PortalCalendarPage />} />
+                        <Route path="/settings" element={<SettingsPage />} />
                     </CustomRoutes>
                 ) : (
                     <>
@@ -133,12 +150,12 @@ export const App = () => {
                         <Resource name="farm_carbon_assessments" />
                         <Resource name="document_shares" />
                         <CustomRoutes>
-                            <Route path="/calendar" element={<Loading><CalendarPage /></Loading>} />
-                            <Route path="/calculator" element={<Loading><CalculatorPage /></Loading>} />
-                            <Route path="/photos" element={<Loading><PhotosPage /></Loading>} />
-                            <Route path="/settings" element={<Loading><SettingsPage /></Loading>} />
-                            <Route path="/guide" element={<Loading><GuidePage /></Loading>} />
-                            <Route path="/tracking" element={<Loading><TrackingPage /></Loading>} />
+                            <Route path="/calendar" element={<CalendarPage />} />
+                            <Route path="/calculator" element={<CalculatorPage />} />
+                            <Route path="/photos" element={<PhotosPage />} />
+                            <Route path="/settings" element={<SettingsPage />} />
+                            <Route path="/guide" element={<GuidePage />} />
+                            <Route path="/tracking" element={<TrackingPage />} />
                             {/* A partner's portal as its users see it (partners.manage). */}
                             <Route path="/partners/:partnerId/portal/*" element={<PortalPreview />} />
                         </CustomRoutes>

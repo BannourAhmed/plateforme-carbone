@@ -5,6 +5,7 @@ import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
 import { ShowTabs } from '../compact/SectionTiles';
 import { useConfirm } from '../common/confirm';
 import { InlineEditSection } from '../common/InlineEditSection';
+import { whenUnreadable } from '../common/RecordMissing';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { DocumentsTab } from '../documents';
 import { DocumentsIcon, ExternalPartiesIcon, FarmsIcon, NotesIcon, PartnersIcon, PracticesIcon, ProgramIcon, ProjectsIcon } from '../icons';
@@ -13,6 +14,7 @@ import { ProjectPeople, ProjectStatusChip, projectProducerIds, usePeriodText, ty
 import { ProjectDescriptionInputs, ProjectGeneralInputs, ProjectIncentiveInputs } from './ProjectForm';
 import { ProjectKindChip, kindOf } from './ProjectKind';
 import { ProjectFarmsPanel, ProjectPartnersPanel } from './ProjectMembers';
+import { takingPart, withdrawnCount } from './participation';
 import { countedYears, firstCountedYear, preparationYears } from './period';
 import { ProjectPracticesPanel, useProjectFigures } from './ProjectPractices';
 import { tint, tokens } from '../theme';
@@ -30,7 +32,8 @@ const Stat = ({ label, value, hint }: { label: string; value: ReactNode; hint?: 
         </Typography>
         <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap', [COMPACT_SEL]: { fontSize: 17 } }}>{value}</Typography>
         {hint && (
-            <Typography variant="caption" component="div" noWrap sx={{ opacity: 0.8 }}>
+            // On a phone the tile is half the width: its hint ("4 producteurs · 1 retirée") goes on two lines rather than being cut.
+            <Typography variant="caption" component="div" noWrap sx={{ opacity: 0.8, [COMPACT_SEL]: { whiteSpace: 'normal', lineHeight: 1.35 } }}>
                 {hint}
             </Typography>
         )}
@@ -79,10 +82,16 @@ const ProjectHero = () => {
                     </Box>
                     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
                         {kindOf(project) === 'partnership' && <Stat label={translate('app.tabs.partners')} value={(project.partners ?? []).length} />}
+                        {/* The farms taking part; those that have withdrawn are said beside, and stay listed under "Fermes". */}
                         <Stat
                             label={translate('app.tabs.farms')}
-                            value={(project.farms ?? []).length}
-                            hint={translate('app.projects.producer_count', { smart_count: projectProducerIds(project).length })}
+                            value={takingPart(project.farms).length}
+                            hint={[
+                                translate('app.projects.producer_count', { smart_count: projectProducerIds(project).length }),
+                                withdrawnCount(project.farms) > 0 && translate('app.projects.withdrawn_count', { smart_count: withdrawnCount(project.farms) }),
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
                         />
                         <Stat
                             label={translate('app.farm_practices.observed_total')}
@@ -292,7 +301,7 @@ const ProjectTabs = () => {
 };
 
 export const ProjectShow = () => (
-    <Show title={<ProjectTitle />} actions={false} component="div">
+    <Show title={<ProjectTitle />} actions={false} component="div" {...whenUnreadable}>
         <ProjectHero />
         <ProjectTabs />
     </Show>

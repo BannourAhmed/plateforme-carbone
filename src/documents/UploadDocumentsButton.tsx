@@ -28,9 +28,10 @@ import { useShareTargets } from '../sharing/DocumentSharingCard';
 import { useSharingDefault } from '../sharing/SharingDefault';
 import { tint, tokens } from '../theme';
 import { YEARLY_CATEGORIES } from './fields';
-import { LinkPickers, useCanFileWithoutProducer, type Links } from './links';
+import { LINK_ICONS, LinkPickers, linksOf, useCanFileWithoutProducer, useLinkTarget, type LinkKind, type Links } from './links';
 import { UploadError, fileDate, looksLikeImage, titleFromFileName, uploadDocument, type UploadStep } from './upload';
 import { useOrgList } from '../orgLists/orgLists';
+import { PracticesIcon } from '../icons';
 
 const ACCEPT = 'image/*,.heic,.heif,application/pdf,.pdf,.xls,.xlsx,.csv,.ods,.doc,.docx,.odt,.txt';
 
@@ -44,6 +45,74 @@ const STEP_COLORS: Record<UploadStep, 'default' | 'info' | 'success' | 'error'> 
     saving: 'info',
     done: 'success',
     failed: 'error',
+};
+
+/** Where the page files what is added from it, the closest first: a farm before its producer. */
+const FILED_UNDER: readonly LinkKind[] = ['farm', 'producer', 'project', 'partner', 'external_party'];
+
+const filedItemSx = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' } as const;
+const filedNameSx = { fontWeight: 700, color: 'text.primary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
+
+/** One of the places a document goes to: what it is and its name ("Ferme · Ferme Lachance"). */
+const FiledItem = ({ kind, id }: { kind: LinkKind; id: string }) => {
+    const translate = useTranslate();
+    const { name, label } = useLinkTarget(kind, id);
+    const Icon = LINK_ICONS[kind];
+    return (
+        <Box component="span" sx={filedItemSx}>
+            <Icon size={16} />
+            <Box component="span" sx={{ flexShrink: 0 }}>
+                {translate(label)}
+            </Box>
+            <Box component="span" sx={filedNameSx}>
+                {name || '…'}
+            </Box>
+        </Box>
+    );
+};
+
+/**
+ * "Classé sous": where the page the dialog was opened from files the
+ * documents (its farm and producer, its project, its partner…), said before
+ * any file is chosen. Those links are not offered below, so without this line
+ * nothing told under which record a photo or a proof would land.
+ */
+const FiledUnder = ({ links, farmPracticeId, open }: { links: Links; farmPracticeId?: string; open: boolean }) => {
+    const translate = useTranslate();
+    // Usually already loaded (the practice was listed): no request then.
+    const { data: farmPractice } = useGetOne('farm_practices', { id: farmPracticeId ?? '' }, { enabled: open && Boolean(farmPracticeId) });
+    const places = linksOf(links, FILED_UNDER);
+    if (places.length === 0 && !farmPracticeId) return null;
+    const practice = farmPractice?.practice as { code?: string; name?: string } | null | undefined;
+    return (
+        <Stack
+            direction="row"
+            flexWrap="wrap"
+            alignItems="center"
+            columnGap={1.5}
+            rowGap={0.25}
+            className="upload-filed-under"
+            sx={{ mb: 2, px: 1.5, py: 1, borderRadius: '10px', bgcolor: tokens.surface, border: `1px solid ${tokens.divider}`, color: 'text.secondary', fontSize: 13.5, lineHeight: 1.5 }}
+        >
+            <Box component="span" sx={{ fontWeight: 600 }}>
+                {translate('app.documents.filed_under')}
+            </Box>
+            {farmPracticeId && (
+                <Box component="span" sx={filedItemSx}>
+                    <PracticesIcon size={16} />
+                    <Box component="span" sx={{ flexShrink: 0 }}>
+                        {translate('app.documents.filed_practice')}
+                    </Box>
+                    <Box component="span" sx={filedNameSx}>
+                        {practice ? [practice.code, practice.name].filter(Boolean).join(' · ') : '…'}
+                    </Box>
+                </Box>
+            )}
+            {places.map((place) => (
+                <FiledItem key={place.kind} {...place} />
+            ))}
+        </Stack>
+    );
 };
 
 type Props = {
@@ -81,7 +150,23 @@ type Props = {
     size?: 'small' | 'medium';
 };
 
-export const UploadDocumentsButton = ({
+/**
+ * The button and its dialog, started afresh whenever where the documents go
+ * changes. A producer's, a farm's or a project's page is reused from one
+ * record to the next (the top bar's search, "Revenir à…", the browser's back
+ * button): without this, the dialog kept the links of the record it first
+ * appeared on, and a photo added to the next producer was filed under the
+ * previous one. Everything the dialog prepares (links, year, category, files)
+ * belongs to one place, so a new place gets a new dialog.
+ */
+export const UploadDocumentsButton = (props: Props) => {
+    const place = [props.organizationId, props.producerId, props.farmId, props.projectId, props.partnerId, props.externalPartyId, props.farmPracticeId, props.year]
+        .map((part) => part ?? '')
+        .join('|');
+    return <UploadDocuments key={place} {...props} />;
+};
+
+const UploadDocuments = ({
     producerId,
     organizationId,
     farmId,
@@ -289,6 +374,7 @@ export const UploadDocumentsButton = ({
                     {year !== undefined && documentYear != null ? ` · ${documentYear}` : ''}
                 </DialogTitle>
                 <DialogContent>
+                    <FiledUnder links={contextLinks()} farmPracticeId={farmPracticeId} open={open} />
                     {/* A phone: the camera straight away, or the phone's files and photos. */}
                     {phone ? (
                         <Stack gap={1}>

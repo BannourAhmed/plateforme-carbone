@@ -7,6 +7,7 @@ import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
 import { ShowTabs } from '../compact/SectionTiles';
 import { useCompact } from '../compact/useCompact';
 import { InlineEditSection } from '../common/InlineEditSection';
+import { whenUnreadable } from '../common/RecordMissing';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { ToneChip } from '../common/fields';
 import { DocumentsTab } from '../documents';
@@ -242,7 +243,7 @@ const ExternalPartyTabs = () => {
 };
 
 export const ExternalPartyShow = () => (
-    <Show title={<ExternalPartyTitle />} actions={false} component="div">
+    <Show title={<ExternalPartyTitle />} actions={false} component="div" {...whenUnreadable}>
         <ExternalPartyHero />
         <ExternalPartyTabs />
     </Show>

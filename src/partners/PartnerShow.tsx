@@ -20,6 +20,7 @@ import { COMPACT_SEL, heroStatsCompactSx } from '../compact/compactSx';
 import { ShowTabs } from '../compact/SectionTiles';
 import { useCompact } from '../compact/useCompact';
 import { InlineEditSection } from '../common/InlineEditSection';
+import { whenUnreadable } from '../common/RecordMissing';
 import { Info, InfoGrid, SectionCard } from '../common/SectionCard';
 import { ToneChip } from '../common/fields';
 import { ENROLLMENT_STATUS_COLORS, type EnrollmentStatus } from '../domain';
@@ -419,7 +420,7 @@ const PartnerProducers = () => {
 };
 
 export const PartnerShow = () => (
-    <Show title={<PartnerTitle />} actions={false} component="div">
+    <Show title={<PartnerTitle />} actions={false} component="div" {...whenUnreadable}>
         <PartnerHero />
         <TabbedShowLayout tabs={<ShowTabs />} sx={{ p: 0 }} spacing={0}>
             <TabbedShowLayout.Tab label="app.tabs.profile" icon={<PartnersIcon size={20} />} iconPosition="start">

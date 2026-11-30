@@ -10,10 +10,11 @@ import type { FarmPractice } from '../farmPractices/incentives';
 import { CalendarIcon, EmissionsIcon, FarmsIcon, IncentivesIcon, PracticesIcon, ProjectsIcon } from '../icons';
 import { formatDate, formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { ProjectGrid, type ProjectRecord } from '../projects/ProjectCard';
+import { OwnScopeNote, useOwnProducersOnly } from '../common/OwnScope';
 import { SectionCard } from '../common/SectionCard';
 import { PortalHome } from '../portal/PortalHome';
 import { isPartnerUser } from '../providers/access';
-import { callRpc } from '../providers/dataProvider';
+import { EVERY_ROW, callRpc } from '../providers/dataProvider';
 import { tokens } from '../theme';
 import { programFigures, type OverviewAssessment, type OverviewFarm, type ProgramFigures } from './figures';
 import { KeyFigures, type KeyFigure } from './KeyFigures';
@@ -25,8 +26,8 @@ import { useEventTypes } from '../calendar/useEventTypes';
 
 type Summary = { producers_total: number; farms_total: number };
 
-// The same lists as "Suivi du programme": both pages share what is loaded.
-const MANY = { pagination: { page: 1, perPage: 5000 } };
+// The same lists as "Suivi du programme", whole: both pages share what is loaded.
+const MANY = EVERY_ROW;
 const SHOWN_PROJECTS = 6;
 const SHOWN_EVENTS_PHONE = 3;
 
@@ -76,7 +77,7 @@ const HeroStat = ({ label, value, to }: { label: string; value: number; to: stri
     );
 };
 
-const Hero = ({ summary, partners }: { summary: Summary; partners: number | undefined }) => {
+const Hero = ({ summary, partners, own }: { summary: Summary; partners: number | undefined; /** The reader's own producers and farms, not all of them. */ own: boolean }) => {
     const translate = useTranslate();
     const [locale] = useLocaleState();
     const { identity } = useGetIdentity();
@@ -107,8 +108,8 @@ const Hero = ({ summary, partners }: { summary: Summary; partners: number | unde
                     </Typography>
                 </Box>
                 <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
-                    <HeroStat label={translate('app.dashboard.producers')} value={summary.producers_total} to="/producers" />
-                    <HeroStat label={translate('app.dashboard.farms')} value={summary.farms_total} to="/farms" />
+                    <HeroStat label={translate(own ? 'app.dashboard.own_producers' : 'app.dashboard.producers')} value={summary.producers_total} to="/producers" />
+                    <HeroStat label={translate(own ? 'app.dashboard.own_farms' : 'app.dashboard.farms')} value={summary.farms_total} to="/farms" />
                     {partners !== undefined && <HeroStat label={translate('app.dashboard.partners')} value={partners} to="/partners" />}
                 </Stack>
             </Stack>
@@ -359,6 +360,10 @@ const EmptyCard = ({ emoji, title, body, action }: { emoji: string; title: strin
  * The team's overview: the program first (its projects and their farms, the
  * emissions they start from, the reductions and incentives so far, where the
  * farms stand and what is waiting), then the coming meetings.
+ *
+ * Every list is what the reader may see. An advisor reads the producers they
+ * follow only, so each figure here is theirs, not the program's: the page
+ * says so (OwnScopeNote) instead of passing a part off as the whole.
  */
 const TeamDashboard = () => {
     const translate = useTranslate();
@@ -368,6 +373,7 @@ const TeamDashboard = () => {
     const summary = useQuery({ queryKey: ['dashboard_summary'], queryFn: () => callRpc<Summary>('dashboard_summary') });
     const partners = useGetList('partners', { pagination: { page: 1, perPage: 1 }, sort: { field: 'name', order: 'ASC' } });
     const program = useProgram();
+    const own = useOwnProducersOnly();
 
     if (summary.isPending || program.isPending) return <LinearProgress />;
     if (summary.error || !summary.data || program.error || !program.figures) return <Alert severity="error">{translate('app.dashboard.load_error')}</Alert>;
@@ -377,17 +383,25 @@ const TeamDashboard = () => {
     return (
         <Box>
             <Title title="app.dashboard.title" />
-            <Hero summary={summary.data} partners={partners.total} />
+            <Hero summary={summary.data} partners={partners.total} own={own} />
 
             {summary.data.producers_total === 0 ? (
                 <EmptyCard
                     emoji="🌱"
-                    title={translate('app.dashboard.empty_title')}
-                    body={translate('app.dashboard.empty_body')}
+                    title={translate(own ? 'app.dashboard.own_empty_title' : 'app.dashboard.empty_title')}
+                    body={translate(own ? 'app.dashboard.own_empty_body' : 'app.dashboard.empty_body')}
                     action={canAddProducer ? { to: '/producers/create', label: translate('app.dashboard.add_producer') } : undefined}
                 />
             ) : (
                 <>
+                    {own && (
+                        <OwnScopeNote title={translate('app.dashboard.own_title')}>
+                            {translate('app.dashboard.own_body', {
+                                smart_count: summary.data.producers_total,
+                                farms: translate('app.farm.count', { smart_count: summary.data.farms_total }),
+                            })}
+                        </OwnScopeNote>
+                    )}
                     {inProgram ? (
                         <>
                             <Headline figures={figures} />
