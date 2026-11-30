@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useTranslate } from 'react-admin';
+import { useTemporaryPasswordLife } from './temporaryPassword';
 
 /** What to send a colleague: the app's address, their e-mail and the temporary password. */
 export const Credentials = ({ email, password }: { email: string; password: string }) => {
     const translate = useTranslate();
+    const life = useTemporaryPasswordLife();
     const [copied, setCopied] = useState(false);
     const address = window.location.origin;
     const text = [
@@ -33,7 +35,9 @@ export const Credentials = ({ email, password }: { email: string; password: stri
                 </Button>
             </Box>
             <Alert severity="info">
-                <Typography variant="body2">{translate('app.members.must_change_note')}</Typography>
+                <Typography variant="body2">
+                    {translate('app.members.must_change_note')} {life}
+                </Typography>
             </Alert>
         </Stack>
     );

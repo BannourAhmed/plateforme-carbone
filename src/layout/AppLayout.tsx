@@ -170,7 +170,7 @@ export const AppLayout = ({ children }: LayoutProps) => {
     return (
         // The app's yes/no questions (src/common/confirm.tsx), above any page or dialog.
         <ConfirmProvider>
-            {/* Idle and 12-hour sign-outs, sessions ended elsewhere (src/auth/SessionGuard.tsx). */}
+            {/* Idle and maximum-length sign-outs, sessions ended elsewhere (src/auth/SessionGuard.tsx). */}
             <SessionGuard />
             {/* Asks before a page holding unsaved typing is left (src/common/unsaved.tsx). */}
             <LeaveGuard />

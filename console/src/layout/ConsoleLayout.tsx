@@ -34,7 +34,7 @@ const ConsoleMenu = () => {
     );
 };
 
-/** react-admin's layout, with the platform's idle and 12-hour sign-outs (SessionGuard). */
+/** react-admin's layout, with the platform's idle and maximum-length sign-outs (SessionGuard). */
 export const ConsoleLayout = ({ children }: { children: ReactNode }) => (
     <>
         <SessionGuard />

@@ -6,7 +6,7 @@ import { useOrgList } from '../orgLists/orgLists';
 import { TriStateDot } from '../common/fields';
 import { asNumber, estimatedTotal, farmIncentives, observedTotal, type FarmPractice } from '../farmPractices/incentives';
 import { PracticeStatusChip } from '../farmPractices/parts';
-import { formatMoney, formatNumber } from '../lib/format';
+import { formatDate, formatMoney, formatNumber } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
 import { WithdrawnMark } from '../program/EnrollmentStatus';
 import { ASSESSMENT_INTENSITY, INTENSITY_DIGITS, PRACTICE_INTENSITY, intensityKindsOf, intensityValue, type IntensityKind } from '../program/intensity';
@@ -277,6 +277,8 @@ export const SheetView = ({
         totals: translate('app.tracking.group_totals'),
     };
     const forPractice = (render: (practice: FarmPractice) => Cell) => (row: PracticeRow): Cell => (row.kind === 'practice' ? render(row.practice) : {});
+    // Whether performance incentives are confirmed by a person here (the database keeps confirmations).
+    const confirmable = Boolean(project) && tracking.groups.some((group) => farmIncentives(group.practices, project).confirmable);
     // Beside t CO2 eq and %: the estimated reduction of the intensity, per kg of milk and of meat.
     const practiceKinds = intensityKindsOf(
         tracking.groups.map((group) => group.farm),
@@ -395,11 +397,37 @@ export const SheetView = ({
             key: 'perf_amount',
             label: col('performance_amount'),
             group: p.totals,
+            // The workbook's formula, whether or not the amount is confirmed yet.
             render: (row) =>
                 row.kind === 'total' && project
-                    ? { text: formatMoney(farmIncentives(row.practices, project).performance, locale), align: 'right' }
+                    ? { text: formatMoney(Math.round(farmIncentives(row.practices, project).calculated), locale), align: 'right' }
                     : { text: row.kind === 'practice' ? 'NA' : '' },
         },
+        // Not in the workbook: the amount once someone confirmed it (the one that counts), and when.
+        ...(confirmable
+            ? ([
+                  {
+                      key: 'perf_confirmed',
+                      label: translate('app.performance.col_confirmed'),
+                      group: p.totals,
+                      render: (row) => {
+                          const confirmation = row.kind === 'total' && project ? farmIncentives(row.practices, project).confirmation : null;
+                          return confirmation
+                              ? { text: formatMoney(confirmation.amount, locale, Number.isInteger(confirmation.amount) ? 0 : 2), align: 'right' }
+                              : {};
+                      },
+                  },
+                  {
+                      key: 'perf_confirmed_on',
+                      label: translate('app.performance.col_confirmed_on'),
+                      group: p.totals,
+                      render: (row) => {
+                          const confirmation = row.kind === 'total' && project ? farmIncentives(row.practices, project).confirmation : null;
+                          return confirmation?.at ? { text: formatDate(confirmation.at, locale) } : {};
+                      },
+                  },
+              ] satisfies Column<PracticeRow>[])
+            : []),
     ];
     return (
         <WideTable

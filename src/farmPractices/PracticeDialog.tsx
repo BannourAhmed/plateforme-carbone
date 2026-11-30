@@ -10,7 +10,6 @@ import {
     LinearProgress,
     Stack,
     Tab,
-    Table,
     TableBody,
     TableCell,
     TableHead,
@@ -25,6 +24,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import {
     RecordContextProvider,
     ReferenceManyField,
@@ -42,7 +42,7 @@ import {
 } from 'react-admin';
 import { Link } from 'react-router-dom';
 import { useConfirm } from '../common/confirm';
-import { PhoneList, PhoneRow } from '../common/DataTable';
+import { Col, PhoneList, PhoneRow, TableFrame, widthOf, type Width } from '../common/DataTable';
 import { TriStateDot } from '../common/fields';
 import { Info, InfoGrid } from '../common/SectionCard';
 import { useCompact } from '../compact/useCompact';
@@ -193,6 +193,51 @@ const YearFigures = ({ practice }: { practice: FarmPractice }) => {
 };
 
 /**
+ * The year table's columns on a computer, in px: squeezed in a window under
+ * 1200 px, at ease in the dialog's full width. Fixed, so the titles and the
+ * rows line up whatever a cell holds. Each set adds up to a little less than
+ * the room there is (a scroll bar may take 17 px of it); what is left over is
+ * shared out between the columns.
+ */
+const YEAR_COLUMNS = {
+    year: { xs: 56, lg: 70 },
+    reduction: { xs: 98, lg: 150 },
+    proof: { xs: 120, lg: 150 },
+    advisor: { xs: 96, lg: 128 },
+    eligible: { xs: 108, lg: 176 },
+    thirdParty: { xs: 100, lg: 132 },
+    thirdPartyProof: { xs: 94, lg: 122 },
+    actions: { xs: 94, lg: 100 },
+} satisfies Record<string, Width>;
+
+/** What the year table adds to the shared frame: rows of one height, tighter gaps in a narrow window, the third party set apart by a line. */
+const YEAR_TABLE = {
+    '& .MuiTable-root .MuiTableCell-root': { px: { xs: 0.75, lg: 1.25 } },
+    '& .MuiTable-root .MuiTableCell-body': { height: 46, py: 0.5 },
+    '& .MuiTable-root .MuiTableCell-root:first-of-type': { pl: { xs: 1.5, lg: 2 } },
+    '& .MuiTable-root .MuiTableCell-root.num': { pr: { xs: 1.5, lg: 3 } },
+    '& .MuiTable-root .MuiTableCell-root.third': { borderLeft: `1px solid ${tokens.divider}`, pl: { xs: 1.25, lg: 2 } },
+    '& .MuiTable-root .MuiTableCell-root.actions': { pl: 0, pr: 1, textAlign: 'right', whiteSpace: 'nowrap' },
+};
+
+/** A column title explained by its (i): the icon never leaves the title's last word for a line of its own. */
+const HintedHead = ({ label, hint }: { label: string; hint: string }) => {
+    const cut = label.lastIndexOf(' ') + 1;
+    return (
+        // describeChild: the hint is read after the title, it does not replace it.
+        <Tooltip title={hint} describeChild>
+            <Box component="span" tabIndex={0} sx={{ cursor: 'help' }}>
+                {label.slice(0, cut)}
+                <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+                    {label.slice(cut)}
+                    <InfoOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: 0.5, verticalAlign: '-2.5px' }} />
+                </Box>
+            </Box>
+        </Tooltip>
+    );
+};
+
+/**
  * The sheet's year columns for one practice, one row per year: every year of
  * its project (or of its duration), the same columns on every row. A year not
  * filled in yet offers "Ajouter"; a filled one, edit and delete. The years
@@ -223,7 +268,7 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
     const allYears = [...new Set([...followedYears(practice, projectYears), ...recorded.keys(), ...proofs.map(proofYear)])].sort((a, b) => a - b);
     // The third party's answers: information only, so set apart from the eligibility by a line.
     const thirdParty = (row: PracticeYear | null) => row?.third_party_verified != null || row?.third_party_proof != null;
-    const thirdPartyStart = { borderLeft: `1px solid ${tokens.divider}` };
+    const columns = Object.entries(YEAR_COLUMNS).filter(([key]) => canEdit || key !== 'actions');
     const failed = (error: unknown) => notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
 
     // A proof saved for a year: that year's proof is received.
@@ -399,104 +444,93 @@ const YearsTable = ({ practice, canEdit }: { practice: FarmPractice; canEdit: bo
                     })}
                 </PhoneList>
             ) : (
-                <Box
-                    sx={{
-                        overflowX: 'auto',
-                        border: `1px solid ${tokens.divider}`,
-                        borderRadius: 2.5,
-                    }}
-                >
-                    {/* Eight columns in a 900 px window: narrower gaps than a table's usual ones, so the last column (change, delete, "Ajouter") is never cut off. */}
-                    <Table size="small" sx={{ '& .MuiTableCell-root': { px: 1, '&:first-of-type': { pl: 2 }, '&:last-of-type': { pr: 1.5 } } }}>
-                        <TableHead>
-                            <TableRow sx={{ bgcolor: tokens.surface }}>
-                                <TableCell>{translate('resources.farm_practice_years.fields.year')}</TableCell>
-                                <TableCell align="right">{translate('resources.farm_practice_years.fields.reduction_t')}</TableCell>
-                                <TableCell>{translate('resources.farm_practice_years.fields.proof_received')}</TableCell>
-                                <TableCell>{translate('resources.farm_practice_years.fields.advisor_verified')}</TableCell>
-                                <TableCell>
-                                    <Tooltip title={translate('app.farm_practices.eligibility_auto')}>
-                                        <span>{translate('resources.farm_practice_years.fields.adoption_eligible')} ⓘ</span>
-                                    </Tooltip>
-                                </TableCell>
-                                <TableCell sx={thirdPartyStart}>
-                                    <Tooltip title={translate('app.farm_practices.third_party_intro')}>
-                                        <span>{translate('resources.farm_practice_years.fields.third_party_verified')} ⓘ</span>
-                                    </Tooltip>
-                                </TableCell>
-                                <TableCell>{translate('resources.farm_practice_years.fields.third_party_proof')}</TableCell>
-                                {canEdit && <TableCell sx={{ width: '1%' }} />}
-                            </TableRow>
-                        </TableHead>
-                        <TableBody>
-                            {allYears.map((year) => {
-                                const row = recorded.get(year) ?? null;
-                                const before = practice.implemented_year != null && year < practice.implemented_year;
-                                if (!row && before) {
-                                    return (
-                                        <TableRow key={year} sx={{ bgcolor: tokens.surface }}>
-                                            <TableCell sx={{ fontWeight: 800, color: 'text.secondary' }}>{year}</TableCell>
-                                            <TableCell colSpan={6} sx={{ color: 'text.secondary' }}>
-                                                <Stack direction="row" alignItems="center" gap={1}>
-                                                    <TriStateDot value="na" />
-                                                    <span>{translate('app.farm_practices.not_in_place')}</span>
-                                                    {proofLinks(year)}
-                                                </Stack>
-                                            </TableCell>
-                                            {canEdit && <TableCell />}
-                                        </TableRow>
-                                    );
-                                }
+                <TableFrame minWidth={widthOf(columns.map(([, width]) => width))} sx={YEAR_TABLE}>
+                    <colgroup>
+                        {columns.map(([key, width]) => (
+                            <Col key={key} width={width} />
+                        ))}
+                    </colgroup>
+                    <TableHead>
+                        <TableRow>
+                            <TableCell>{translate('resources.farm_practice_years.fields.year')}</TableCell>
+                            <TableCell className="num">{translate('resources.farm_practice_years.fields.reduction_t')}</TableCell>
+                            <TableCell>{translate('resources.farm_practice_years.fields.proof_received')}</TableCell>
+                            <TableCell>{translate('resources.farm_practice_years.fields.advisor_verified')}</TableCell>
+                            <TableCell>
+                                <HintedHead label={translate('resources.farm_practice_years.fields.adoption_eligible')} hint={translate('app.farm_practices.eligibility_auto')} />
+                            </TableCell>
+                            <TableCell className="third">
+                                <HintedHead label={translate('resources.farm_practice_years.fields.third_party_verified')} hint={translate('app.farm_practices.third_party_intro')} />
+                            </TableCell>
+                            <TableCell>{translate('resources.farm_practice_years.fields.third_party_proof')}</TableCell>
+                            {canEdit && <TableCell className="actions" />}
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {allYears.map((year) => {
+                            const row = recorded.get(year) ?? null;
+                            const before = practice.implemented_year != null && year < practice.implemented_year;
+                            if (!row && before) {
                                 return (
-                                    <TableRow key={year} hover>
-                                        <TableCell sx={{ fontWeight: 800 }}>{year}</TableCell>
-                                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                                            {row?.reduction_t != null ? `${formatNumber(asNumber(row.reduction_t), locale, 2)} t` : <Dash />}
-                                            {row?.reduction_pct != null && (
-                                                <Box component="span" sx={{ color: 'text.secondary', ml: 0.75 }}>
-                                                    ({formatNumber(asNumber(row.reduction_pct), locale, 1)} %)
-                                                </Box>
-                                            )}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Stack direction="row" alignItems="center" gap={0.25} flexWrap="wrap">
-                                                <TriStateDot value={row?.proof_received} />
-                                                <Box sx={{ ml: 0.5, display: 'inline-flex', flexWrap: 'wrap' }}>
-                                                    {proofLinks(year)}
-                                                    {attach(year)}
-                                                </Box>
+                                    <TableRow key={year} sx={{ bgcolor: tokens.surface }}>
+                                        <TableCell sx={{ fontWeight: '800 !important', color: 'text.secondary' }}>{year}</TableCell>
+                                        <TableCell colSpan={6} sx={{ color: 'text.secondary' }}>
+                                            <Stack direction="row" alignItems="center" gap={1}>
+                                                <TriStateDot value="na" />
+                                                <span>{translate('app.farm_practices.not_in_place')}</span>
+                                                {proofLinks(year)}
                                             </Stack>
                                         </TableCell>
-                                        <TableCell>
-                                            <TriStateDot value={row?.advisor_verified} />
-                                        </TableCell>
-                                        <TableCell>
-                                            <TriStateDot value={row?.adoption_eligible} />
-                                            {row?.notes && (
-                                                <Tooltip title={row.notes}>
-                                                    <Box component="span" sx={{ ml: 1, cursor: 'help' }}>
-                                                        💬
-                                                    </Box>
-                                                </Tooltip>
-                                            )}
-                                        </TableCell>
-                                        <TableCell sx={thirdPartyStart}>
-                                            <TriStateDot value={row?.third_party_verified} />
-                                        </TableCell>
-                                        <TableCell>
-                                            <TriStateDot value={row?.third_party_proof} />
-                                        </TableCell>
-                                        {canEdit && (
-                                            <TableCell align="right" sx={{ whiteSpace: 'nowrap', width: '1%' }}>
-                                                {yearActions(row, year)}
-                                            </TableCell>
-                                        )}
+                                        {canEdit && <TableCell className="actions" />}
                                     </TableRow>
                                 );
-                            })}
-                        </TableBody>
-                    </Table>
-                </Box>
+                            }
+                            return (
+                                <TableRow key={year} hover>
+                                    <TableCell sx={{ fontWeight: '800 !important' }}>{year}</TableCell>
+                                    <TableCell className="num" sx={{ whiteSpace: 'nowrap' }}>
+                                        {row?.reduction_t != null ? `${formatNumber(asNumber(row.reduction_t), locale, 2)} t` : <Dash />}
+                                        {row?.reduction_pct != null && (
+                                            <Box component="span" sx={{ color: 'text.secondary', ml: 0.75 }}>
+                                                ({formatNumber(asNumber(row.reduction_pct), locale, 1)} %)
+                                            </Box>
+                                        )}
+                                    </TableCell>
+                                    <TableCell>
+                                        {/* The answer on the left, the proofs and the paper clip on the right: both line up from one year to the next. */}
+                                        <Stack direction="row" alignItems="center" gap={0.5}>
+                                            <TriStateDot value={row?.proof_received} />
+                                            <Box sx={{ ml: 'auto', display: 'inline-flex', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                                {proofLinks(year)}
+                                                {attach(year)}
+                                            </Box>
+                                        </Stack>
+                                    </TableCell>
+                                    <TableCell>
+                                        <TriStateDot value={row?.advisor_verified} />
+                                    </TableCell>
+                                    <TableCell>
+                                        <TriStateDot value={row?.adoption_eligible} />
+                                        {row?.notes && (
+                                            <Tooltip title={row.notes}>
+                                                <Box component="span" sx={{ ml: 1, cursor: 'help' }}>
+                                                    💬
+                                                </Box>
+                                            </Tooltip>
+                                        )}
+                                    </TableCell>
+                                    <TableCell className="third">
+                                        <TriStateDot value={row?.third_party_verified} />
+                                    </TableCell>
+                                    <TableCell>
+                                        <TriStateDot value={row?.third_party_proof} />
+                                    </TableCell>
+                                    {canEdit && <TableCell className="actions">{yearActions(row, year)}</TableCell>}
+                                </TableRow>
+                            );
+                        })}
+                    </TableBody>
+                </TableFrame>
             )}
             {editing && (
                 <YearDialog
@@ -903,15 +937,14 @@ export const PracticeDialog = ({ practice, onClose }: { practice: FarmPractice |
             open={Boolean(practice)}
             onClose={onClose}
             fullWidth
-            maxWidth="md"
+            maxWidth={false}
             fullScreen={fullScreen}
             scroll="paper"
             aria-labelledby="practice-dialog-title"
             slotProps={{
                 paper: {
-                    sx: {
-                        height: fullScreen ? undefined : 'min(860px, calc(100% - 64px))',
-                    },
+                    // Wide enough for the year table's eight columns, each title on two lines at most.
+                    sx: fullScreen ? {} : { maxWidth: 1120, height: 'min(860px, calc(100% - 64px))' },
                 },
             }}
         >

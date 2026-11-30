@@ -2,9 +2,10 @@ import { useState, type MouseEvent } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
 import KeyIcon from '@mui/icons-material/Key';
 import { useNotify, useRecordContext, useTranslate } from 'react-admin';
-import { MIN_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
+import { MIN_TEMPORARY_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
 import { callRpc } from '../providers/dataProvider';
 import { Credentials } from './Credentials';
+import { useTemporaryPasswordLife } from './temporaryPassword';
 import type { MemberRecord } from './types';
 
 /** Gives a member a new temporary password; they choose their own at next sign-in. */
@@ -16,6 +17,7 @@ export const ResetPasswordButton = (_props: { label?: string }) => {
     const [password, setPassword] = useState('');
     const [done, setDone] = useState(false);
     const [saving, setSaving] = useState(false);
+    const life = useTemporaryPasswordLife();
 
     if (!member) return null;
     const email = member.profile?.email ?? '';
@@ -63,8 +65,8 @@ export const ResetPasswordButton = (_props: { label?: string }) => {
                                 label={translate('app.members.password')}
                                 value={password}
                                 onChange={(event) => setPassword(event.target.value)}
-                                error={password.length < MIN_PASSWORD_LENGTH}
-                                helperText={translate('app.members.password_hint')}
+                                error={password.length < MIN_TEMPORARY_PASSWORD_LENGTH}
+                                helperText={`${translate('app.members.password_hint')} ${life}`}
                                 InputProps={{ sx: { fontFamily: 'ui-monospace, monospace' } }}
                             />
                         </>
@@ -73,7 +75,7 @@ export const ResetPasswordButton = (_props: { label?: string }) => {
                 <DialogActions>
                     <Button onClick={() => setOpen(false)}>{translate(done ? 'ra.action.close' : 'ra.action.cancel')}</Button>
                     {!done && (
-                        <Button variant="contained" onClick={confirm} disabled={saving || password.length < MIN_PASSWORD_LENGTH}>
+                        <Button variant="contained" onClick={confirm} disabled={saving || password.length < MIN_TEMPORARY_PASSWORD_LENGTH}>
                             {translate('app.members.reset')}
                         </Button>
                     )}

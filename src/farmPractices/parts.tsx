@@ -3,11 +3,12 @@ import { Box, ButtonBase, Chip, LinearProgress, Stack, Tooltip, Typography } fro
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import { useLocaleState, useTranslate } from 'react-admin';
 import { ToneChip, TriStateDot } from '../common/fields';
-import { PRACTICE_STATUS_COLORS, PRACTICE_STEPS, type PracticeStatus } from '../domain';
+import { PRACTICE_STATUS_COLORS, PRACTICE_STEPS, TRI_STATE_COLORS, type PracticeStatus } from '../domain';
 import { formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
 import { tint, tokens } from '../theme';
 import { asNumber, farmIncentives, observedTotal, practiceTotals, type FarmPractice, type ProjectIncentives } from './incentives';
+import { PerformanceButton } from './PerformanceDialog';
 
 export const PracticeStatusChip = ({ status, size }: { status: PracticeStatus; size?: 'small' | 'medium' }) => {
     const translate = useTranslate();
@@ -202,7 +203,9 @@ export const PracticeSummary = ({
 
 /**
  * The sheet's total row for a farm in a project: estimated and observed
- * reductions, and the two incentives with their arithmetic.
+ * reductions, and the two incentives with their arithmetic. The performance
+ * incentive says whether it is confirmed, and opens its calculation (and its
+ * confirmation, for those who manage projects).
  */
 export const IncentivesCard = ({ practices, project }: { practices: FarmPractice[]; project: ProjectIncentives | null }) => {
     const translate = useTranslate();
@@ -255,7 +258,20 @@ export const IncentivesCard = ({ practices, project }: { practices: FarmPractice
                         <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.6 }}>
                             {translate('app.farm_practices.performance_incentive')}
                         </Typography>
-                        <Typography sx={{ fontSize: 20, fontWeight: 800 }}>{formatMoney(incentives.performance, locale)}</Typography>
+                        {incentives.confirmable ? (
+                            <Stack direction="row" alignItems="baseline" columnGap={1} flexWrap="wrap">
+                                <Typography sx={{ fontSize: 20, fontWeight: 800, color: incentives.confirmation ? 'text.primary' : 'text.secondary' }}>
+                                    {incentives.confirmation
+                                        ? formatMoney(incentives.confirmation.amount, locale, Number.isInteger(incentives.confirmation.amount) ? 0 : 2)
+                                        : formatMoney(incentives.proposed, locale)}
+                                </Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 700, color: incentives.confirmation ? 'success.main' : TRI_STATE_COLORS.pending }}>
+                                    {translate(incentives.confirmation ? 'app.performance.state_confirmed' : 'app.performance.state_pending')}
+                                </Typography>
+                            </Stack>
+                        ) : (
+                            <Typography sx={{ fontSize: 20, fontWeight: 800 }}>{formatMoney(incentives.performance, locale)}</Typography>
+                        )}
                         <Typography variant="caption" color="text.secondary" component="p">
                             {translate('app.farm_practices.performance_formula', {
                                 amount: formatMoney(incentives.performanceAmount, locale),
@@ -266,6 +282,7 @@ export const IncentivesCard = ({ practices, project }: { practices: FarmPractice
                         <Typography variant="caption" color="text.secondary" component="p">
                             {translate('app.farm_practices.performance_basis')}
                         </Typography>
+                        {incentives.confirmable && incentives.performanceAmount > 0 && <PerformanceButton practices={practices} project={project} sx={{ mt: 1 }} />}
                     </Box>
                 </>
             )}

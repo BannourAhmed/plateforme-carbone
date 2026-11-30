@@ -14,8 +14,8 @@ import { tint, tokens } from '../theme';
 // to bottom, three sizes of text only (cell, secondary line, header), numbers
 // right-aligned in tabular figures, and the details one click away.
 
-/** Column widths: compact up to a 1536 px screen, roomier above; or a share of the table ("40%"). */
-export type Width = number | string | { xs: number; xl: number };
+/** Column widths: compact up to a 1536 px screen (or 1200 px, with `lg`), roomier above; or a share of the table ("40%"). */
+export type Width = number | string | { xs: number; lg?: number; xl?: number };
 
 const GLYPHS: Record<EligibilityState, typeof CheckRoundedIcon> = {
     yes: CheckRoundedIcon,

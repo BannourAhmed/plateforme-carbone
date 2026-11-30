@@ -1,6 +1,6 @@
 import type { RaRecord } from 'react-admin';
 import { countryName } from '../address/countries';
-import { formatNumber, formatPercent, formatTonnes } from '../lib/format';
+import { formatMoney, formatNumber, formatPercent, formatTonnes } from '../lib/format';
 
 export type AuditRow = RaRecord & {
     table_name: string;
@@ -74,6 +74,8 @@ const HIDDEN_FIELDS = new Set([
     'id', 'organization_id', 'producer_id', 'farm_id', 'document_id', 'user_id', 'created_by', 'created_at', 'updated_at',
     'display_name', 'details', 'file_path', 'thumbnail_path', 'file_kind', 'mime_type', 'image_width', 'image_height',
     'farm_practice_id', 'estimated_total_t', 'seq', 'from_producer_id', 'to_producer_id', 'partner_id',
+    // Who confirmed a performance incentive and when: the history line itself says both.
+    'performance_confirmed_at', 'performance_confirmed_by',
 ]);
 
 /** Shown as "changed", without values (paths mean nothing to a reader). */
@@ -180,12 +182,34 @@ const subjectOf = (row: AuditRow, translate: Translate, locale: string, lookups:
     }
 };
 
+/**
+ * A farm's performance incentive confirmed, changed or withdrawn on its
+ * enrollment (project_farms.performance_amount): said as such, not as "a
+ * modifié l'inscription".
+ */
+const performanceChange = (row: AuditRow): { key: string; amount: number | null } | null => {
+    if (row.table_name !== 'project_farms' || row.action !== 'update' || !(row.changed_fields ?? []).includes('performance_amount')) return null;
+    const before = row.old_data?.performance_amount ?? null;
+    const after = row.new_data?.performance_amount ?? null;
+    if (after === null) return { key: 'performance_withdrawn', amount: null };
+    return { key: before === null ? 'performance_confirmed' : 'performance_changed', amount: Number(after) };
+};
+
 /** "a modifié la ferme Ferme du Lac": the sentence after the author's name. */
-export const describeChange = (row: AuditRow, translate: Translate, locale: string, lookups: HistoryLookups = {}) =>
-    translate(`app.history.sentence.${row.table_name}.${row.action}`, {
-        name: subjectOf(row, translate, locale, lookups),
+export const describeChange = (row: AuditRow, translate: Translate, locale: string, lookups: HistoryLookups = {}) => {
+    const name = subjectOf(row, translate, locale, lookups);
+    const performance = performanceChange(row);
+    if (performance) {
+        return translate(`app.history.sentence.project_farms.${performance.key}`, {
+            name,
+            amount: performance.amount === null ? '' : formatMoney(performance.amount, locale, Number.isInteger(performance.amount) ? 0 : 2),
+        });
+    }
+    return translate(`app.history.sentence.${row.table_name}.${row.action}`, {
+        name,
         _: `${translate(`app.history.action.${row.action}`)} · ${translate(`app.history.table.${row.table_name}`, { _: row.table_name })}`,
     });
+};
 
 export const ACTION_COLORS: Record<AuditRow['action'], string> = {
     insert: '#2f8f4e',

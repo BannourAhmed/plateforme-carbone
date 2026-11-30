@@ -17,6 +17,7 @@ export const consoleFr = {
     },
     auth: {
         not_operator: 'Ce compte n’est pas un opérateur de la console. Les équipes et les partenaires se connectent à la Plateforme Carbone.',
+        password_change_required: 'Ce compte a encore un mot de passe temporaire. Choisissez le vôtre avec « Mot de passe oublié », puis reconnectez-vous.',
     },
     errors: {
         operator_required: 'Ce compte n’est pas un opérateur de la console.',
@@ -27,10 +28,12 @@ export const consoleFr = {
         organization_not_found: 'Cette organisation n’existe plus.',
         membership_not_found: 'Ce compte n’appartient plus à cette organisation.',
         partner_membership: 'Ce compte est un utilisateur partenaire de l’organisation : son rôle se gère depuis la fiche du partenaire, dans la plateforme.',
+        operator_account: 'Ce compte est un opérateur de la console : il ne peut pas faire partie d’une organisation. Utilisez un autre courriel.',
+        password_change_required: 'Votre compte a encore un mot de passe temporaire. Choisissez le vôtre avec « Mot de passe oublié » sur la page de connexion.',
         invalid_email: 'Adresse courriel invalide.',
         invalid_role: 'Rôle invalide.',
         name_required: 'Donnez un nom à l’organisation.',
-        temporary_too_short: 'Le mot de passe temporaire doit avoir au moins 10 caractères.',
+        temporary_too_short: 'Le mot de passe temporaire doit avoir au moins 14 caractères.',
         last_admin: 'L’organisation doit garder au moins un administrateur actif.',
         load: 'Chargement impossible : %{message}',
     },

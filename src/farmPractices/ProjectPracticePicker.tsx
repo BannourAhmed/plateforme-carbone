@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-    Alert,
     Box,
     Button,
     ButtonBase,
@@ -15,6 +14,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useDataProvider, useGetList, useGetMany, useNotify, useRefresh, useTranslate, useUpdate, type RaRecord } from 'react-admin';
 import { useCompact } from '../compact/useCompact';
 import type { TriState } from '../domain';
@@ -44,9 +44,22 @@ const hasYears = (practice: FarmPractice) => (practice.years ?? []).length > 0;
 /** The farm's "Pratiques de réduction" answer lets it follow practices (yes, or pending). */
 const followsPractices = (answer: TriState | null | undefined) => answer === 'yes' || answer === 'pending';
 
+/**
+ * Up to so many farms, what the tiles show about each farm (its practices in
+ * other projects, its notes, its documents) is read once for the whole
+ * project: going from one farm to the next then shows everything at once,
+ * nothing arrives late. Beyond, the list would not fit a request's address:
+ * the open farm only.
+ */
+const FARMS_AT_ONCE = 100;
+
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id));
 
-/** A farm in the list on the left: its name, its producer, how many practices are ticked, a dot when changed. */
+/**
+ * A farm in the list on the left: its name, its producer, how many practices
+ * are ticked, a dot on that count when changed. Selecting or changing a farm
+ * moves nothing: one weight for the name, and the dot takes no room.
+ */
 const FarmItem = ({
     row,
     count,
@@ -82,7 +95,7 @@ const FarmItem = ({
         >
             <Box sx={{ minWidth: 0, flex: 1 }}>
                 {/* The whole name: two farms often differ only at the end ("Ferme Gendron, Saint-Pie"). */}
-                <Typography variant="body2" sx={{ fontWeight: selected ? 700 : 600, color: selected ? 'primary.main' : 'text.primary', overflowWrap: 'anywhere' }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, color: selected ? 'primary.main' : 'text.primary', overflowWrap: 'anywhere' }}>
                     {row.farm?.name}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" component="div" noWrap>
@@ -90,16 +103,13 @@ const FarmItem = ({
                     {row.status !== 'enrolled' ? ` · ${translate(`app.enrollment_status.${row.status}`)}` : ''}
                 </Typography>
             </Box>
-            {changed && (
-                <Tooltip title={translate('app.farm_practices.unsaved')}>
-                    <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'primary.main', flexShrink: 0 }} />
-                </Tooltip>
-            )}
-            <Tooltip title={countText}>
+            <Tooltip title={changed ? `${countText} · ${translate('app.farm_practices.unsaved')}` : countText}>
                 <Box
                     component="span"
                     sx={{
-                        minWidth: 24,
+                        position: 'relative',
+                        // Room for two figures: the name beside it wraps the same at 9 and at 10.
+                        minWidth: 28,
                         px: 0.75,
                         borderRadius: 999,
                         textAlign: 'center',
@@ -113,25 +123,66 @@ const FarmItem = ({
                     }}
                 >
                     {count > 0 ? count : '–'}
+                    {changed && (
+                        <Box
+                            component="span"
+                            sx={{
+                                position: 'absolute',
+                                top: -3,
+                                right: -3,
+                                width: 10,
+                                height: 10,
+                                borderRadius: '50%',
+                                bgcolor: 'primary.main',
+                                border: `2px solid ${tokens.paper}`,
+                            }}
+                        />
+                    )}
                 </Box>
             </Tooltip>
         </ButtonBase>
     );
 };
 
-/** The farm being chosen for, above its practices: name and producer. */
-const FarmLine = ({ row }: { row: ProjectFarm }) => {
+/** What the farm's "Pratiques de réduction" answer becomes: a few words, the whole sentence on hover. */
+type Notice = { short: string; full: string };
+
+const NoticeText = ({ notice }: { notice: Notice }) => (
+    <Tooltip title={notice.full}>
+        <Typography variant="caption" color="text.secondary" component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+            <InfoOutlinedIcon sx={{ fontSize: 15, flexShrink: 0 }} />
+            <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {notice.short}
+            </Box>
+        </Typography>
+    </Tooltip>
+);
+
+/**
+ * The farm being chosen for, above its practices: name and producer, and at
+ * the end of the line what its answer becomes (`notice`). One line whatever
+ * the farm, so the practices under it stay where they are: short of room,
+ * the notice gives way first (its sentence shows on hover), then the
+ * producer, the farm's name last. `wrap` lets the line fold where there is
+ * no farm to switch to and little width (a phone).
+ */
+const FarmLine = ({ row, notice, wrap = false }: { row: ProjectFarm; notice?: Notice; wrap?: boolean }) => {
     const translate = useTranslate();
     return (
-        <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.25, minWidth: 0 }}>
+        <Stack direction="row" alignItems="center" columnGap={1} rowGap={0.25} sx={{ mb: 1.25, minWidth: 0, minHeight: 24, flexWrap: wrap ? 'wrap' : 'nowrap' }}>
             <FarmsIcon size={18} />
-            <Typography sx={{ fontWeight: 700 }} noWrap>
+            <Typography sx={{ fontWeight: 700, minWidth: 0 }} noWrap>
                 {row.farm?.name}
             </Typography>
-            <Typography variant="body2" color="text.secondary" noWrap>
+            <Typography variant="body2" color="text.secondary" noWrap sx={{ minWidth: 0, flexShrink: 100 }}>
                 {row.producer?.display_name}
                 {row.status !== 'enrolled' ? ` · ${translate(`app.enrollment_status.${row.status}`)}` : ''}
             </Typography>
+            {notice && (
+                <Box sx={{ ml: wrap ? 0 : 'auto', pl: wrap ? 0 : 1, minWidth: 0, flexShrink: 10000, display: 'flex' }}>
+                    <NoticeText notice={notice} />
+                </Box>
+            )}
         </Stack>
     );
 };
@@ -171,21 +222,23 @@ export const ProjectPracticePicker = ({ project, initialFarmId, onClose }: { pro
         pagination: { page: 1, perPage: 2000 },
         sort: { field: 'created_at', order: 'ASC' },
     });
-    // The open farm's practices in every project (the same practice elsewhere is worth a word), its notes and documents.
-    const enabled = Boolean(farmId);
+    // The farms' practices in every project (the same practice elsewhere is worth a word), their notes and documents:
+    // every farm of the project at once, so the tiles are complete as soon as a farm is picked (see FARMS_AT_ONCE).
+    const watched = farmIds.length <= FARMS_AT_ONCE ? farmIds : farmId ? [farmId] : [];
+    const enabled = watched.length > 0;
     const { data: farmPractices = [] } = useGetList<FarmPractice>(
         'farm_practices',
-        { filter: { farm_id: farmId }, pagination: { page: 1, perPage: 500 }, sort: { field: 'created_at', order: 'ASC' } },
+        { filter: { farm_id: watched }, pagination: { page: 1, perPage: 5000 }, sort: { field: 'created_at', order: 'ASC' } },
         { enabled },
     );
     const { data: notes = [] } = useGetList<Counted>(
         'farm_practice_notes',
-        { filter: { farm_id: farmId }, pagination: { page: 1, perPage: 2000 }, sort: { field: 'created_at', order: 'DESC' } },
+        { filter: { farm_id: watched }, pagination: { page: 1, perPage: 5000 }, sort: { field: 'created_at', order: 'DESC' } },
         { enabled },
     );
     const { data: documents = [] } = useGetList<Counted>(
         'documents',
-        { filter: { farm_id: farmId, 'farm_practice_id@neq': NO_PRACTICE }, pagination: { page: 1, perPage: 2000 }, sort: { field: 'created_at', order: 'DESC' } },
+        { filter: { farm_id: watched, 'farm_practice_id@neq': NO_PRACTICE }, pagination: { page: 1, perPage: 5000 }, sort: { field: 'created_at', order: 'DESC' } },
         { enabled },
     );
     // Each farm's "Pratiques de réduction" answer: choosing practices makes it yes.
@@ -215,14 +268,25 @@ export const ProjectPracticePicker = ({ project, initialFarmId, onClose }: { pro
     );
     const offered = catalogue.filter((entry) => entry.active || selected.has(entry.id));
     const elsewhere = farmPractices.filter((practice) => practice.farm_id === farmId && practice.project_id !== project.id);
-    const noteFor = (practiceId: string) => {
+    /** The same practice on this farm outside the project: a few words for the tile's tag, the sentence on hover. */
+    const noteFor = (practiceId: string): { note?: string; noteDetail?: string } => {
         const other = elsewhere.find((practice) => practice.practice_id === practiceId);
-        if (!other) return undefined;
-        if (!other.project_id) return translate('app.farm_practices.also_no_project');
+        if (!other) return {};
+        if (!other.project_id) return { note: translate('app.farm_practices.also_no_project_short'), noteDetail: translate('app.farm_practices.also_no_project') };
         const name = other.project?.code ? `${other.project.code} · ${other.project.name}` : (other.project?.name ?? '…');
-        return translate('app.farm_practices.also_in_project', { name });
+        return {
+            note: translate('app.farm_practices.also_in_project_short', { name: other.project?.code ?? other.project?.name ?? '…' }),
+            noteDetail: translate('app.farm_practices.also_in_project', { name }),
+        };
     };
     const answer = answers.find((farm) => String(farm.id) === farmId);
+    // A farm that answered no (or nothing) to "Pratiques de réduction": said beside its name, where it moves nothing.
+    const notice: Notice | undefined =
+        answer && !followsPractices(answer.reduction_practices)
+            ? answer.reduction_practices === 'no'
+                ? { short: translate('app.farm_practices.answer_no_short'), full: translate('app.farm_practices.answer_no') }
+                : { short: translate('app.farm_practices.answer_unset_short'), full: translate('app.farm_practices.answer_unset') }
+            : undefined;
 
     const toggle = (practiceId: string) => {
         if (!farmId || followed.has(practiceId)) return;
@@ -302,32 +366,25 @@ export const ProjectPracticePicker = ({ project, initialFarmId, onClose }: { pro
     // The farm list on the left takes room: wider, so the practices still show two by two.
     const withList = several && !phone;
     const busy = isPending || cataloguePending;
-    const tiles = (
-        <>
-            {answer && !followsPractices(answer.reduction_practices) && (
-                <Alert severity="info" variant="outlined" sx={{ mb: 1.5, py: 0 }}>
-                    {translate(answer.reduction_practices === 'no' ? 'app.farm_practices.answer_no' : 'app.farm_practices.answer_unset')}
-                </Alert>
-            )}
-            {busy ? (
-                <Box sx={{ py: 4, display: 'grid', placeItems: 'center' }}>
-                    <CircularProgress size={26} />
-                </Box>
-            ) : (
-                <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
-                    {offered.map((entry) => (
-                        <PracticeTile
-                            key={entry.id}
-                            practice={entry}
-                            checked={selected.has(entry.id)}
-                            locked={followed.has(entry.id)}
-                            note={noteFor(entry.id)}
-                            onToggle={() => toggle(entry.id)}
-                        />
-                    ))}
-                </Box>
-            )}
-        </>
+    // The same grid for every farm: a tile's size comes from its practice alone (its lock and its tag take no room),
+    // and what changes with the farm is said on the farm's line. The rows are a little apart for the tags astride the tiles' top edge.
+    const tiles = busy ? (
+        <Box sx={{ py: 4, display: 'grid', placeItems: 'center' }}>
+            <CircularProgress size={26} />
+        </Box>
+    ) : (
+        <Box sx={{ pt: 0.5, display: 'grid', columnGap: 1.25, rowGap: 1.75, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
+            {offered.map((entry) => (
+                <PracticeTile
+                    key={entry.id}
+                    practice={entry}
+                    checked={selected.has(entry.id)}
+                    locked={followed.has(entry.id)}
+                    {...noteFor(entry.id)}
+                    onToggle={() => toggle(entry.id)}
+                />
+            ))}
+        </Box>
     );
 
     return (
@@ -361,7 +418,7 @@ export const ProjectPracticePicker = ({ project, initialFarmId, onClose }: { pro
                             </Stack>
                         </Box>
                         <Box sx={{ minWidth: 0 }}>
-                            {row && <FarmLine row={row} />}
+                            {row && <FarmLine row={row} notice={notice} />}
                             {tiles}
                         </Box>
                     </Box>
@@ -374,7 +431,9 @@ export const ProjectPracticePicker = ({ project, initialFarmId, onClose }: { pro
                                 label={translate('resources.farm_practices.fields.farm_id')}
                                 value={farmId}
                                 onChange={(event) => setFarmId(event.target.value)}
-                                sx={{ mb: 1.5 }}
+                                // Room for two lines under the field, filled or not: the practices stay where they are.
+                                helperText={notice?.short ?? ' '}
+                                sx={{ mb: 1, '& .MuiFormHelperText-root': { minHeight: '3.32em' } }}
                             >
                                 {farms.map((entry) => (
                                     <MenuItem key={entry.farm_id} value={entry.farm_id}>
@@ -386,7 +445,7 @@ export const ProjectPracticePicker = ({ project, initialFarmId, onClose }: { pro
                                 ))}
                             </TextField>
                         ) : (
-                            row && <FarmLine row={row} />
+                            row && <FarmLine row={row} notice={notice} wrap />
                         )}
                         {tiles}
                     </>

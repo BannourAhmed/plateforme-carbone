@@ -17,6 +17,38 @@ export type PracticeYear = RaRecord & {
     notes: string | null;
 };
 
+/**
+ * A farm's enrollment in a practice's project (public.project_farms), with the
+ * farm's performance incentive once someone confirmed it (20261130120000).
+ */
+export type PracticeEnrollment = {
+    id: string;
+    status?: string | null;
+    /** The amount confirmed; null until then. Absent where the database does not keep confirmations yet. */
+    performance_amount?: number | string | null;
+    /** The team's word about it; the partner portal does not receive it. */
+    performance_note?: string | null;
+    performance_confirmed_at?: string | null;
+    performance_confirmed_by?: string | null;
+    /** The calculation as it stood when the amount was confirmed: its result and its three terms. */
+    performance_calculated?: number | string | null;
+    performance_full?: number | string | null;
+    performance_estimated_t?: number | string | null;
+    performance_observed_t?: number | string | null;
+};
+
+/** A confirmed performance incentive: the amount that counts, and the calculation kept with it. */
+export type PerformanceConfirmation = {
+    amount: number;
+    note: string | null;
+    at: string | null;
+    by: string | null;
+    calculated: number | null;
+    full: number | null;
+    estimated: number | null;
+    observed: number | null;
+};
+
 /** A row of public.farm_practices with what the data provider embeds. */
 export type FarmPractice = RaRecord & {
     organization_id: string;
@@ -45,12 +77,15 @@ export type FarmPractice = RaRecord & {
     /** Its project, with what tells the years it counts (src/projects/period.ts). */
     project: ({ id: string; name: string; code: string | null } & ProjectPeriod) | null;
     farm: { id: string; name: string; production_types?: string[] | null } | null;
+    /** Its farm's enrollment in its project, where the performance incentive is confirmed; none outside a project. */
+    enrollment?: PracticeEnrollment | null;
     years: PracticeYear[] | null;
 };
 
 export type ProjectIncentives = { adoption_incentive: number | string | null; performance_incentive: number | string | null };
 
 const number = (value: number | string | null | undefined) => (value === null || value === undefined || value === '' ? 0 : Number(value));
+const numberOrNull = (value: number | string | null | undefined) => (value === null || value === undefined || value === '' ? null : Number(value));
 
 /** t CO2e observed over the years followed so far; a year before the project counts (preparation) is left out. */
 export const observedTotal = (practice: FarmPractice) =>
@@ -73,11 +108,21 @@ export const estimatedTotal = (practice: FarmPractice) => number(practice.estima
  *    Capped at the full amount, which the sheet's formula is not: the guide
  *    speaks of "un montant de 8 500 $", and the maximum was confirmed on
  *    2026-11-30.
- * Nothing triggers either incentive: both are recomputed from what has been
- * entered so far each time they are shown, and nothing is stored or locked
- * when the project ends.
+ * What sets each one off:
+ *  - adoption: the advisor's verification of a year's proof (the year becomes
+ *    eligible, and counts from then on);
+ *  - performance: a person. `calculated` is what the formula gives from what
+ *    has been entered so far, shown as the amount to confirm; at the end of
+ *    the project someone who manages projects confirms it for the farm, as
+ *    calculated or changed (PerformanceDialog), and only that confirmed amount
+ *    counts (`performance`). The confirmation is kept on the farm's enrollment
+ *    (public.project_farms, 20261130120000) with the calculation of that
+ *    moment; follow-up entered afterwards moves `calculated`, not the amount.
+ *    Where the database does not keep confirmations yet (the enrollment comes
+ *    without the column), the calculation counts as it stands, as before.
  * The sheet's example: 5 years × 1 500 $, and 8 500 $ × 325 ÷ 350 = 7 893 $
  * (checked cell by cell against the workbook on 2026-11-30).
+ * `practices` are one farm's practices in one project.
  */
 export const farmIncentives = (practices: FarmPractice[], project: ProjectIncentives | null | undefined) => {
     const years = new Set<number>();
@@ -91,6 +136,26 @@ export const farmIncentives = (practices: FarmPractice[], project: ProjectIncent
     const ratio = estimated > 0 ? Math.min(1, Math.max(0, observed / estimated)) : 0;
     const adoptionAmount = number(project?.adoption_incentive);
     const performanceAmount = number(project?.performance_incentive);
+    const calculated = performanceAmount * ratio;
+    // In whole dollars, as the workbook shows it (7 892,86 → 7 893 $), never above the project's incentive.
+    const proposed = Math.min(Math.round(calculated), performanceAmount);
+    // The farm's enrollment in the project comes with each of its practices.
+    const enrollment = practices.find((practice) => practice.enrollment)?.enrollment ?? null;
+    const confirmable = enrollment !== null && 'performance_amount' in enrollment;
+    const confirmedAmount = confirmable ? numberOrNull(enrollment.performance_amount) : null;
+    const confirmation: PerformanceConfirmation | null =
+        enrollment !== null && confirmedAmount !== null
+            ? {
+                  amount: confirmedAmount,
+                  note: enrollment.performance_note ?? null,
+                  at: enrollment.performance_confirmed_at ?? null,
+                  by: enrollment.performance_confirmed_by ?? null,
+                  calculated: numberOrNull(enrollment.performance_calculated),
+                  full: numberOrNull(enrollment.performance_full),
+                  estimated: numberOrNull(enrollment.performance_estimated_t),
+                  observed: numberOrNull(enrollment.performance_observed_t),
+              }
+            : null;
     return {
         adoptionYears: [...years].sort((a, b) => a - b),
         adoptionAmount,
@@ -99,11 +164,41 @@ export const farmIncentives = (practices: FarmPractice[], project: ProjectIncent
         estimated,
         observed,
         ratio,
-        performance: performanceAmount * ratio,
+        /** What the formula gives from what has been entered so far. */
+        calculated,
+        /** The same in whole dollars: the amount offered for confirmation. */
+        proposed,
+        /** Whether a person confirms the amount (the database keeps confirmations); otherwise the calculation counts as it stands. */
+        confirmable,
+        /** The farm's enrollment in the project: the row a confirmation is saved on. */
+        enrollmentId: enrollment?.id ?? null,
+        confirmation,
+        /** The performance incentive that counts: the confirmed amount, nothing until then. */
+        performance: confirmable ? (confirmedAmount ?? 0) : calculated,
+        /** Calculated so far and waiting for its confirmation. */
+        pending: confirmable && confirmedAmount === null ? proposed : 0,
         /** Practices answered "no" to the performance eligibility: said beside the amount, which does not depend on it. */
         refused: practices.filter((practice) => practice.performance_eligible === 'no').length,
     };
 };
+
+export type FarmIncentives = ReturnType<typeof farmIncentives>;
+
+/**
+ * Incentives added up over farms (a project's, the program's): what counts,
+ * the performance still to confirm, and whether any of it waits for a person
+ * (`confirmable`: the database keeps confirmations).
+ */
+export const addIncentives = (rows: Pick<FarmIncentives, 'adoption' | 'performance' | 'pending' | 'confirmable'>[]) =>
+    rows.reduce(
+        (sum, row) => ({
+            adoption: sum.adoption + row.adoption,
+            performance: sum.performance + row.performance,
+            pending: sum.pending + row.pending,
+            confirmable: sum.confirmable || row.confirmable,
+        }),
+        { adoption: 0, performance: 0, pending: 0, confirmable: false },
+    );
 
 /** A practice's follow-up of one year, if entered. */
 export const practiceYear = (practice: FarmPractice, year: number) => (practice.years ?? []).find((row) => row.year === year);

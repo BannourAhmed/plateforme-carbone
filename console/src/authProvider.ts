@@ -1,7 +1,7 @@
 import type { AuthProvider } from 'react-admin';
 import type { User } from '@supabase/supabase-js';
 import { waitForMailLink } from '@app/auth/mailLink';
-import { beginLocalSignOut, decodeClaims, endLocalSignOut, markActivity, noteSignOut, sessionEndsAt } from '@app/auth/session';
+import { beginLocalSignOut, decodeClaims, endLocalSignOut, markActivity, noteSignOut, sessionEndsAt, sessionSettings } from '@app/auth/session';
 import { supabase } from '@app/lib/supabase';
 import { clearAccess, loadAccess } from '@app/providers/access';
 import { callRpc } from './rpc';
@@ -78,7 +78,10 @@ const admit = async () => {
         await loadOperator(true);
     } catch (error) {
         await signOutHere();
-        throw new Error((error as Error)?.message === 'OPERATOR_REQUIRED' ? 'console.auth.not_operator' : (error as Error)?.message);
+        const message = (error as Error)?.message;
+        // On a temporary password the database answers nothing yet: the reset e-mail is the way to choose one's own.
+        if (message === 'PASSWORD_CHANGE_REQUIRED') throw new Error('console.auth.password_change_required');
+        throw new Error(message === 'OPERATOR_REQUIRED' ? 'console.auth.not_operator' : message);
     }
     await loadAccess(true);
     markActivity();
@@ -150,7 +153,7 @@ export const authProvider: AuthProvider = {
         const access = await loadAccess();
         const endsAt = sessionEndsAt(access);
         if (endsAt !== null && Date.now() >= endsAt) {
-            noteSignOut('expired', (access.session?.max_hours ?? 12) * 60);
+            noteSignOut('expired', sessionSettings(access).maxHours * 60);
             return Promise.reject({ message: false });
         }
     },

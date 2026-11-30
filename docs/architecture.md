@@ -169,10 +169,19 @@ Farms together over a few years, with partners or without. Created with at least
 | First incentive year | `incentives_start_year` | optional: the first year counted for the follow-up, the incentives, the durations and the totals; the years before it are preparation (signing, planning). Empty = the year the project starts. Kept within the project's dates |
 | Reference year | `reference_year` | of the farms' reference carbon assessment |
 | Adoption incentive | `adoption_incentive` | per year in which at least one practice of the farm is eligible (1 500 $) |
-| Performance incentive | `performance_incentive` | at the end, × observed ÷ estimated reduction (8 500 $) |
+| Performance incentive | `performance_incentive` | at the end, × observed ÷ estimated reduction (8 500 $); for each farm it counts once someone confirmed its amount (below) |
 | Third-party verifier | `verifier_id` | optional, for either kind: an external party of the same organization whose types include `verifier` |
 | Partners | `project_partners` | each with its roles in the project (`roles`: one or more partner types, or none); none for a démarche volontaire |
-| Farms | `project_farms` | enrolled, withdrawn or completed, since a date; each farm's producer comes with it |
+| Farms | `project_farms` | enrolled, withdrawn or completed, since a date; each farm's producer comes with it; the farm's performance incentive is confirmed there |
+
+What sets each incentive off. The adoption incentive: an advisor verifying a year's proof (the year becomes eligible and counts from then on). The performance incentive: a person. Its amount is calculated from the follow-up at any time (the project's incentive × observed ÷ estimated reduction of the farm's practices, at most the whole incentive) and shown as "à confirmer"; at the end of the project, whoever manages projects opens the farm's calculation and confirms the amount, as calculated or changed. Only a confirmed amount counts in the incentives the project, the overview, the program follow-up and the partner portal show.
+
+| Field | Column (`project_farms`) | Notes |
+|---|---|---|
+| Confirmed amount | `performance_amount` | empty = not confirmed; between 0 and the project's performance incentive; emptying it withdraws the confirmation |
+| Note | `performance_note` | optional, the team's own (the partner portal does not receive it) |
+| Who, when | `performance_confirmed_by`, `performance_confirmed_at` | written by the database, never by the app |
+| The calculation kept | `performance_calculated`, `performance_full`, `performance_estimated_t`, `performance_observed_t` | what the formula gave at that moment and its three terms; follow-up entered afterwards changes the calculation shown, not the confirmed amount, and a newly confirmed amount takes a new picture |
 
 ### Farm handover (`farm_transfers`, *Transfert de ferme*)
 
@@ -517,6 +526,8 @@ The database checks roles on every request (row-level security), so a role chang
 | Calendar | sees all, edits any event | sees all, edits any event | sees all, edits the events they created or take part in | sees all, read only | the meetings they are invited to, read only |
 | History | everything, team changes included | producers' history | their producers' history | producers' history | none |
 
+A partner sees what is running. A farm that withdrew from a project leaves that partner's portal with its producer, its practices in the project, its assessments and its shared files; a cancelled project leaves it altogether. A completed project stays, and a farm that left one project stays through another it is still in. The team keeps everything.
+
 ## 7. How it runs
 
 ```mermaid
@@ -535,13 +546,17 @@ flowchart LR
 
 There is no server of our own, so the database's rules are what keeps the data safe:
 
-- **A password is not enough.** Everyone, partner users included, signs in with a password and then the six-digit code of an authenticator app on their phone. The database refuses anything else, and refuses a session that was signed out or is more than 12 hours old (the app also signs out after 4 hours without activity). An admin resets the authenticator of someone who lost their phone. Someone whose last access is disabled or removed can no longer sign in at all; turning their access back on lets them in again.
-- **Except during the testing period.** Since 2026-11-28, a switch in the database (`private.auth_settings.second_factor_required`) is off. The e-mail and password are then enough to sign in to the platform. Everything else stays: sessions still end on sign-out and after 12 hours, and the roles are unchanged. The operators' console still asks for the code. Turning the switch back on asks everyone for the code again at once, with no new version of the app.
+- **A password is not enough.** Everyone, partner users included, signs in with a password and then the six-digit code of an authenticator app on their phone. The database refuses anything else, and refuses a session that was signed out or is more than 6 days old (the app also signs out after 48 hours without activity; until 2026-11-30 these were 12 hours and 4 hours, which meant signing in every morning). An admin resets the authenticator of someone who lost their phone. Someone whose last access is disabled or removed can no longer sign in at all; turning their access back on lets them in again.
+- **Except during the testing period.** Since 2026-11-28, a switch in the database (`private.auth_settings.second_factor_required`) is off. The e-mail and password are then enough to sign in to the platform. Everything else stays: sessions still end on sign-out and after 6 days, and the roles are unchanged. The operators' console still asks for the code. Turning the switch back on asks everyone for the code again at once, with no new version of the app.
 
 - **Every row knows its organization.** A farm, an animal row or a document takes its organization and producer from its parent.
 - **Estimates come only from the engine.** Nobody can type, edit or delete one; a new calculation replaces the old one and keeps it.
 - **Files are never overwritten.** A new upload becomes a new version, and the database checks that the file really sits in that document's folder.
+- **A file goes after its record, never before.** Nobody can delete a file that a document or one of its versions still points at; the record is deleted first, which the history shows, then its files. When a producer or a partner is deleted, those who manage the organization's producers (partners) can still remove the files left in their folder.
+- **People are invited by e-mail.** An admin adds a colleague or a partner's user, and the person receives a link to choose their own password; the same e-mail serves for a forgotten password. The link leads to the platform's own page and is only used up when the person presses its button, so a mail filter that opens links does not spend it. A temporary password remains for someone whose mail does not arrive.
+- **A temporary password opens one screen.** The password an admin gives a new colleague has at least 14 characters. Until the person has chosen their own, the database serves the account nothing but what the "choose your password" screen needs; and if nobody replaces it within three days, an hourly job in the database empties it and an admin gives a new one.
 - **Every change is logged** in the history, with the old and new values and who made the change.
+- **Operator accounts belong to no organization.** The account that runs the platform can never be added to an organization, and an organization's admin can reset neither its password nor its authenticator.
 - **Operators help from their own site.** The people who run the platform use a separate console (`console/`): they create organizations with their first admin and, for any account, reset a lost phone's authenticator, send a password e-mail or give a temporary password. Users no longer change their authenticator themselves. Being an operator is a row in the database, checked on every request after the authenticator code, and every operator action is kept in a journal.
 - **Actions that need more rights go through a door.** A few actions need rights the person does not have themselves: adding a user, resetting a password or an authenticator, handing a farm over, the partner portal. Their code sits in a part of the database the API does not publish (`privileged`). The app calls a function of the same name in `public`, which can only pass the request on, and each action first checks the authenticator code and the person's role.
 

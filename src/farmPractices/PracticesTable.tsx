@@ -29,6 +29,7 @@ import { formatCalendarDate, formatMoney, formatNumber, formatPercent } from '..
 import { countedYears } from '../projects/period';
 import { tint, tokens } from '../theme';
 import {
+    addIncentives,
     asNumber,
     eligibilityOf,
     estimatedTotal,
@@ -40,6 +41,7 @@ import {
     type FarmPractice,
     type ProjectIncentives,
 } from './incentives';
+import { PerformancePill, usePerformanceText } from './PerformanceDialog';
 
 // The practices as a table: one line per practice with what is needed to
 // follow it (progress, the yearly estimate, each year's observed reduction and
@@ -86,13 +88,8 @@ export const PracticeStats = ({ groups }: { groups: PracticeGroup[] }) => {
     const totals = practiceTotals(all);
     const verified = all.filter((practice) => practice.status === 'verified').length;
     const inProject = groups.filter((group) => group.project);
-    const incentives = inProject.reduce(
-        (sum, group) => {
-            const farm = farmIncentives(group.practices, group.project);
-            return { adoption: sum.adoption + farm.adoption, performance: sum.performance + farm.performance };
-        },
-        { adoption: 0, performance: 0 },
-    );
+    // What counts (adoption, and the performance incentives confirmed), and the performance still to confirm.
+    const incentives = addIncentives(inProject.map((group) => farmIncentives(group.practices, group.project)));
     return (
         <StatGrid>
             <StatTile
@@ -116,7 +113,11 @@ export const PracticeStats = ({ groups }: { groups: PracticeGroup[] }) => {
                 <StatTile
                     label={s('incentives')}
                     value={formatMoney(incentives.adoption + incentives.performance, locale)}
-                    hint={s('incentives_hint', { adoption: formatMoney(incentives.adoption, locale), performance: formatMoney(incentives.performance, locale) })}
+                    hint={s(incentives.pending > 0 ? 'incentives_hint_pending' : 'incentives_hint', {
+                        adoption: formatMoney(incentives.adoption, locale),
+                        performance: formatMoney(incentives.performance, locale),
+                        pending: formatMoney(incentives.pending, locale),
+                    })}
                 />
             )}
         </StatGrid>
@@ -191,9 +192,10 @@ const YearCell = ({ practice, year, inSpan, compact }: { practice: FarmPractice;
 };
 
 /**
- * The performance incentive, under the project's last year on the farm's line:
- * paid once, at the end of the project, as the amount × observed ÷ estimated
- * reduction (practices eligible for it). Before the end it is the figure so far.
+ * The performance incentive, under the project's last year on the farm's line,
+ * where the database does not keep confirmations yet: the amount × observed ÷
+ * estimated reduction so far, counted as it stands. Where it does, the amount
+ * is a button (PerformancePill) that opens the calculation and its confirmation.
  */
 const PerformanceMark = ({ incentives, endDate, compact }: { incentives: ReturnType<typeof farmIncentives>; endDate: string; compact: boolean }) => {
     const translate = useTranslate();
@@ -286,6 +288,9 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
     const allCollapsed = collapsible && groups.every((group) => collapsed.has(group.id));
     const withIncentives = groups.some((group) => group.project);
     const withPerformance = groups.some((group) => asNumber(group.project?.performance_incentive) > 0);
+    // Whether the performance incentive is confirmed by a person (the database keeps confirmations).
+    const confirmable = groups.some((group) => group.project && farmIncentives(group.practices, group.project).confirmable);
+    const performanceText = usePerformanceText();
     const compact = years.length > 8;
     const yearWidth = compact ? W.compactYear : W.year;
     const tonnes = (value: number) => formatNumber(value, locale, 1);
@@ -337,9 +342,9 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                 {withPerformance && !compact && (
                     <span>
                         <Box component="b" sx={{ color: 'success.main', fontWeight: 700 }}>
-                            + $
+                            {confirmable ? '$' : '+ $'}
                         </Box>
-                        {t('legend_performance')}
+                        {t(confirmable ? 'legend_performance_confirm' : 'legend_performance')}
                     </span>
                 )}
             </Legend>
@@ -396,9 +401,12 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                         const groupYears = new Set(
                             group.practices.flatMap((practice) => followedYears(practice, countedYears(practice.project))),
                         );
-                        // The project's end: when the performance incentive is paid.
+                        // The project's end: when the performance incentive is due. It sits under that year,
+                        // or under the last year followed when the project has no end date.
                         const endDate = group.practices.find((practice) => practice.project?.end_date)?.project?.end_date ?? null;
                         const endYear = endDate ? Number(endDate.slice(0, 4)) : null;
+                        const shownYears = years.filter((year) => groupYears.has(year));
+                        const performanceYear = endYear !== null && shownYears.includes(endYear) ? endYear : (shownYears[shownYears.length - 1] ?? null);
                         return (
                             <Fragment key={group.id}>
                                 <TableRow
@@ -461,9 +469,19 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                                                         {paid ? (compact ? '$' : formatMoney(incentives.adoptionAmount, locale)) : '—'}
                                                     </Box>
                                                 </Tooltip>
-                                                {endDate && year === endYear && incentives.performanceAmount > 0 && (
-                                                    <PerformanceMark incentives={incentives} endDate={endDate} compact={compact} />
-                                                )}
+                                                {incentives.performanceAmount > 0 &&
+                                                    (incentives.confirmable
+                                                        ? performanceYear !== null && (
+                                                              // A second line in every year of the farm's line, so the years' amounts stay level;
+                                                              // the button sits on it under its year, right-aligned: wider than the column, it
+                                                              // runs left along that line, empty under the years before.
+                                                              <Box sx={{ display: 'flex', justifyContent: compact ? 'center' : 'flex-end', alignItems: 'center', mt: 0.25, height: 24 }}>
+                                                                  {year === performanceYear && (
+                                                                      <PerformancePill practices={group.practices} project={group.project} short={compact} />
+                                                                  )}
+                                                              </Box>
+                                                          )
+                                                        : endDate && year === endYear && <PerformanceMark incentives={incentives} endDate={endDate} compact={compact} />)}
                                             </TableCell>
                                         );
                                     })}
@@ -485,7 +503,9 @@ const PracticesWideTable = ({ groups, years, onOpen, counters, showProject = fal
                                                                     { smart_count: incentives.adoptionYears.length },
                                                                 )}${incentives.adoptionYears.length > 0 ? ` : ${incentives.adoptionYears.join(', ')}` : ''})`,
                                                                 translate('app.farm_practices.adoption_formula', { amount: formatMoney(incentives.adoptionAmount, locale) }),
-                                                                `${translate('app.farm_practices.performance_incentive')} : ${formatMoney(incentives.performance, locale)}`,
+                                                                `${translate('app.farm_practices.performance_incentive')} : ${
+                                                                    incentives.confirmable ? performanceText(incentives) : formatMoney(incentives.performance, locale)
+                                                                }`,
                                                                 translate('app.farm_practices.performance_formula', {
                                                                     amount: formatMoney(incentives.performanceAmount, locale),
                                                                     observed: tonnes(incentives.observed),
@@ -775,6 +795,12 @@ const PracticesPhoneList = ({ groups, years, onOpen, counters, showProject = fal
                                     <Meter value={totals.observed} total={totals.estimated} strong format={tonnes} label={translate('app.tracking.organized.observed_vs_estimated')} />
                                 </Box>
                             </Stack>
+                            {incentives?.confirmable && incentives.performanceAmount > 0 && (
+                                <Stack direction="row" alignItems="center" columnGap={1} rowGap={0.5} flexWrap="wrap" sx={{ mt: 1, fontSize: 12.5, color: 'text.secondary' }}>
+                                    <span>{translate('app.farm_practices.performance_incentive')}</span>
+                                    <PerformancePill practices={group.practices} project={group.project} />
+                                </Stack>
+                            )}
                         </Box>
                         {open &&
                             group.practices.map((practice) => {

@@ -12,6 +12,7 @@
         "db:apply": "./scripts/db-apply.sh",
         "db:test": "./scripts/db-test.sh",
         "og-image": "./scripts/og-image.sh",
+        "emails": "node scripts/email-templates.mjs",
         "demo:documents": "node scripts/demo-documents.mjs upload",
         "console": "vite --config console/vite.config.ts",
         "console:build": "tsc -p console/tsconfig.json && vite build --config console/vite.config.ts",

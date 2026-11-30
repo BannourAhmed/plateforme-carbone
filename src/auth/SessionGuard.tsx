@@ -26,12 +26,12 @@ const RECHECK_MS = 60_000;
 type Limits = { idleMinutes: number; maxHours: number; endsAt: number | null };
 
 /**
- * Signs out after idle_minutes without a click, a key or a scroll (4 h), with a
- * minute's warning, and when the session reaches its maximum length (12 h,
+ * Signs out after idle_minutes without a click, a key or a scroll (48 h), with a
+ * minute's warning, and when the session reaches its maximum length (6 days,
  * counted from the password step). Both come from private.auth_settings via
  * my_access(). Activity is shared by the app's tabs on this device, and it
  * cannot revive a session that is already over: a computer woken after a
- * night, or a browser reopened, signs out before anything else.
+ * weekend, or a browser reopened then, signs out before anything else.
  *
  * Also takes the user to the sign-in page when the session ends elsewhere:
  * another tab, an admin's reset, or (on Supabase's Pro plan) its own time-box

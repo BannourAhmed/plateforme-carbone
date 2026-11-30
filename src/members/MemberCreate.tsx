@@ -14,22 +14,25 @@ import {
     useRedirect,
     useTranslate,
 } from 'react-admin';
-import { useFormContext, type FieldValues } from 'react-hook-form';
+import { useController, useFormContext, useWatch, type FieldValues } from 'react-hook-form';
 import { Form, FormErrorSummary } from '../common/Form';
-import { MIN_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
+import { MIN_TEMPORARY_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
 import { callRpc } from '../providers/dataProvider';
+import { AccessChoice, InvitationResult, afterAdding, type Access, type Added } from './access';
 import { Credentials } from './Credentials';
 import { RoleInputs } from './RoleInputs';
+import { useTemporaryPasswordLife } from './temporaryPassword';
 
 const TemporaryPasswordInput = () => {
     const translate = useTranslate();
+    const life = useTemporaryPasswordLife();
     const { setValue } = useFormContext();
     return (
         <TextInput
             source="password"
             label="app.members.password"
-            helperText="app.members.password_hint"
-            validate={[required(), minLength(MIN_PASSWORD_LENGTH)]}
+            helperText={`${translate('app.members.password_hint')} ${life}`}
+            validate={[required(), minLength(MIN_TEMPORARY_PASSWORD_LENGTH)]}
             InputProps={{
                 sx: { fontFamily: 'ui-monospace, monospace' },
                 endAdornment: (
@@ -49,31 +52,61 @@ const TemporaryPasswordInput = () => {
     );
 };
 
-type Result = { email: string; password: string | null };
+/**
+ * How the person gets in. Under the choice, one slot of constant height: the
+ * temporary password's field, or a word on the e-mail that will leave, so the
+ * card does not jump when the choice changes.
+ */
+const AccessInputs = () => {
+    const translate = useTranslate();
+    const { field } = useController({ name: 'access' });
+    const access = useWatch({ name: 'access' }) as Access;
+    return (
+        <>
+            <AccessChoice value={access} onChange={field.onChange} />
+            <Box sx={{ minHeight: 116 }}>
+                {access === 'temporary' ? (
+                    <TemporaryPasswordInput />
+                ) : (
+                    <Typography variant="body2" color="text.secondary" sx={{ pt: 0.5 }}>
+                        {translate('app.members.invite_note')}
+                    </Typography>
+                )}
+            </Box>
+        </>
+    );
+};
+
+const TITLES: Record<Added['kind'], string> = {
+    invited: 'app.members.invited_title',
+    not_sent: 'app.members.invite_failed_title',
+    temporary: 'app.members.created_title',
+    existing: 'app.members.existing_title',
+};
 
 export const MemberCreate = () => {
     const translate = useTranslate();
     const notify = useNotify();
     const redirect = useRedirect();
     const { identity } = useGetIdentity();
-    const [defaults] = useState(() => ({ role: 'advisor', password: generateTemporaryPassword() }));
-    const [result, setResult] = useState<Result | null>(null);
+    const [defaults] = useState(() => ({ role: 'advisor', access: 'email' as Access, password: generateTemporaryPassword() }));
+    const [result, setResult] = useState<Added | null>(null);
     const [formKey, setFormKey] = useState(0);
 
     const handleSubmit = async (values: FieldValues) => {
+        // An invitation by e-mail gives no password: the person chooses theirs from the link.
+        const password = values.access === 'temporary' ? String(values.password) : null;
+        const address = String(values.email).trim().toLowerCase();
         try {
-            const outcome = await callRpc<{ created: boolean }>('add_member', {
+            const outcome = await callRpc<{ created: boolean; needs_password?: boolean }>('add_member', {
                 p_organization_id: identity?.organizationId,
                 p_email: values.email,
                 p_full_name: values.full_name ?? '',
                 p_role: values.role,
-                p_temporary_password: values.password,
+                p_temporary_password: password,
                 p_partner_id: values.role === 'partner' ? values.partner_id : null,
             });
-            setResult({
-                email: String(values.email).trim().toLowerCase(),
-                password: outcome.created ? String(values.password) : null,
-            });
+            setResult(await afterAdding(outcome, address, password, translate));
         } catch (error) {
             notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
         }
@@ -92,13 +125,11 @@ export const MemberCreate = () => {
                     {result ? (
                         <Stack gap={2}>
                             <Typography variant="h6" component="h2">
-                                {translate(result.password ? 'app.members.created_title' : 'app.members.existing_title')}
+                                {translate(TITLES[result.kind])}
                             </Typography>
-                            {result.password ? (
-                                <Credentials email={result.email} password={result.password} />
-                            ) : (
-                                <Typography variant="body2">{translate('app.members.existing_body')}</Typography>
-                            )}
+                            {result.kind === 'temporary' && <Credentials email={result.email} password={result.password} />}
+                            {result.kind === 'existing' && <Typography variant="body2">{translate('app.members.existing_body')}</Typography>}
+                            {(result.kind === 'invited' || result.kind === 'not_sent') && <InvitationResult added={result} />}
                             <Stack direction="row" gap={1}>
                                 <Button variant="contained" onClick={() => redirect('list', 'memberships')}>
                                     {translate('app.members.back')}
@@ -115,7 +146,7 @@ export const MemberCreate = () => {
                                 <TextInput source="full_name" label="app.members.name" validate={maxLength(200)} />
                                 <TextInput source="email" label="app.members.email" type="email" validate={[required(), email()]} />
                                 <RoleInputs roleLabel="resources.memberships.fields.role" />
-                                <TemporaryPasswordInput />
+                                <AccessInputs />
                                 <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
                                     <SaveButton label="app.members.create" alwaysEnable />
                                     <FormErrorSummary />

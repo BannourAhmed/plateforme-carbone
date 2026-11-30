@@ -9,6 +9,16 @@
         <meta name="theme-color" content="#1f3b27" />
 
         <!--
+            The data is at Supabase, at another address. The browser opens its
+            connection there while the app's code loads, so the app's first
+            request (who is signed in) does not wait for it. The address is
+            written in by Vite, from VITE_SUPABASE_URL. "crossorigin" because
+            the app's requests carry no cookies: without it the browser would
+            open a connection that those requests cannot use.
+        -->
+        <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
+
+        <!--
             On a phone, "Add to Home Screen" (Safari) or "Install" (Chrome) gives
             the platform its own icon and opens it full screen, without the
             browser's bars. The pages have their own back arrows.

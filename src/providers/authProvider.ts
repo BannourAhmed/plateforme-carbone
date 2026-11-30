@@ -1,7 +1,16 @@
 import type { AuthProvider } from 'react-admin';
 import type { User } from '@supabase/supabase-js';
 import { waitForMailLink } from '../auth/mailLink';
-import { beginLocalSignOut, decodeClaims, endLocalSignOut, markActivity, noteSignOut, secondFactorRequired, sessionEndsAt } from '../auth/session';
+import {
+    beginLocalSignOut,
+    decodeClaims,
+    endLocalSignOut,
+    markActivity,
+    noteSignOut,
+    secondFactorRequired,
+    sessionEndsAt,
+    sessionSettings,
+} from '../auth/session';
 import { supabase } from '../lib/supabase';
 import { canWriteProducers, clearAccess, currentMembership, isPartnerUser, loadAccess } from './access';
 
@@ -149,7 +158,7 @@ export const authProvider: AuthProvider = {
         if (secondFactorRequired(access) && decodeClaims(data.session.access_token)?.aal !== 'aal2') return Promise.reject({ message: false });
         const endsAt = sessionEndsAt(access);
         if (endsAt !== null && Date.now() >= endsAt) {
-            noteSignOut('expired', (access.session?.max_hours ?? 12) * 60);
+            noteSignOut('expired', sessionSettings(access).maxHours * 60);
             return Promise.reject({ message: false });
         }
     },

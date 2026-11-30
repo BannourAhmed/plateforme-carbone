@@ -6,5 +6,6 @@ dist
 *.log
 supabase/.temp
 *-web.zip
-plateforme.xlsx*-console.zip
-plateforme.xlsx
+*-console.zip
+# Workbooks kept in the project folder hold program data: never committed.
+/*.xlsx

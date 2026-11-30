@@ -4,7 +4,7 @@ import { useCanAccess, useGetList, useRecordContext, useTranslate } from 'react-
 import { Link, useSearchParams } from 'react-router-dom';
 import { SectionCard } from '../common/SectionCard';
 import { usePracticesView, ViewToggle } from '../common/ViewToggle';
-import { farmIncentives, practiceTotals, type FarmPractice } from '../farmPractices/incentives';
+import { addIncentives, farmIncentives, practiceTotals, type FarmPractice } from '../farmPractices/incentives';
 import { IncentivesCard, PracticeSummary } from '../farmPractices/parts';
 import { PracticeDialog } from '../farmPractices/PracticeDialog';
 import { ProjectPracticePicker } from '../farmPractices/ProjectPracticePicker';
@@ -36,18 +36,13 @@ const byFarm = (practices: FarmPractice[]) => {
     return [...farms.entries()].sort(([, a], [, b]) => a.name.localeCompare(b.name));
 };
 
-/** The project's totals: reductions, and incentives added up over its farms. */
+/** The project's totals: reductions, and incentives added up over its farms (a performance incentive counts once confirmed). */
 export const useProjectFigures = (project: ProjectRecord | undefined) => {
     const { data: practices = [] } = useProjectPractices(project?.id);
     const totals = practiceTotals(practices);
     const farms = byFarm(practices);
-    const incentives = farms.reduce(
-        (sum, [, farm]) => {
-            const result = farmIncentives(farm.rows, project ?? null);
-            return { adoption: sum.adoption + result.adoption, performance: sum.performance + result.performance };
-        },
-        { adoption: 0, performance: 0 },
-    );
+    // What counts (adoption, and the performance incentives confirmed), and the performance still to confirm.
+    const incentives = addIncentives(farms.map(([, farm]) => farmIncentives(farm.rows, project ?? null)));
     return { practices, totals, farms, incentives };
 };
 

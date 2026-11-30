@@ -112,6 +112,7 @@ const Hero = ({ data, project }: { data: PortalData; project: PortalProject }) =
                         />
                         <HeroFigure
                             label={translate('app.portal.reductions')}
+                            short={translate('app.farm.reductions_short')}
                             value={tonnes(figures?.observed ?? 0)}
                             unit="t CO₂e"
                             hint={

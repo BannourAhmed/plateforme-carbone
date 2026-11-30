@@ -196,14 +196,21 @@ const useKeyFigures = (figures: ProgramFigures): KeyFigure[] => {
             short: translate('app.dashboard.short.incentives'),
             value: earned,
             format: (value) => formatMoney(value, locale),
-            hint: translate('app.dashboard.incentives_hint', {
+            hint: translate(incentives.confirmable ? 'app.dashboard.incentives_hint_confirm' : 'app.dashboard.incentives_hint', {
                 adoption: formatMoney(incentives.adoption, locale),
                 performance: formatMoney(incentives.performance, locale),
             }),
             meter: incentives.max ? { value: earned / incentives.max, label: translate('app.dashboard.incentives') } : null,
-            detail: incentives.max
-                ? translate('app.dashboard.incentives_detail', { share: formatPercent(earned / incentives.max, locale), max: formatMoney(incentives.max, locale) })
-                : undefined,
+            // The performance incentives calculated so far count once confirmed: said beside what counts.
+            detail:
+                [
+                    incentives.max
+                        ? translate('app.dashboard.incentives_detail', { share: formatPercent(earned / incentives.max, locale), max: formatMoney(incentives.max, locale) })
+                        : null,
+                    incentives.pending > 0 ? translate('app.performance.pending_total', { amount: formatMoney(incentives.pending, locale) }) : null,
+                ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined,
             to: '/projects',
             link: translate('app.dashboard.see_projects'),
         },

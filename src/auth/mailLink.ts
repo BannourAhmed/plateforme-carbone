@@ -1,6 +1,12 @@
 // Arriving from a "forgot password" e-mail (as in Corhexia Med's useMailLinkLanding).
 //
-// The link opens the app with the session in the address
+// Two kinds of link. The platform's own e-mails open the reset page with a
+// one-time token (`#/reset-password?token_hash=…`): nothing happens here, the
+// page does the rest. What follows is for the other kind, Supabase's default
+// e-mail, which may still be in someone's inbox or in use on a project whose
+// templates were not replaced.
+//
+// That link opens the app with the session in the address
 // (`#access_token=…&type=recovery`, or an error such as `error_code=otp_expired`
 // when it was spent, prefetched or too old). Supabase's client reads it, clears
 // the address, then signs that session in: a password-only (aal1) one. On such a
@@ -21,10 +27,15 @@ const read = () => {
     const url = new URL(window.location.href);
     const fragment = new URLSearchParams(url.hash.replace(/^#\/?/, ''));
     const flagged = url.searchParams.get(RESET_FLAG) === 'true';
+    // The platform's own e-mails (supabase/templates) lead straight to the reset page with a
+    // one-time token in its address, `#/reset-password?token_hash=…`: there is no session to
+    // wait for, the page spends the token when its button is pressed (ResetPasswordPage).
+    const question = url.hash.indexOf('?');
+    const tokenLink = url.hash.startsWith('#/reset-password') && question > -1 && new URLSearchParams(url.hash.slice(question + 1)).has('token_hash');
     return {
-        recovery: flagged || fragment.get('type') === 'recovery',
+        recovery: !tokenLink && (flagged || fragment.get('type') === 'recovery'),
         flagged,
-        error: fragment.get('error_code') || fragment.get('error'),
+        error: tokenLink ? null : fragment.get('error_code') || fragment.get('error'),
     };
 };
 

@@ -102,9 +102,11 @@ const ProjectHero = () => {
                                     : undefined
                             }
                         />
+                        {/* What counts; the performance incentives calculated so far wait for their confirmation, said beside. */}
                         <Stat
                             label={translate('app.projects.incentives')}
                             value={formatMoney(incentives.adoption + incentives.performance, locale)}
+                            hint={incentives.pending > 0 ? translate('app.performance.pending_short', { amount: formatMoney(incentives.pending, locale) }) : undefined}
                         />
                     </Stack>
                 </Stack>

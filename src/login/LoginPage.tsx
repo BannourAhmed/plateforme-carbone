@@ -131,7 +131,7 @@ export const LoginPage = () => {
     const emailRef = useRef<HTMLInputElement>(null);
     const otpRef = useRef<HTMLInputElement>(null);
 
-    // Why the last session ended (idle, 12 h, a new password…), said once.
+    // Why the last session ended (idle, its maximum length, a new password…), said once.
     useEffect(() => {
         const last = takeSignOut();
         if (!last) return;

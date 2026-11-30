@@ -1,6 +1,6 @@
 import type { RaRecord } from 'react-admin';
 import type { ProjectStatus, TriState } from '../domain';
-import { asNumber, estimatedTotal, farmIncentives, followedYears, observedTotal, type FarmPractice } from '../farmPractices/incentives';
+import { addIncentives, asNumber, estimatedTotal, farmIncentives, followedYears, observedTotal, type FarmPractice } from '../farmPractices/incentives';
 import { takingPart, withdrawnCount } from '../projects/participation';
 import { countedYears } from '../projects/period';
 import type { Practice } from '../practices/PracticeChip';
@@ -50,7 +50,12 @@ export type ProjectFigures = {
     observed: number;
     estimated: number;
     adoption: number;
+    /** The performance incentives that count: those confirmed (every calculated one where the database keeps no confirmation). */
     performance: number;
+    /** Performance incentives calculated so far and waiting for their confirmation. */
+    pending: number;
+    /** Whether performance incentives are confirmed by a person (the database keeps confirmations). */
+    confirmable: boolean;
     /** Every farm earning every year's adoption incentive and the whole performance one; null when the years are unknown. */
     max: number | null;
     hasIncentives: boolean;
@@ -87,7 +92,7 @@ export type ProgramFigures = {
         change: { ratio: number; farms: number } | null;
     };
     reductions: { observed: number; estimated: number };
-    incentives: { adoption: number; performance: number; max: number | null };
+    incentives: { adoption: number; performance: number; pending: number; confirmable: boolean; max: number | null };
     steps: { report: StepCounts; plan: StepCounts; practices: StepCounts };
     todo: Record<TodoKind, TodoItem[]>;
     levers: Lever[];
@@ -134,13 +139,9 @@ export const projectFigures = (project: ProjectRecord, farms: OverviewFarm[], pr
     const producers = new Set(enrolled.map((row) => row.producer_id));
     const projectFarms = farms.filter((farm) => farmIds.has(String(farm.id)));
     const rows = practices.filter((practice) => practice.project_id === String(project.id));
-    let adoption = 0;
-    let performance = 0;
-    for (const farmRows of groupBy(rows, (row) => row.farm_id).values()) {
-        const result = farmIncentives(farmRows, project);
-        adoption += result.adoption;
-        performance += result.performance;
-    }
+    const { adoption, performance, pending, confirmable } = addIncentives(
+        [...groupBy(rows, (row) => row.farm_id).values()].map((farmRows) => farmIncentives(farmRows, project)),
+    );
     const years = countedYears(project).length;
     const adoptionAmount = asNumber(project.adoption_incentive);
     const performanceAmount = asNumber(project.performance_incentive);
@@ -154,6 +155,8 @@ export const projectFigures = (project: ProjectRecord, farms: OverviewFarm[], pr
         estimated: rows.reduce((sum, row) => sum + estimatedTotal(row), 0),
         adoption,
         performance,
+        pending,
+        confirmable,
         max: adoptionAmount > 0 && years === 0 ? null : projectFarms.length * (adoptionAmount * years + performanceAmount),
         hasIncentives: adoptionAmount > 0 || performanceAmount > 0,
     };
@@ -310,6 +313,8 @@ export const programFigures = (
         incentives: {
             adoption: sum((entry) => entry.adoption),
             performance: sum((entry) => entry.performance),
+            pending: sum((entry) => entry.pending),
+            confirmable: figures.some((entry) => entry.confirmable),
             max: maxes.length === 0 || maxes.some((value) => value === null) ? null : maxes.reduce<number>((total, value) => total + (value ?? 0), 0),
         },
         steps,

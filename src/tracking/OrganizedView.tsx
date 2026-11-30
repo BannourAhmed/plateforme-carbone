@@ -8,7 +8,8 @@ import { useLocaleState, useTranslate } from 'react-admin';
 import { useNavigate } from 'react-router-dom';
 import { TriStateDot } from '../common/fields';
 import { PRODUCTION_EMOJI, TRI_STATE_COLORS, type EligibilityState } from '../domain';
-import { asNumber, estimatedTotal, farmIncentives, observedTotal, practiceTotals, type FarmPractice } from '../farmPractices/incentives';
+import { addIncentives, asNumber, estimatedTotal, farmIncentives, observedTotal, practiceTotals, type FarmPractice } from '../farmPractices/incentives';
+import { PerformancePill } from '../farmPractices/PerformanceDialog';
 import { PracticeStatusChip } from '../farmPractices/parts';
 import { formatMoney, formatNumber, formatPercent } from '../lib/format';
 import { PracticeChip } from '../practices/PracticeChip';
@@ -670,6 +671,13 @@ const FarmTotalLine = ({ group, project, years }: { group: FarmGroup; project: P
                             {translate('app.farm_practices.adoption_years', { smart_count: incentives.adoptionYears.length })})
                         </Typography>
                     )}
+                    {/* Confirmed by a person at the end of the project: where it stands, a click from its calculation. */}
+                    {incentives?.confirmable && incentives.performanceAmount > 0 && (
+                        <Stack direction="row" alignItems="center" columnGap={0.75} rowGap={0.25} flexWrap="wrap" sx={{ typography: 'caption', color: 'text.secondary', mt: 0.25 }}>
+                            <span>{translate('app.farm_practices.performance_incentive')} :</span>
+                            <PerformancePill practices={group.practices} project={project} />
+                        </Stack>
+                    )}
                 </Box>
                 <Box sx={{ gridArea: 'estimate', minWidth: 0 }}>
                     <Typography sx={{ fontWeight: 800, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
@@ -728,7 +736,7 @@ const FarmTotalLine = ({ group, project, years }: { group: FarmGroup; project: P
                         <Unit>/ {formatNumber(totals.estimated, locale, 1)} t</Unit>
                     </Typography>
                     <Meter share={totals.ratio} label={translate('app.tracking.organized.observed_vs_estimated')} />
-                    {incentives && (
+                    {incentives && !incentives.confirmable && (
                         <Fact label={translate('app.tracking.organized.performance_short')}>{formatMoney(incentives.performance, locale)}</Fact>
                     )}
                 </Box>
@@ -749,15 +757,8 @@ const PracticesOverview = ({ tracking, onOpenPractice }: { tracking: Tracking; o
     const all = groups.flatMap((group) => group.practices);
     const totals = practiceTotals(all);
     const statusCount = (status: string) => all.filter((practice) => practice.status === status).length;
-    const incentives = project
-        ? groups.reduce(
-              (sum, group) => {
-                  const farm = farmIncentives(group.practices, project);
-                  return { adoption: sum.adoption + farm.adoption, performance: sum.performance + farm.performance };
-              },
-              { adoption: 0, performance: 0 },
-          )
-        : null;
+    // What counts (adoption, and the performance incentives confirmed), and the performance still to confirm.
+    const incentives = project ? addIncentives(groups.map((group) => farmIncentives(group.practices, project))) : null;
     return (
         <Stack gap={1.25}>
             <Summary>
@@ -781,7 +782,11 @@ const PracticesOverview = ({ tracking, onOpenPractice }: { tracking: Tracking; o
                     <Figure
                         label={s('incentives')}
                         value={formatMoney(incentives.adoption + incentives.performance, locale)}
-                        hint={s('incentives_hint', { adoption: formatMoney(incentives.adoption, locale), performance: formatMoney(incentives.performance, locale) })}
+                        hint={s(incentives.pending > 0 ? 'incentives_hint_pending' : 'incentives_hint', {
+                            adoption: formatMoney(incentives.adoption, locale),
+                            performance: formatMoney(incentives.performance, locale),
+                            pending: formatMoney(incentives.pending, locale),
+                        })}
                     />
                 ) : (
                     <Figure

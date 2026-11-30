@@ -88,27 +88,33 @@ export const EmptyNote = ({ emoji, text }: { emoji: string; text: string }) => (
     </Box>
 );
 
-/** A figure on a hero banner (white on its gradient). */
-export const HeroFigure = ({ label, value, unit, hint }: { label: string; value: ReactNode; unit?: string; hint?: ReactNode }) => (
-    <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.14)', minWidth: 112, [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.875 } }}>
-        <Typography variant="caption" noWrap sx={{ opacity: 0.85, fontWeight: 600, display: 'block' }}>
-            {label}
-        </Typography>
-        <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap', [COMPACT_SEL]: { fontSize: 17 } }}>
-            {value}
-            {unit && (
-                <Box component="span" sx={{ fontSize: 12, fontWeight: 600, ml: 0.5, opacity: 0.85 }}>
-                    {unit}
-                </Box>
-            )}
-        </Typography>
-        {hint && (
-            <Typography variant="caption" sx={{ opacity: 0.8, display: 'block', [COMPACT_SEL]: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }}>
-                {hint}
+/**
+ * A figure on a hero banner (white on its gradient). On a phone three of them share the width, and nothing there
+ * can be opened to read the rest: `short` is the label to show instead, and what is still too long wraps.
+ */
+export const HeroFigure = ({ label, short, value, unit, hint }: { label: string; short?: string; value: ReactNode; unit?: string; hint?: ReactNode }) => {
+    const phone = useCompact();
+    return (
+        <Box sx={{ px: 2, py: 1.25, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.14)', minWidth: 112, [COMPACT_SEL]: { minWidth: 0, px: 1.25, py: 0.875 } }}>
+            <Typography variant="caption" noWrap sx={{ opacity: 0.85, fontWeight: 600, display: 'block', [COMPACT_SEL]: { whiteSpace: 'normal', lineHeight: 1.3 } }}>
+                {(phone && short) || label}
             </Typography>
-        )}
-    </Box>
-);
+            <Typography sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap', [COMPACT_SEL]: { fontSize: 17 } }}>
+                {value}
+                {unit && (
+                    <Box component="span" sx={{ fontSize: 12, fontWeight: 600, ml: 0.5, opacity: 0.85 }}>
+                        {unit}
+                    </Box>
+                )}
+            </Typography>
+            {hint && (
+                <Typography variant="caption" sx={{ opacity: 0.8, display: 'block', [COMPACT_SEL]: { lineHeight: 1.3, mt: 0.25 } }}>
+                    {hint}
+                </Typography>
+            )}
+        </Box>
+    );
+};
 
 export const placeOf = (farm: Pick<PortalFarm, 'city' | 'region'> | undefined) => [farm?.city, farm?.region].filter(Boolean).join(', ');
 

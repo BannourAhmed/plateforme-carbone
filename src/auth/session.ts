@@ -22,9 +22,9 @@ export const decodeClaims = (token?: string | null): Claims | null => {
     }
 };
 
-/** Defaults while the settings are unknown (they match the database's). */
-export const DEFAULT_MAX_HOURS = 12;
-export const DEFAULT_IDLE_MINUTES = 240;
+/** Defaults while the settings are unknown (they match the database's: 6 days, and 48 hours without activity). */
+export const DEFAULT_MAX_HOURS = 144;
+export const DEFAULT_IDLE_MINUTES = 2880;
 
 export const sessionSettings = (access?: Access | null) => ({
     maxHours: access?.session?.max_hours ?? DEFAULT_MAX_HOURS,
@@ -101,8 +101,10 @@ export const endLocalSignOut = () => {
 };
 export const isLocalSignOut = () => signingOut;
 
-/** "4 h", "90 min", for the messages. */
-export const durationLabel = (minutes: number, translate: (key: string, options?: object) => string) =>
-    minutes % 60 === 0
+/** "48 h", "90 min", "6 jours", for the messages. Past 48 hours, whole days read better: "6 jours", not "144 h". */
+export const durationLabel = (minutes: number, translate: (key: string, options?: object) => string) => {
+    if (minutes > 2880 && minutes % 1440 === 0) return translate('app.session.days', { smart_count: minutes / 1440 });
+    return minutes % 60 === 0
         ? translate('app.session.hours', { smart_count: minutes / 60 })
         : translate('app.session.minutes', { smart_count: minutes });
+};

@@ -21,10 +21,14 @@ const KNOWN: Record<string, string> = {
     ORGANIZATION_NOT_FOUND: 'console.errors.organization_not_found',
     MEMBERSHIP_NOT_FOUND: 'console.errors.membership_not_found',
     PARTNER_MEMBERSHIP: 'console.errors.partner_membership',
+    // An operator's account belongs to no organization (migration 20261130140000).
+    OPERATOR_ACCOUNT: 'console.errors.operator_account',
+    // The caller is still on a temporary password (migration 20261130140300).
+    PASSWORD_CHANGE_REQUIRED: 'console.errors.password_change_required',
     'invalid e-mail address': 'console.errors.invalid_email',
     'invalid role': 'console.errors.invalid_role',
     'the organization needs a name': 'console.errors.name_required',
-    'a temporary password needs at least 10 characters': 'console.errors.temporary_too_short',
+    'a temporary password needs at least 14 characters': 'console.errors.temporary_too_short',
     'an organization needs at least one active admin': 'console.errors.last_admin',
 };
 

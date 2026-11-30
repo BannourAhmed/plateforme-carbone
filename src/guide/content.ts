@@ -56,7 +56,7 @@ const fr: GuideContent = {
         { title: 'Mise en œuvre', body: 'Pour chaque pratique : année prévue, année réelle, durée, réduction estimée, suivi, coût, subvention.' },
         { title: 'Suivi annuel', body: 'Chaque année du projet : réduction observée, preuve reçue, vérification par un conseiller → incitatif d’adoption.' },
         { title: 'Bilans du projet', body: 'Un bilan carbone par année du projet, comparé à la référence.' },
-        { title: 'Fin du projet', body: 'L’incitatif de performance : selon la réduction réelle par rapport à l’estimée.' },
+        { title: 'Fin du projet', body: 'L’incitatif de performance : calculé selon la réduction réelle par rapport à l’estimée, puis confirmé ferme par ferme (Projet → Pratiques, sous la dernière année).' },
     ],
     smart: [
         'Répondre « Oui » à « Pratiques de réduction » ouvre le choix des pratiques ; l’onglet Pratiques n’apparaît que dans ce cas (ou « En attente »).',
@@ -210,7 +210,7 @@ const fr: GuideContent = {
                     { column: 't CO2 eq - total réel', where: 'Pratique, et total de la ferme', means: 'La somme des réductions observées.', why: 'Ce qui a vraiment été évité.', computed: true },
                     { column: 't CO2 eq - total estimé', where: 'Pratique, et total de la ferme', means: 'Réduction annuelle × durée.', why: 'L’objectif sur la durée.', computed: true },
                     { column: 'Admissibilité à l’incitatif de performance', where: 'Pratique → Modifier', means: 'La pratique compte-t-elle pour l’incitatif de fin de projet ?', why: 'Réponse consignée pour le versement de fin de projet. Comme dans le fichier, la formule du montant n’en tient pas compte.', options: ['oui', 'non', 'en attente'] },
-                    { column: 'Total - incitatif de performance ($)', where: 'Total de la ferme, par projet', means: 'Le montant de fin de projet pour la ferme.', why: 'Montant × total réel ÷ total estimé de la ferme, la formule du fichier : 8 500 $ × 325 ÷ 350 = 7 893 $. Plafonné au montant. Affiché sous la dernière année du projet.', computed: true },
+                    { column: 'Total - incitatif de performance ($)', where: 'Total de la ferme, par projet', means: 'Le montant de fin de projet pour la ferme.', why: 'Montant × total réel ÷ total estimé de la ferme, la formule du fichier : 8 500 $ × 325 ÷ 350 = 7 893 $. Plafonné au montant. Affiché sous la dernière année du projet : cliquez dessus pour voir le calcul. Il compte dans les incitatifs une fois confirmé.', computed: true },
                 ],
             },
             {
@@ -248,12 +248,13 @@ const fr: GuideContent = {
         },
         performance: {
             title: 'Incitatif de performance (8 500 $ à la fin)',
-            rule: 'Versé à la fin du projet, proportionnellement au niveau d’atteinte des objectifs : réduction réelle ÷ réduction estimée.',
+            rule: 'Versé à la fin du projet, proportionnellement au niveau d’atteinte des objectifs : réduction réelle ÷ réduction estimée. Jusque-là, le montant est seulement calculé. À la fin du projet, un administrateur ou un gestionnaire ouvre le calcul de chaque ferme (Projet → Pratiques, sous la dernière année), confirme le montant ou le modifie : c’est alors qu’il compte dans les incitatifs du projet.',
             example: [
                 'A1 : réel 250 t, estimé 250 t (50 t/an × 5 ans)',
                 'A3 : réel 75 t, estimé 100 t (25 t/an × 4 ans)',
                 'Ferme : 325 t ÷ 350 t = 93 %',
-                '8 500 $ × 325 ÷ 350 = 7 893 $',
+                'Calculé : 8 500 $ × 325 ÷ 350 = 7 893 $',
+                'Confirmé à la fin du projet → 7 893 $ comptés',
             ],
         },
     },
@@ -288,7 +289,7 @@ const en: GuideContent = {
         { title: 'Implementation', body: 'For each practice: planned year, actual year, duration, estimated reduction, follow-up, cost, subsidy.' },
         { title: 'Yearly follow-up', body: 'Each project year: observed reduction, proof received, verification by an advisor → adoption incentive.' },
         { title: 'Project assessments', body: 'One carbon assessment per project year, compared with the reference.' },
-        { title: 'End of the project', body: 'The performance incentive: observed against estimated reduction.' },
+        { title: 'End of the project', body: 'The performance incentive: calculated from the observed against the estimated reduction, then confirmed farm by farm (Project → Practices, under the last year).' },
     ],
     smart: [
         'Answering “Yes” to “Reduction practices” opens the choice of practices; the Practices tab only shows then (or when “Pending”).',
@@ -442,7 +443,7 @@ const en: GuideContent = {
                     { column: 't CO2 eq - total réel', where: 'Practice, and the farm total', means: 'The sum of the observed reductions.', why: 'What was really avoided.', computed: true },
                     { column: 't CO2 eq - total estimé', where: 'Practice, and the farm total', means: 'Yearly reduction × duration.', why: 'The goal over the duration.', computed: true },
                     { column: 'Admissibilité à l’incitatif de performance', where: 'Practice → Edit', means: 'Does the practice count for the end-of-project incentive?', why: 'An answer kept for the end-of-project payment. As in the workbook, the amount’s formula does not use it.', options: ['yes', 'no', 'pending'] },
-                    { column: 'Total - incitatif de performance ($)', where: 'The farm total, per project', means: 'The farm’s end-of-project amount.', why: 'Amount × the farm’s observed total ÷ estimated total, the workbook’s formula: $8,500 × 325 ÷ 350 = $7,893. Capped at the amount. Shown under the project’s last year.', computed: true },
+                    { column: 'Total - incitatif de performance ($)', where: 'The farm total, per project', means: 'The farm’s end-of-project amount.', why: 'Amount × the farm’s observed total ÷ estimated total, the workbook’s formula: $8,500 × 325 ÷ 350 = $7,893. Capped at the amount. Shown under the project’s last year: click it to see the calculation. It counts in the incentives once confirmed.', computed: true },
                 ],
             },
             {
@@ -480,12 +481,13 @@ const en: GuideContent = {
         },
         performance: {
             title: 'Performance incentive ($8,500 at the end)',
-            rule: 'Paid at the end of the project, in proportion to how far the goals were reached: observed reduction ÷ estimated reduction.',
+            rule: 'Paid at the end of the project, in proportion to how far the goals were reached: observed reduction ÷ estimated reduction. Until then the amount is only calculated. At the end of the project, an administrator or a manager opens each farm’s calculation (Project → Practices, under the last year) and confirms the amount, or changes it: that is when it counts in the project’s incentives.',
             example: [
                 'A1: observed 250 t, estimated 250 t (50 t/yr × 5 years)',
                 'A3: observed 75 t, estimated 100 t (25 t/yr × 4 years)',
                 'Farm: 325 t ÷ 350 t = 93%',
-                '$8,500 × 325 ÷ 350 = $7,893',
+                'Calculated: $8,500 × 325 ÷ 350 = $7,893',
+                'Confirmed at the end of the project → $7,893 counted',
             ],
         },
     },

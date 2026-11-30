@@ -20,6 +20,7 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { useLocaleState, useLogoutIfAccessDenied, useNotify, useTranslate } from 'react-admin';
 import { formatDate, formatDateTime } from '@app/lib/format';
+import { useTemporaryPasswordLife } from '@app/members/temporaryPassword';
 import { tokens } from '@app/theme';
 import { callRpc } from './rpc';
 import type { AccountSummary } from './types';
@@ -140,9 +141,10 @@ export const ConfirmDialog = ({
     );
 };
 
-/** A temporary password, large enough to read out, with copy and "another one". */
+/** A temporary password, large enough to read out, with copy and "another one", and how long it works. */
 export const PasswordBox = ({ value, onRegenerate }: { value: string; onRegenerate?: () => void }) => {
     const translate = useTranslate();
+    const life = useTemporaryPasswordLife();
     const notify = useNotify();
     const [copied, setCopied] = useState(false);
     const copy = async () => {
@@ -155,27 +157,32 @@ export const PasswordBox = ({ value, onRegenerate }: { value: string; onRegenera
         }
     };
     return (
-        <Stack
-            direction="row"
-            alignItems="center"
-            gap={1}
-            sx={{ px: 2, py: 1.25, borderRadius: 2, bgcolor: tokens.surfaceSunken, border: `1px solid ${tokens.border}` }}
-        >
-            <Typography sx={{ flex: 1, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 18, fontWeight: 600, letterSpacing: 0.5 }}>
-                {value}
-            </Typography>
-            <Tooltip title={translate(copied ? 'app.members.copied' : 'app.members.copy')}>
-                <IconButton onClick={copy} aria-label={translate('app.members.copy')}>
-                    <ContentCopyRoundedIcon fontSize="small" />
-                </IconButton>
-            </Tooltip>
-            {onRegenerate && (
-                <Tooltip title={translate('app.members.regenerate')}>
-                    <IconButton onClick={onRegenerate} aria-label={translate('app.members.regenerate')}>
-                        <RefreshRoundedIcon fontSize="small" />
+        <Stack gap={0.75}>
+            <Stack
+                direction="row"
+                alignItems="center"
+                gap={1}
+                sx={{ px: 2, py: 1.25, borderRadius: 2, bgcolor: tokens.surfaceSunken, border: `1px solid ${tokens.border}` }}
+            >
+                <Typography sx={{ flex: 1, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 18, fontWeight: 600, letterSpacing: 0.5 }}>
+                    {value}
+                </Typography>
+                <Tooltip title={translate(copied ? 'app.members.copied' : 'app.members.copy')}>
+                    <IconButton onClick={copy} aria-label={translate('app.members.copy')}>
+                        <ContentCopyRoundedIcon fontSize="small" />
                     </IconButton>
                 </Tooltip>
-            )}
+                {onRegenerate && (
+                    <Tooltip title={translate('app.members.regenerate')}>
+                        <IconButton onClick={onRegenerate} aria-label={translate('app.members.regenerate')}>
+                            <RefreshRoundedIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
+                )}
+            </Stack>
+            <Typography variant="caption" color="text.secondary">
+                {life}
+            </Typography>
         </Stack>
     );
 };

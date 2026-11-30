@@ -299,6 +299,8 @@ export const buildProgramWorkbook = async ({
     const of = (render: (practice: FarmPractice, row: PracticeRow) => XlValue) => (row: PracticeRow) => (row.practice ? render(row.practice, row) : null);
     const sum = (row: PracticeRow, value: (practice: FarmPractice) => number) => round(row.practices.reduce((total, practice) => total + value(practice), 0));
     const incentivesOf = (row: PracticeRow) => (project ? farmIncentives(row.practices, project) : null);
+    // Whether performance incentives are confirmed by a person here (the database keeps confirmations).
+    const confirmable = Boolean(project) && groups.some((group) => farmIncentives(group.practices, project).confirmable);
     // Beside t CO2 eq and %: the estimated reduction of the intensity, per kg of milk and of meat.
     const practiceKinds = intensityKindsOf(
         groups.map((group) => group.farm),
@@ -387,11 +389,35 @@ export const buildProgramWorkbook = async ({
             label: col('performance_amount'),
             width: 23.63,
             value: of(() => 'NA'),
+            // The workbook's formula (=8500*(total réel/total estimé)), whether or not the amount is confirmed yet.
             total: (row) => {
                 const incentives = incentivesOf(row);
-                return incentives ? { value: Math.round(incentives.performance), money: true } : { value: null };
+                return incentives ? { value: Math.round(incentives.calculated), money: true } : { value: null };
             },
         },
+        // Not in the workbook: the amount once someone confirmed it (the one that counts), and when.
+        ...(confirmable
+            ? ([
+                  {
+                      label: translate('app.performance.col_confirmed'),
+                      width: 23.63,
+                      value: () => null,
+                      total: (row) => {
+                          const confirmation = incentivesOf(row)?.confirmation;
+                          return confirmation ? { value: confirmation.amount, money: true } : { value: null };
+                      },
+                  },
+                  {
+                      label: translate('app.performance.col_confirmed_on'),
+                      width: 16,
+                      value: () => null,
+                      total: (row) => {
+                          const confirmation = incentivesOf(row)?.confirmation;
+                          return { value: confirmation?.at ? formatDate(confirmation.at, locale) : null };
+                      },
+                  },
+              ] satisfies Column<PracticeRow>[])
+            : []),
         // Not in the workbook: where the practice stands, so an abandoned one is not read as planned.
         { label: col('status'), width: 16, list: lists.status, value: of((practice) => translate(`app.practice_status.${practice.status}`)) },
     ];

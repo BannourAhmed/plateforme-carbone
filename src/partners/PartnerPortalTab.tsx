@@ -44,11 +44,13 @@ import { SectionCard } from '../common/SectionCard';
 import { DocumentThumbnail, type DocumentRecord } from '../documents/fields';
 import { DocumentsIcon, FarmsIcon, OverviewIcon, ProducersIcon, ProjectsIcon, TeamIcon } from '../icons';
 import { formatDate, formatNumber } from '../lib/format';
-import { MIN_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
+import { MIN_TEMPORARY_PASSWORD_LENGTH, generateTemporaryPassword } from '../lib/passwords';
 import { colorFor, initials } from '../lib/people';
 import { supabase } from '../lib/supabase';
+import { AccessChoice, InvitationResult, afterAdding, type Access, type Added } from '../members/access';
 import { Credentials } from '../members/Credentials';
 import { ResetPasswordButton } from '../members/ResetPasswordButton';
+import { useTemporaryPasswordLife } from '../members/temporaryPassword';
 import type { MemberRecord } from '../members/types';
 import { activeFarmCount } from '../portal/PortalHome';
 import { usePortal } from '../portal/portalData';
@@ -519,9 +521,11 @@ const InviteDialog = ({ partner, members, onClose }: { partner: PartnerLike; mem
     const refresh = useRefresh();
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
+    const [access, setAccess] = useState<Access>('email');
     const [password, setPassword] = useState(generateTemporaryPassword);
+    const life = useTemporaryPasswordLife();
     const [saving, setSaving] = useState(false);
-    const [result, setResult] = useState<{ email: string; password: string | null } | null>(null);
+    const [result, setResult] = useState<Added | null>(null);
     const normalized = email.trim().toLowerCase();
     const validEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized);
     // add_member would turn a colleague into a partner user: the team's own accounts are refused here.
@@ -531,15 +535,17 @@ const InviteDialog = ({ partner, members, onClose }: { partner: PartnerLike; mem
     const submit = async () => {
         setSaving(true);
         try {
-            const outcome = await callRpc<{ created: boolean }>('add_member', {
+            // An invitation by e-mail gives no password: the person chooses theirs from the link.
+            const given = access === 'temporary' ? password : null;
+            const outcome = await callRpc<{ created: boolean; needs_password?: boolean }>('add_member', {
                 p_organization_id: partner.organization_id,
                 p_email: normalized,
                 p_full_name: name.trim(),
                 p_role: 'partner',
-                p_temporary_password: password,
+                p_temporary_password: given,
                 p_partner_id: partner.id,
             });
-            setResult({ email: normalized, password: outcome.created ? password : null });
+            setResult(await afterAdding(outcome, normalized, given, translate));
             refresh();
         } catch (error) {
             notify(error instanceof Error ? error.message : 'ra.notification.http_error', { type: 'error' });
@@ -554,11 +560,9 @@ const InviteDialog = ({ partner, members, onClose }: { partner: PartnerLike; mem
             <DialogContent>
                 {result ? (
                     <Stack gap={2} sx={{ pt: 1 }}>
-                        {result.password ? (
-                            <Credentials email={result.email} password={result.password} />
-                        ) : (
-                            <Alert severity="success">{translate('app.partners.invite_existing')}</Alert>
-                        )}
+                        {result.kind === 'temporary' && <Credentials email={result.email} password={result.password} />}
+                        {result.kind === 'existing' && <Alert severity="success">{translate('app.partners.invite_existing')}</Alert>}
+                        {(result.kind === 'invited' || result.kind === 'not_sent') && <InvitationResult added={result} />}
                     </Stack>
                 ) : (
                     <Stack gap={0.5} sx={{ pt: 1 }}>
@@ -581,27 +585,39 @@ const InviteDialog = ({ partner, members, onClose }: { partner: PartnerLike; mem
                                       : undefined
                             }
                         />
-                        <TextField
-                            label={translate('app.members.password')}
-                            value={password}
-                            onChange={(event) => setPassword(event.target.value)}
-                            helperText={translate('app.members.password_hint')}
-                            error={password.length < MIN_PASSWORD_LENGTH}
-                            slotProps={{
-                                input: {
-                                    sx: { fontFamily: 'ui-monospace, monospace' },
-                                    endAdornment: (
-                                        <InputAdornment position="end">
-                                            <Tooltip title={translate('app.members.regenerate')}>
-                                                <IconButton edge="end" onClick={() => setPassword(generateTemporaryPassword())}>
-                                                    <AutorenewIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </InputAdornment>
-                                    ),
-                                },
-                            }}
-                        />
+                        <AccessChoice value={access} onChange={setAccess} disabled={saving} />
+                        {/* One slot of constant height: the dialog does not jump when the choice changes. */}
+                        <Box sx={{ minHeight: 116 }}>
+                            {access === 'email' && (
+                                <Typography variant="body2" color="text.secondary" sx={{ pt: 0.5 }}>
+                                    {translate('app.members.invite_note')}
+                                </Typography>
+                            )}
+                            {access === 'temporary' && (
+                                <TextField
+                                    fullWidth
+                                    label={translate('app.members.password')}
+                                    value={password}
+                                    onChange={(event) => setPassword(event.target.value)}
+                                    helperText={`${translate('app.members.password_hint')} ${life}`}
+                                    error={password.length < MIN_TEMPORARY_PASSWORD_LENGTH}
+                                    slotProps={{
+                                        input: {
+                                            sx: { fontFamily: 'ui-monospace, monospace' },
+                                            endAdornment: (
+                                                <InputAdornment position="end">
+                                                    <Tooltip title={translate('app.members.regenerate')}>
+                                                        <IconButton edge="end" onClick={() => setPassword(generateTemporaryPassword())}>
+                                                            <AutorenewIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                </InputAdornment>
+                                            ),
+                                        },
+                                    }}
+                                />
+                            )}
+                        </Box>
                     </Stack>
                 )}
             </DialogContent>
@@ -613,7 +629,7 @@ const InviteDialog = ({ partner, members, onClose }: { partner: PartnerLike; mem
                     <Button
                         variant="contained"
                         onClick={submit}
-                        disabled={saving || !validEmail || Boolean(colleague || elsewhere) || password.length < MIN_PASSWORD_LENGTH}
+                        disabled={saving || !validEmail || Boolean(colleague || elsewhere) || (access === 'temporary' && password.length < MIN_TEMPORARY_PASSWORD_LENGTH)}
                         startIcon={saving ? <CircularProgress size={16} color="inherit" /> : undefined}
                     >
                         {translate('app.partners.invite_submit')}

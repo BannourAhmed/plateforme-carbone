@@ -4,25 +4,49 @@ import LockResetIcon from '@mui/icons-material/LockReset';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { useTranslate } from 'react-admin';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { EmailOtpType, Session } from '@supabase/supabase-js';
 import { MIN_PASSWORD_LENGTH } from '../lib/passwords';
 import { supabase } from '../lib/supabase';
+import { clearAccess } from '../providers/access';
 import { OTP_LENGTH, OtpCodeField } from './OtpCodeField';
-import { noteSignOut } from './session';
+import { beginLocalSignOut, endLocalSignOut, noteSignOut } from './session';
 
-type Phase = 'checking' | 'ready' | 'no_session';
+type Phase = 'checking' | 'link' | 'ready' | 'no_session';
+
+/** The kinds of e-mail link this page finishes (the `type` in its address). */
+const LINK_TYPES: EmailOtpType[] = ['recovery', 'invite', 'magiclink', 'email'];
 
 /**
- * Choosing a new password from the "forgot password" e-mail (Corhexia Med's
- * ResetPassword). The link's session is password-only: when the account has an
- * authenticator, Supabase Auth changes the password only once its code is in
- * (aal2), so the code is asked here too. Then every device is signed out and
- * the person signs in again with the new password.
+ * Choosing a password from an e-mail: an invitation, or "forgot password"
+ * (Corhexia Med's ResetPassword).
+ *
+ * The platform's e-mails (supabase/templates) open this page with a one-time
+ * token in its address. The token is spent only when the person presses
+ * "Continuer": a mail filter that opens every link to scan it loads the page
+ * and stops there, so the link still works for its owner. Whoever was signed
+ * in on this browser is signed out first: the link is its owner's alone.
+ * (Supabase's default e-mail arrives with the session already open instead:
+ * src/auth/mailLink.ts brings it here.)
+ *
+ * The link's session is password-only: when the account has an authenticator,
+ * Supabase Auth changes the password only once its code is in (aal2), so the
+ * code is asked here too. Then every device is signed out and the person
+ * signs in with the new password.
  */
 export const ResetPasswordPage = () => {
     const translate = useTranslate();
     const navigate = useNavigate();
-    const [phase, setPhase] = useState<Phase>('checking');
+    const [params] = useSearchParams();
+    // Read once: the token leaves the address as soon as it is spent.
+    const [link] = useState(() => {
+        const tokenHash = params.get('token_hash');
+        const type = params.get('type') as EmailOtpType | null;
+        return tokenHash ? { tokenHash, type: type && LINK_TYPES.includes(type) ? type : ('recovery' as EmailOtpType) } : null;
+    });
+    const [phase, setPhase] = useState<Phase>(link ? 'link' : 'checking');
+    // An invitation still open on the account: the page welcomes instead of "new password".
+    const [invited, setInvited] = useState(false);
     const [factorId, setFactorId] = useState<string | null>(null);
     const [password, setPassword] = useState('');
     const [confirmation, setConfirmation] = useState('');
@@ -32,35 +56,75 @@ export const ResetPasswordPage = () => {
     const [saving, setSaving] = useState(false);
     const otpRef = useRef<HTMLInputElement>(null);
     const ready = useRef(false);
+    const alive = useRef(true);
+    // A token link: no session counts until the token itself has opened one.
+    const awaitingLink = useRef(Boolean(link));
 
-    // The session comes from the link; INITIAL_SESSION without one means the link was spent or expired.
+    const checkLevel = async () => {
+        const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (!alive.current || !(data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2')) return;
+        const { data: factors } = await supabase.auth.mfa.listFactors();
+        if (alive.current) setFactorId(factors?.totp[0]?.id ?? null);
+    };
+
+    const begin = (session: Session) => {
+        ready.current = true;
+        setInvited(Boolean(session.user.user_metadata?.invitation));
+        setPhase('ready');
+        // Off the auth callback: awaiting the client inside it deadlocks.
+        setTimeout(() => void checkLevel(), 0);
+    };
+
+    // Without a token in the address, the session comes from the link itself (Supabase's default
+    // e-mail); INITIAL_SESSION without one means the link was spent or expired.
     useEffect(() => {
-        let alive = true;
-        const checkLevel = async () => {
-            const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-            if (!alive || !(data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2')) return;
-            const { data: factors } = await supabase.auth.mfa.listFactors();
-            if (alive) setFactorId(factors?.totp[0]?.id ?? null);
-        };
+        alive.current = true;
         const {
             data: { subscription },
         } = supabase.auth.onAuthStateChange((event, session) => {
-            if (!alive) return;
+            if (!alive.current || awaitingLink.current) return;
             if (session) {
-                if (ready.current) return;
-                ready.current = true;
-                setPhase('ready');
-                // Off the auth callback: awaiting the client inside it deadlocks.
-                setTimeout(() => void checkLevel(), 0);
+                if (!ready.current) begin(session);
             } else if (event === 'INITIAL_SESSION') {
                 setPhase('no_session');
             }
         });
         return () => {
-            alive = false;
+            alive.current = false;
             subscription.unsubscribe();
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    /** "Continuer": the token is spent now, by the person, not by whatever loaded the page. */
+    const openLink = async () => {
+        if (!link || saving) return;
+        setSaving(true);
+        try {
+            const { data: current } = await supabase.auth.getSession();
+            if (current.session) {
+                clearAccess();
+                beginLocalSignOut();
+                try {
+                    await supabase.auth.signOut({ scope: 'local' });
+                } finally {
+                    endLocalSignOut();
+                }
+            }
+            const { data, error: linkError } = await supabase.auth.verifyOtp({ token_hash: link.tokenHash, type: link.type });
+            if (!alive.current) return;
+            if (linkError || !data.session) {
+                setPhase('no_session');
+                return;
+            }
+            awaitingLink.current = false;
+            // The token is spent: out of the address, so a reload stays on the form.
+            navigate('/reset-password', { replace: true });
+            begin(data.session);
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -132,11 +196,19 @@ export const ResetPasswordPage = () => {
                     <Stack alignItems="center" gap={1} sx={{ mb: 3, textAlign: 'center' }}>
                         <LockResetIcon color="primary" fontSize="large" />
                         <Typography variant="h6" component="h1">
-                            {translate('app.reset_password.title')}
+                            {translate(invited ? 'app.reset_password.welcome_title' : phase === 'link' ? 'app.reset_password.link_title' : 'app.reset_password.title')}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
                             {translate(
-                                phase === 'no_session' ? 'app.reset_password.link_invalid' : factorId ? 'app.reset_password.body_mfa' : 'app.reset_password.body',
+                                phase === 'no_session'
+                                    ? 'app.reset_password.link_invalid'
+                                    : phase === 'link'
+                                      ? 'app.reset_password.link_body'
+                                      : factorId
+                                        ? 'app.reset_password.body_mfa'
+                                        : invited
+                                          ? 'app.reset_password.welcome_body'
+                                          : 'app.reset_password.body',
                             )}
                         </Typography>
                     </Stack>
@@ -145,6 +217,12 @@ export const ResetPasswordPage = () => {
                         <Box sx={{ display: 'grid', placeItems: 'center', py: 3 }}>
                             <CircularProgress />
                         </Box>
+                    )}
+
+                    {phase === 'link' && (
+                        <Button fullWidth variant="contained" size="large" onClick={openLink} disabled={saving} autoFocus>
+                            {saving ? <CircularProgress size={24} color="inherit" /> : translate('app.reset_password.continue')}
+                        </Button>
                     )}
 
                     {phase === 'no_session' && (

@@ -17,6 +17,7 @@ export const consoleEn: ConsoleMessages = {
     },
     auth: {
         not_operator: 'This account is not an operator of the console. Teams and partners sign in to Plateforme Carbone.',
+        password_change_required: 'This account is still on a temporary password. Choose your own with “Forgot password”, then sign in again.',
     },
     errors: {
         operator_required: 'This account is not an operator of the console.',
@@ -27,10 +28,12 @@ export const consoleEn: ConsoleMessages = {
         organization_not_found: 'This organization no longer exists.',
         membership_not_found: 'This account no longer belongs to this organization.',
         partner_membership: 'This account is a partner user of the organization: its role is managed from the partner’s page, in the platform.',
+        operator_account: 'This account is an operator of the console: it cannot be part of an organization. Use another e-mail.',
+        password_change_required: 'Your account is still on a temporary password. Choose your own with “Forgot password” on the sign-in page.',
         invalid_email: 'Invalid e-mail address.',
         invalid_role: 'Invalid role.',
         name_required: 'Give the organization a name.',
-        temporary_too_short: 'The temporary password needs at least 10 characters.',
+        temporary_too_short: 'The temporary password needs at least 14 characters.',
         last_admin: 'The organization must keep at least one active admin.',
         load: 'Could not load: %{message}',
     },

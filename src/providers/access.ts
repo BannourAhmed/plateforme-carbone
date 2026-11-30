@@ -19,8 +19,15 @@ export type Access = {
     /**
      * How long a session may last and when this one began (private.auth_settings, auth.sessions),
      * and whether the sign-in asks for the authenticator's code (off during the testing period).
+     * Also how long a temporary password works before the database empties it.
      */
-    session?: { max_hours: number; idle_minutes: number; started_at: string | null; second_factor_required?: boolean };
+    session?: {
+        max_hours: number;
+        idle_minutes: number;
+        started_at: string | null;
+        second_factor_required?: boolean;
+        temporary_password_hours?: number;
+    };
 };
 
 let pending: Promise<Access> | null = null;

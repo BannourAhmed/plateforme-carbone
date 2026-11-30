@@ -208,7 +208,8 @@ begin
     end;
 
     assert jsonb_array_length(v_access -> 'memberships') = 1, 'my_access still answers: the sign-in needs it';
-    assert v_access -> 'session' ->> 'max_hours' = '12' and v_access -> 'session' ->> 'idle_minutes' = '240', 'with the session settings';
+    assert v_access -> 'session' ->> 'max_hours' = '144' and v_access -> 'session' ->> 'idle_minutes' = '2880',
+        'with the session settings: 6 days, and 48 hours without activity (20261130130000)';
     assert v_access -> 'session' ->> 'second_factor_required' = 'true', 'and that the code is asked';
     assert (v_access -> 'session' ->> 'started_at')::timestamptz between now() - interval '2 minutes' and now(),
         'and when this session began';
@@ -219,9 +220,16 @@ reset role;
 
 -- The session decides too ---------------------------------------------------------------------
 
-do $$ begin perform test.token('admin', 'aal2', interval '13 hours'); end $$;
+-- 6 days since 20261130130000 (12 hours before it): the next morning, and the one
+-- after, are still the same session.
+do $$ begin perform test.token('admin', 'aal2', interval '5 days 23 hours'); end $$;
 set local role authenticated;
-do $$ begin assert test.rows() = 0 and test.files() = 0, 'a session older than 12 hours opens nothing'; end $$;
+do $$ begin assert test.rows() > 0 and test.files() > 0, 'a session of almost 6 days still opens what the role allows'; end $$;
+reset role;
+
+do $$ begin perform test.token('admin', 'aal2', interval '6 days 1 hour'); end $$;
+set local role authenticated;
+do $$ begin assert test.rows() = 0 and test.files() = 0, 'a session older than 6 days opens nothing'; end $$;
 reset role;
 
 do $$ begin perform test.token('admin', 'aal2', null); end $$;
@@ -250,7 +258,26 @@ begin
 end
 $$;
 reset role;
-update private.auth_settings set session_max_hours = 12;
+update private.auth_settings set session_max_hours = 144;
+
+-- Both settings go up to a week (the idle time stopped at a day before 20261130130000), no further.
+do $$
+begin
+    update private.auth_settings set session_max_hours = 168, idle_minutes = 10080;
+    begin
+        update private.auth_settings set idle_minutes = 10081;
+        raise exception 'an idle time longer than a week was accepted';
+    exception when check_violation then null;
+    end;
+    begin
+        update private.auth_settings set session_max_hours = 169;
+        raise exception 'a session longer than a week was accepted';
+    exception when check_violation then null;
+    end;
+    update private.auth_settings set session_max_hours = 144, idle_minutes = 2880;
+    raise notice 'ok: the session length and the idle time accept up to a week';
+end
+$$;
 
 -- Partner users: the same rule ---------------------------------------------------------------------
 
@@ -425,9 +452,14 @@ end
 $$;
 reset role;
 
-do $$ begin perform test.token('admin', 'aal1', interval '13 hours'); end $$;
+do $$ begin perform test.token('admin', 'aal1', interval '5 days 23 hours'); end $$;
 set local role authenticated;
-do $$ begin assert test.rows() = 0 and test.files() = 0, 'a session older than 12 hours still opens nothing'; end $$;
+do $$ begin assert test.rows() > 0 and test.files() > 0, 'a password-only session of almost 6 days still opens what the role allows'; end $$;
+reset role;
+
+do $$ begin perform test.token('admin', 'aal1', interval '6 days 1 hour'); end $$;
+set local role authenticated;
+do $$ begin assert test.rows() = 0 and test.files() = 0, 'a session older than 6 days still opens nothing'; end $$;
 reset role;
 
 do $$ begin perform test.token('admin', 'aal1', null); end $$;

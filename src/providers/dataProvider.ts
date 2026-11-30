@@ -46,9 +46,13 @@ const SELECTS: Record<string, string> = {
     farm_transfers:
         '*, from_producer:producers!farm_transfers_from_producer_id_fkey(id, display_name, avatar_path, organization_id), ' +
         'to_producer:producers!farm_transfers_to_producer_id_fkey(id, display_name, avatar_path, organization_id), farm:farms(id, name)',
+    // A practice comes with its farm's enrollment in its project: the farm's performance incentive is
+    // confirmed there (project_farms.performance_amount…, 20261130120000). `*` again, so the list
+    // reads the same where the database has those columns and where it has not yet.
     farm_practices:
         '*, practice:practices(id, code, name, color, description, active, scope), project:projects(*), ' +
-        'farm:farms(id, name, production_types), years:farm_practice_years(*)',
+        'farm:farms(id, name, production_types), enrollment:project_farms!farm_practices_project_id_farm_id_fkey(*), ' +
+        'years:farm_practice_years(*)',
     farm_practice_notes: '*, author:profiles(full_name, email)',
     // Which partners see each document (public.document_shares), for the "shared" mark of the lists.
     documents: '*, shares:document_shares(partner_id)',
@@ -73,7 +77,7 @@ export const hasIncentivesStartYear = () =>
 /** Embedded objects are read-only: never sent back on save. */
 const EMBEDDED_FIELDS = [
     'profile', 'members', 'producer', 'farm', 'farms', 'partners', 'producers', 'projects', 'partner', 'project', 'practice', 'years', 'author',
-    'from_producer', 'to_producer', 'shares', 'document', 'verified',
+    'from_producer', 'to_producer', 'shares', 'document', 'verified', 'enrollment',
 ];
 
 export const DOCUMENTS_BUCKET = 'private';
@@ -156,6 +160,11 @@ const ERROR_MESSAGES: Record<string, string> = {
 const MESSAGE_KEYS: [RegExp, string][] = [
     // The second factor (migration 20261126120000): the session is password-only, ended or too old.
     [/^MFA_REQUIRED$/, 'app.session.code_required'],
+    // Temporary passwords (migration 20261130140300): one opens nothing but the screen that replaces it.
+    [/^PASSWORD_CHANGE_REQUIRED$/, 'app.account.change_required'],
+    [/temporary password needs at least/, 'app.members.password_too_short'],
+    // The platform's own operator accounts belong to no organization (migration 20261130140000).
+    [/^OPERATOR_ACCOUNT$/, 'app.members.operator_account'],
     [/also belongs to another organization/, 'app.members.other_organization'],
     [/own authenticator/, 'app.members.mfa_reset_self'],
     [/at least one active admin/, 'app.members.last_admin'],
@@ -186,6 +195,9 @@ const MESSAGE_KEYS: [RegExp, string][] = [
     [/document_shares_document_id_partner_id_key/, 'app.sharing.already_shared'],
     // A project's first counted year stays within its dates (20261129001000).
     [/projects_incentives_start_year_check/, 'app.projects.incentives_start_outside'],
+    // A farm's performance incentive, confirmed on its enrollment (20261130120000).
+    [/above the project's incentive/, 'app.performance.above_maximum'],
+    [/project has no performance incentive/, 'app.performance.no_incentive'],
     // External parties and a project's third-party verifier (20261128235000).
     [/projects_verifier_id_fkey/, 'app.external_parties.in_projects'],
     [/project's verifier must be an external party/, 'app.external_parties.not_a_verifier'],

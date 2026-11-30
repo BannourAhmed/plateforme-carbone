@@ -72,15 +72,17 @@ const Hero = ({ data, farm }: { data: PortalData; farm: PortalFarm }) => {
                     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ [COMPACT_SEL]: heroStatsCompactSx }}>
                         <HeroFigure
                             label={translate('resources.farms.fields.total_area_ha')}
+                            short={translate('app.farm.area_short')}
                             value={farm.total_area_ha != null ? formatNumber(Number(farm.total_area_ha), locale, 1) : '—'}
                             unit={farm.total_area_ha != null ? 'ha' : undefined}
                         />
                         <HeroFigure
                             label={reference ? translate('app.portal.reference_of', { year: reference.year }) : translate('app.portal.reference')}
+                            short={reference ? translate('app.farm.reference_short_of', { year: reference.year }) : translate('app.farm.reference_short')}
                             value={reference ? formatNumber(asNumber(reference.total_t_co2e), locale) : '—'}
                             unit={reference ? 't CO₂e' : undefined}
                         />
-                        <HeroFigure label={translate('app.portal.reductions')} value={tonnes(observed)} unit="t CO₂e" />
+                        <HeroFigure label={translate('app.portal.reductions')} short={translate('app.farm.reductions_short')} value={tonnes(observed)} unit="t CO₂e" />
                     </Stack>
                 </Stack>
             </Box>

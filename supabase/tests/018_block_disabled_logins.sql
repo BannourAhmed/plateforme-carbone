@@ -84,7 +84,11 @@ insert into public.memberships (organization_id, user_id, role) values
     (test.id('org_a'), test.id('handban'), 'viewer'),
     (test.id('org_a'), test.id('later'), 'viewer'),
     (test.id('org_a'), test.id('gone'), 'viewer');
+-- An operator who is also a member can no longer be made (20261130140000): the rules are set
+-- aside for this one row, because the block must still leave such an account alone.
+set local session_replication_role = replica;
 insert into private.operators (user_id) values (test.id('operator'));
+set local session_replication_role = origin;
 
 -- Blocked by hand in the dashboard, until 2030.
 update auth.users set banned_until = '2030-01-01 00:00:00+00' where id = test.id('handban');
